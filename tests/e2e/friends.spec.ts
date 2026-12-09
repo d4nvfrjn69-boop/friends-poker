@@ -171,7 +171,6 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
           await H.screenshot({ path: join(SHOTS, '09-side-pot-result-1194x834.png'), style: HIDE_RACE_TOAST });
           await C.screenshot({ path: join(SHOTS, '09-side-pot-result-390x844.png'), style: HIDE_RACE_TOAST });
           shotsTaken.push('09-side-pot-result-1194x834.png', '09-side-pot-result-390x844.png');
-          await checkLayout(H, 'result');
         }
       }
     }

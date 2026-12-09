@@ -361,10 +361,15 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .seat > .seat-won { top: 64px; }
 /* Phone: two opponents can both win (main pot + side pot). Stack their pills in the gap between their cards:
    left opponent level with the top of the cards, right opponent level with the bottom of the cards. */
-.table-screen.portrait .seat.side-right > .seat-won { top: 90px; }
+.table-screen.portrait .seat.side-right > .seat-won { top: 85px; }
 .table-screen.portrait .seat.side-left > .seat-won { left: calc(50% + 40px); right: auto; }
 .table-screen.portrait .seat.side-right > .seat-won { right: calc(50% + 40px); left: auto; }
 
 /* Phone: your won pill ("+N") sat above your name tag, centred, and overlapped the ALL-IN badge on the tag's
    top-right corner. Put it just below your tag instead (room between the tag and the action bar). */
 .table-screen.portrait .hero-tag .won-pill { top: calc(100% + 3px); left: 50%; transform: translateX(-50%); }
+
+/* The result banner is inside the centred column, so at showdown it made the column taller and pushed the pot pill
+   up into the opponent name tags on phone (pot top 358 vs tag bottom 361). Take it out of the flow: anchor it just
+   below the column. */
+.center > .result { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; }
