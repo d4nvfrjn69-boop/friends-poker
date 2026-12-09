@@ -32,7 +32,7 @@ function seatPos(k: number, n: number, portrait: boolean) {
   return { x: portrait ? Math.max(24, Math.min(76, x)) : x, y: 50 + ry * Math.sin(a) };
 }
 
-function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
+function SeatTag({ s, t, me, hideWon }: { s: any; t: any; me: boolean; hideWon?: boolean }) {
   const st = useStore();
   const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
@@ -57,7 +57,7 @@ function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
           {S.oddsLine(s.odds.equity)}
         </span>
       )}
-      {s.won > 0 && <span class="won-pill">+{fmtChips(s.won)}</span>}
+      {s.won > 0 && !hideWon && <span class="won-pill">+{fmtChips(s.won)}</span>}
       {emote && (
         <span key={emote.id} class="emote-float" data-testid="emote-float">
           <ItemArt id={emote.item} />
@@ -105,7 +105,8 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatTag s={s} t={t} me={false} />
+      <SeatTag s={s} t={t} me={false} hideWon />
+      {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
     </div>
   );
 }

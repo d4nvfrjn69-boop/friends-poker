@@ -340,3 +340,31 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Phone: no room beside the name tags (outside clips at the screen edge, inside collides between the two tags),
    so the status badge sits inside the tag, at its top-right corner, on the name line. */
 .table-screen.portrait .seat > .tag > .tag-status { top: 2px; bottom: auto; left: auto; right: 6px; transform: none; white-space: nowrap; }
+
+/* Won pill ("+N") on an opponent tag: it used to sit centred 14px above the tag, behind the opponent's hole cards
+   at showdown. Beside the tag on the outer side it ran off the screen edge on iPad (left opponent), and beside the
+   tag on the inner side it collided with the status badge. So on iPad it sits just below the tag, on the inner side
+   (right of a left opponent, left of a right opponent), clear of the odds pill centred under the tag. On phone it
+   sits inside the tag at its bottom-right corner, under the status badge. */
+.seat > .tag > .won-pill { top: calc(100% + 4px); bottom: auto; transform: none; white-space: nowrap; }
+.seat.side-left > .tag > .won-pill { left: calc(100% + 4px); right: auto; }
+.seat.side-right > .tag > .won-pill { left: auto; right: calc(100% + 4px); }
+.table-screen.portrait .seat > .tag > .won-pill { top: auto; bottom: 2px; left: auto; right: 6px; transform: none; }
+
+/* Opponent won pill ("+N") is a child of the seat (not the tag), so it is placed relative to the seat centre.
+   iPad: just below the tag on the inner side. Phone: beside the opponent's hole cards on the inner side (the gap
+   between the two opponents' cards), because inside the phone tag it overlapped the ALL-IN badge and the chip text,
+   and below the tag it would overlap the pot. */
+.seat > .seat-won { position: absolute; top: calc(100% + 4px); transform: none; white-space: nowrap; z-index: 4; }
+.seat.side-left > .seat-won { left: calc(100% + 4px); right: auto; }
+.seat.side-right > .seat-won { right: calc(100% + 4px); left: auto; }
+.table-screen.portrait .seat > .seat-won { top: 64px; }
+/* Phone: two opponents can both win (main pot + side pot). Stack their pills in the gap between their cards:
+   left opponent level with the top of the cards, right opponent level with the bottom of the cards. */
+.table-screen.portrait .seat.side-right > .seat-won { top: 90px; }
+.table-screen.portrait .seat.side-left > .seat-won { left: calc(50% + 40px); right: auto; }
+.table-screen.portrait .seat.side-right > .seat-won { right: calc(50% + 40px); left: auto; }
+
+/* Phone: your won pill ("+N") sat above your name tag, centred, and overlapped the ALL-IN badge on the tag's
+   top-right corner. Put it just below your tag instead (room between the tag and the action bar). */
+.table-screen.portrait .hero-tag .won-pill { top: calc(100% + 3px); left: 50%; transform: translateX(-50%); }
