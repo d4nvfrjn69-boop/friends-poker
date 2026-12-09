@@ -377,7 +377,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Phone: the dealer button on your name tag sat on the tag's top-left corner, next to your right hole card, and
    its box touched the cards at all-in. Move it to the outer (right) side of your tag, vertically centred. The tag is
    6px from the screen edge, so the button straddles the tag's right border (about 6px outside, the rest inside). */
-.table-screen.portrait .hero-tag .dealer-btn { left: auto; right: 0; top: 50%; bottom: auto; transform: translateY(-50%); }
+.table-screen.portrait .hero-tag .dealer-btn { left: auto; right: -6px; top: 50%; bottom: auto; transform: translateY(-50%); }
+/* Phone: the dealer button on the right of your name tag covered the end of the chip line ("5,000 room chips" read
+   "5,000 room chip"). Shift the two text lines 8px left inside the tag (your avatar is hidden on phone), so the tag
+   itself does not get wider and stays clear of your hole cards. */
+.table-screen.portrait .hero-tag .tag-text { transform: translateX(-8px); }
+.table-screen.portrait .hero-tag .tag { min-width: 146px; }
 /* Phone showdown banner: out of the flow it sized to max-content and ran past both screen edges on long split-pot
    text. Cap it to the screen width so the text wraps inside the banner. */
 .table-screen.portrait .center > .result { max-width: calc(100vw - 24px); width: max-content; box-sizing: border-box; }
