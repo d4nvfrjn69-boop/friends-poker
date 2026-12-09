@@ -3,6 +3,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from '@pla
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLayout, layoutReport } from './layout.ts';
+import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable, qrDecodeLog } from './qr.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -102,6 +103,17 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   const code = (await H.getByTestId('invite-code').textContent())!.trim();
   expect(link).toMatch(/\/j\/[A-Za-z0-9_-]{22}$/);
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+  // QR next to the link and code: it must encode exactly the shown invite link (decoded from the rendered pixels when zbarimg is installed)
+  await expect(H.getByTestId('invite-qr')).toBeVisible();
+  for (const vp of [IPAD, PHONE]) {
+    await H.setViewportSize(vp);
+    await H.waitForTimeout(250);
+    await checkInviteQrLayout(H, `invite panel ${vp.width}x${vp.height}`);
+    const decoded = await decodeRenderedQr(H, join(SHOTS, 'qr-decode'), `invite-qr-${vp.width}x${vp.height}`);
+    qrDecodeLog.push(`${vp.width}x${vp.height}: ${decoded === null ? 'SKIPPED (zbarimg not installed)' : decoded === link ? 'decoded == invite link' : 'MISMATCH ' + decoded}`);
+    if (zbarAvailable) expect(decoded, `QR decoded at ${vp.width}x${vp.height}`).toBe(link);
+  }
+  await H.setViewportSize(IPAD);
   await shot(H, '04-invite');
   await H.keyboard.press('Escape');
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
@@ -354,7 +366,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await expect(C2.getByTestId('toast-error')).toContainText('The host removed you');
   await shot(H, '25-host-lock-kick');
 
-  writeFileSync(join(SHOTS, 'shots.json'), JSON.stringify({ shotsTaken, consoleErrors }, null, 2));
+  writeFileSync(join(SHOTS, 'shots.json'), JSON.stringify({ shotsTaken, consoleErrors, qrDecode: { zbarimg: zbarAvailable, results: qrDecodeLog } }, null, 2));
   writeFileSync(join(SHOTS, 'layout-check.json'), JSON.stringify(layoutReport, null, 2));
   expect(consoleErrors).toEqual([]);
 });
