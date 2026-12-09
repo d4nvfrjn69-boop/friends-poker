@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Paul's art QA: the release tarball must not carry _raw/_src/__pycache__/contact sheets, or art missing from the manifest.
 describe('release pack check', () => {
-  it('PACK-1: the real pack (git HEAD) passes the check', () => {
+  // PACK-1 builds the pack with tools/pack.sh, which runs `git archive`, so it only works in a git checkout.
+  // In an unpacked release tarball (no .git) it is skipped, not failed.
+  const inGit = existsSync('.git');
+  it.skipIf(!inGit)('PACK-1: the real pack (git HEAD) passes the check', () => {
     const out = join(mkdtempSync(join(tmpdir(), 'pack-')), 'p.tgz');
     const r = spawnSync('bash', ['tools/pack.sh', out], { encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
