@@ -211,6 +211,16 @@ export const S = {
 
   // emotes / cosmetics
   reactions: 'Reactions',
+  // quick-chat: fixed, free phrases (sent by id; see shared/quickchat.ts)
+  quickChatTitle: 'Quick chat',
+  quickChat: {
+    qc_nice_hand: 'Nice hand',
+    qc_good_luck: 'Good luck',
+    qc_thinking: 'Thinking...',
+    qc_brb: 'Be right back',
+    qc_good_game: 'Good game',
+    qc_oops: 'Oops',
+  } as Record<string, string>,
   shopTitle: 'Style Shop',
   shopTagline: 'Looks only - no chips, no advantage',
   shopNote: 'Cosmetics only. Items never give chips, odds or any edge. No random packs: you see exactly what you get. Chips are never sold. Items can’t be traded or gifted.',
@@ -358,6 +368,7 @@ export const S = {
     shopClosed: 'Coming soon. Not for sale yet.',
     notOwned: 'You don’t own that item yet.',
     badItem: 'Item not found.',
+    badQuickChat: 'That phrase is not available.',
     realMoneyOff: 'Not available. This is a play-money app.',
     alreadyOwned: 'You already own that.',
     atCap: 'You are at the chip limit, so no daily chips today.',
