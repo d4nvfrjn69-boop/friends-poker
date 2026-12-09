@@ -537,8 +537,9 @@ export class GameServer {
         if (!isQuickChatId(m.id)) return this.err(c, 'badQuickChat');
         const seat = t.seatOf(pid);
         if (seat < 0) return this.err(c, 'notSeated');
-        if (this.store.member(room.id, pid)?.chat_muted) return this.err(c, 'chatMuted');
+        // Same order as emotes: the shared limiter token is taken before the host mute check.
         if (!this.emoteLimiter.take(pid)) return this.err(c, 'slowDown');
+        if (this.store.member(room.id, pid)?.chat_muted) return this.err(c, 'chatMuted');
         const uid = randomUUID();
         for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'quickChat', playerId: pid, seat, id: m.id, uid });
         return;
