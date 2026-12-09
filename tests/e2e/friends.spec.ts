@@ -2,7 +2,7 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLayout, layoutReport } from './layout.ts';
+import { checkLayout, checkQuickChatBubbles, checkQuickChatPicker, layoutReport } from './layout.ts';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable, qrDecodeLog } from './qr.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
@@ -297,6 +297,49 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await expect(H.getByTestId('emote-float')).toBeVisible();
   await H.screenshot({ path: join(SHOTS, '15-emote-1194x834.png'), style: HIDE_RACE_TOAST });
   shotsTaken.push('15-emote-1194x834.png');
+
+  // quick-chat phrases: Bee sends "Nice hand"; the bubble shows near Bee's seat on the host's screen, at both sizes
+  await expect(H.getByTestId('emote-float')).toBeHidden({ timeout: 6000 });
+  await B.getByTestId('qc-toggle').click();
+  await expect(B.getByTestId('qc-pop')).toBeVisible();
+  await B.getByTestId('qc-qc_nice_hand').click();
+  await expect(H.getByTestId('qc-bubble')).toHaveText('Nice hand');
+  await expect(B.getByTestId('qc-bubble')).toHaveText('Nice hand');
+  for (const vp of [IPAD, PHONE]) {
+    await H.setViewportSize(vp);
+    await H.waitForTimeout(250);
+    await checkQuickChatBubbles(H, 'quick-chat', vp);
+    const file = `26-quick-chat-${vp.width}x${vp.height}.png`;
+    await H.screenshot({ path: join(SHOTS, file), style: HIDE_RACE_TOAST });
+    shotsTaken.push(file);
+  }
+  await H.setViewportSize(IPAD);
+  // the bubble hides by itself
+  await expect(H.getByTestId('qc-bubble')).toBeHidden({ timeout: 8000 });
+  // the host's own phrase: bubble above the host's own name tag (bottom right), and the phrase picker open
+  await H.getByTestId('qc-toggle').click();
+  await expect(H.getByTestId('qc-pop')).toBeVisible();
+  for (const vp of [IPAD, PHONE]) {
+    await H.setViewportSize(vp);
+    await H.waitForTimeout(200);
+    await checkQuickChatPicker(H, 'quick-chat-picker', vp);
+    const file = `27-quick-chat-picker-${vp.width}x${vp.height}.png`;
+    await H.screenshot({ path: join(SHOTS, file), style: HIDE_RACE_TOAST });
+    shotsTaken.push(file);
+  }
+  await H.setViewportSize(IPAD);
+  await H.getByTestId('qc-qc_good_luck').click();
+  await expect(H.getByTestId('qc-pop')).toBeHidden();
+  await expect(H.getByTestId('qc-bubble')).toHaveText('Good luck');
+  for (const vp of [IPAD, PHONE]) {
+    await H.setViewportSize(vp);
+    await H.waitForTimeout(250);
+    await checkQuickChatBubbles(H, 'quick-chat-hero', vp);
+    const file = `28-quick-chat-own-${vp.width}x${vp.height}.png`;
+    await H.screenshot({ path: join(SHOTS, file), style: HIDE_RACE_TOAST });
+    shotsTaken.push(file);
+  }
+  await H.setViewportSize(IPAD);
 
   // avatar picker: pick Hana + Star ring, save; seat tag shows it
   await B.goto('/avatar');

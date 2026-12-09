@@ -18,6 +18,7 @@ import { Shop, isTipAmount } from './shop.ts';
 import { personalStats } from './stats.ts';
 import { ITEM, CATALOG } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
+import { isQuickChatId } from '../shared/quickchat.ts';
 import { currencyAllowed } from './realmoney.ts';
 
 export interface Conn {
@@ -528,6 +529,18 @@ export class GameServer {
         // Host chat-mute also mutes emotes; players who blocked the sender don't get them.
         if (this.store.member(room.id, pid)?.chat_muted) return this.err(c, 'chatMuted');
         for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'emote', playerId: pid, seat, item: m.item, id: randomUUID() });
+        return;
+      }
+      case 'quickChat': {
+        // Fixed phrases only, by id. Same rules as emotes: host chat-mute, per-player rate limit (shared with emotes),
+        // and players who blocked the sender don't get it.
+        if (!isQuickChatId(m.id)) return this.err(c, 'badQuickChat');
+        const seat = t.seatOf(pid);
+        if (seat < 0) return this.err(c, 'notSeated');
+        if (this.store.member(room.id, pid)?.chat_muted) return this.err(c, 'chatMuted');
+        if (!this.emoteLimiter.take(pid)) return this.err(c, 'slowDown');
+        const uid = randomUUID();
+        for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'quickChat', playerId: pid, seat, id: m.id, uid });
         return;
       }
       case 'history': {

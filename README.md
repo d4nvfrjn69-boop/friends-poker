@@ -31,3 +31,6 @@ Checkout and tips run through a payment-processor adapter behind `CHECKOUT_ENABL
 The private room invite panel shows a QR code for the same expiring invite link (shared/qr.ts, no npm dependency; parts adapted from qrcode-generator 1.4.4, MIT, see THIRD-PARTY.md). Dev-only decode check: npx tsx tools/qr-roundtrip.ts (needs zbarimg from zbar-tools, a system tool that is not part of the app; covers UTF-8 and special characters). Invite links work for 24 hours for anyone who has them (the host still approves every request); New invite replaces the link. If the page is opened as localhost or 127.0.0.1 the panel warns that phones cannot open the link: open the app by the computer's network address instead (for example http://192.168.1.20:8787).
 
 See THIRD-PARTY.md for licenses.
+
+## Quick-chat phrases
+A button next to the emote button opens six fixed, free phrases (Nice hand, Good luck, Thinking..., Be right back, Good game, Oops). Only the phrase id is sent; the server checks it and broadcasts it, and every client shows the text from `shared/strings.ts` in a bubble near the sender's seat for 6 s. Host chat-mute, block and the emote rate limit apply exactly as for emotes. No free text.

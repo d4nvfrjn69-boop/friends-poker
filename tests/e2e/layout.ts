@@ -20,9 +20,12 @@ async function collect(page: Page): Promise<Box[]> {
       ['opp-avatar-upper70', '.seat .bust'],
       ['opp-won-pill', '.seat > .seat-won'],
       ['my-hole-cards', '.hero-cards'],
-      ['action-button', '.bottom button:not([data-testid="emote-toggle"])'],
+      ['action-button', '.bottom button:not([data-testid="emote-toggle"]):not([data-testid="qc-toggle"])'],
       ['quick-chat-or-emote-pop', '.emote-pop button'],
       ['emote-button', '[data-testid="emote-toggle"]'],
+      ['quick-chat-button', '[data-testid="qc-toggle"]'],
+      ['quick-chat-bubble', '[data-testid="qc-bubble"]'],
+      ['quick-chat-phrase-pop', '.qc-pop button'],
     ];
     const out: Box[] = [];
     const visible = (el: Element) => {
@@ -150,7 +153,15 @@ export async function checkLayout(page: Page, state: string, onlySize?: { width:
         const a = boxes[i], b = boxes[j];
         // two pieces of the same group that are meant to sit together (e.g. two board cards) are fine
         const ga = a.name.split('[')[0], gb = b.name.split('[')[0];
-        if (ga === gb && (ga === 'board' || ga === 'action-button')) continue;
+        if (ga === gb && (ga === 'board' || ga === 'action-button' || ga === 'quick-chat-phrase-pop')) continue;
+        // quick-chat bubble: compared with everything except its own buttons' popups (the bubble must not cover cards, D, names, chip text)
+        const qc = 'quick-chat-bubble';
+        if ((ga === qc) !== (gb === qc)) {
+          const other = ga === qc ? gb : ga;
+          if (other === 'quick-chat-or-emote-pop' || other === 'quick-chat-phrase-pop') continue;
+          if (overlaps(a, b)) hits.push(`${a.name} <-> ${b.name}`);
+          continue;
+        }
         // the avatar-upper-70% box is only compared with the opponent hole cards (its own purpose);
         // avatars sit next to their own name tags etc. by design
         if ((ga === 'opp-avatar-upper70') !== (gb === 'opp-avatar-upper70')) {
@@ -192,4 +203,47 @@ export async function checkLayout(page: Page, state: string, onlySize?: { width:
   await page.setViewportSize(orig);
   await page.waitForTimeout(150);
   if (problems.length && process.env.LAYOUT_SOFT !== '1') expect(problems, 'layout overlaps').toEqual([]);
+}
+
+/** Quick-chat bubble check at one viewport: every visible bubble must be on screen and must not intersect any other
+ *  collected element (cards, D, name/chip text, tags, badges, buttons, pot, bets). Pairs that do not involve a bubble are
+ *  not judged here (they are covered by the normal checkLayout states). */
+export async function checkQuickChatBubbles(page: Page, state: string, vp: { width: number; height: number }) {
+  await page.setViewportSize(vp);
+  await page.waitForTimeout(300);
+  const boxes = await collect(page);
+  const bubbles = boxes.filter((b) => b.name.startsWith('quick-chat-bubble'));
+  const problems: string[] = [];
+  if (bubbles.length === 0) problems.push(`${state} ${vp.width}x${vp.height}: no quick-chat bubble visible`);
+  for (const q of bubbles) {
+    if (q.x < 0 || q.y < 0 || q.r > vp.width || q.b > vp.height) problems.push(`${state} ${vp.width}x${vp.height}: ${q.name} is off screen`);
+    for (const o of boxes) {
+      if (o === q || o.name.startsWith('quick-chat-bubble')) continue;
+      if (o.name.startsWith('quick-chat-or-emote-pop') || o.name.startsWith('quick-chat-phrase-pop')) continue;
+      if (overlaps(q, o)) problems.push(`${state} ${vp.width}x${vp.height}: ${q.name} <-> ${o.name}`);
+    }
+  }
+  layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  expect(problems, 'quick-chat bubble layout').toEqual([]);
+}
+
+/** Open quick-chat phrase picker: every phrase button must be on screen and must not intersect cards, D, name tags,
+ *  name/chip text, pot, bets or the bottom buttons. */
+export async function checkQuickChatPicker(page: Page, state: string, vp: { width: number; height: number }) {
+  await page.setViewportSize(vp);
+  await page.waitForTimeout(300);
+  const boxes = await collect(page);
+  const phrases = boxes.filter((b) => b.name.startsWith('quick-chat-phrase-pop'));
+  const problems: string[] = [];
+  if (phrases.length !== 6) problems.push(`${state} ${vp.width}x${vp.height}: expected 6 phrase buttons, found ${phrases.length}`);
+  for (const q of phrases) {
+    if (q.x < 0 || q.y < 0 || q.r > vp.width || q.b > vp.height) problems.push(`${state} ${vp.width}x${vp.height}: ${q.name} is off screen`);
+    for (const o of boxes) {
+      if (o === q || o.name.startsWith('quick-chat-phrase-pop') || o.name.startsWith('quick-chat-or-emote-pop')) continue;
+      if (o.name.startsWith('action-button') && /qc-qc_/.test(o.name)) continue; // the same button, collected under the bottom-button selector
+      if (overlaps(q, o)) problems.push(`${state} ${vp.width}x${vp.height}: ${q.name} <-> ${o.name}`);
+    }
+  }
+  layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  expect(problems, 'quick-chat picker layout').toEqual([]);
 }
