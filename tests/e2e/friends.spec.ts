@@ -18,6 +18,11 @@ async function newPlayer(browser: Browser, viewport = IPAD) {
   return { ctx, page };
 }
 /** Screenshot at both required sizes. */
+async function clearRaceToast(page: Page) {
+  await page.locator('[data-testid="toast-error"][data-code="notYourTurn"]').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+}
+// For timing-critical shots (all-in run-out) we cannot wait; the race-click toast is hidden in the image only.
+const HIDE_RACE_TOAST = '[data-code="notYourTurn"]{visibility:hidden !important}';
 async function shot(page: Page, name: string, both = true) {
   const orig = page.viewportSize()!;
   const sizes = both ? [IPAD, PHONE] : [orig];
@@ -146,8 +151,8 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
       const b = parseFloat((await H.getByTestId('odds-1').textContent())!);
       const c = (await H.getByTestId('odds-2').isVisible().catch(() => false)) ? parseFloat((await H.getByTestId('odds-2').textContent())!) : 0;
       expect(Math.abs(a + b + c - 100)).toBeLessThan(0.35); // displayed equity sums to 100 (rounding)
-      await H.screenshot({ path: join(SHOTS, '08-allin-odds-1194x834.png') });
-      await C.screenshot({ path: join(SHOTS, '08-allin-odds-390x844.png') });
+      await H.screenshot({ path: join(SHOTS, '08-allin-odds-1194x834.png'), style: HIDE_RACE_TOAST });
+      await C.screenshot({ path: join(SHOTS, '08-allin-odds-390x844.png'), style: HIDE_RACE_TOAST });
       shotsTaken.push('08-allin-odds-1194x834.png', '08-allin-odds-390x844.png');
     }
     const res = H.getByTestId('result');
@@ -158,8 +163,8 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
         hands++;
         if (/Side pot/.test(txt) && !sawSidePot) {
           sawSidePot = true;
-          await H.screenshot({ path: join(SHOTS, '09-side-pot-result-1194x834.png') });
-          await C.screenshot({ path: join(SHOTS, '09-side-pot-result-390x844.png') });
+          await H.screenshot({ path: join(SHOTS, '09-side-pot-result-1194x834.png'), style: HIDE_RACE_TOAST });
+          await C.screenshot({ path: join(SHOTS, '09-side-pot-result-390x844.png'), style: HIDE_RACE_TOAST });
           shotsTaken.push('09-side-pot-result-1194x834.png', '09-side-pot-result-390x844.png');
         }
       }
@@ -233,7 +238,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await B.getByTestId('emote-toggle').click();
   await B.getByTestId('emote-emote_cheer').click();
   await expect(H.getByTestId('emote-float')).toBeVisible();
-  await H.screenshot({ path: join(SHOTS, '15-emote-1194x834.png') });
+  await H.screenshot({ path: join(SHOTS, '15-emote-1194x834.png'), style: HIDE_RACE_TOAST });
   shotsTaken.push('15-emote-1194x834.png');
 
   // avatar picker: pick Hana + Star ring, save; seat tag shows it
