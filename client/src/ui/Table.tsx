@@ -120,7 +120,7 @@ function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: bo
     } else {
       // your own bet: just under the board, above your cards (it used to sit on the empty board slots)
       x = 50;
-      y = 66;
+      y = 66.3;
     }
   } else if (k === 0) {
     // iPad/landscape: your own bet sits in the gap between the board and your hole cards (at 70.5 it sat on top of your cards)
@@ -392,7 +392,7 @@ export function TableScreen() {
   const status = !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenuFor, setOpen: setSeatMenuFor }}>
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves} style={vars as any}>
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰
