@@ -66,6 +66,7 @@ export type ClientMsg =
   | { t: 'stats' }
   | { t: 'seed'; commit: string; seed: string }
   | { t: 'emote'; item: string }
+  | { t: 'quickChat'; id: string }
   | { t: 'equip'; item: string }
   | { t: 'checkout'; cart: string[] }
   | { t: 'tip'; cents: number }
@@ -138,6 +139,9 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return typeof o.commit === 'string' && /^[0-9a-f]{64}$/.test(o.commit) && typeof o.seed === 'string' && CLIENT_SEED_RE.test(o.seed)
         ? { t: 'seed', commit: o.commit, seed: o.seed }
         : null;
+    case 'quickChat':
+      // Only a phrase id. No text field exists: phrases are fixed and rendered from shared/strings.ts.
+      return typeof o.id === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(o.id) && Object.keys(o).length === 2 ? { t: 'quickChat', id: o.id } : null;
     case 'emote':
     case 'equip':
       return isItem(o.item) ? { t: o.t, item: o.item } : null;
