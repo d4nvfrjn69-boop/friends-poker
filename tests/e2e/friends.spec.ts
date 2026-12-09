@@ -203,7 +203,14 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await H.getByTestId('settings-save').click();
   await shot(H, '10-host-settings');
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
-  await expect(H.getByTestId('deal')).toBeVisible({ timeout: 20_000 });
+  // Pausing mid-hand lets that hand finish, and Deal stays hidden while it is live (the loop above can exit with a
+  // hand in progress), so play the live hand out; Deal appears once it has ended. (Same wait, 20 s, no extra time.)
+  await expect
+    .poll(async () => {
+      await actRound(pages, () => 'shove');
+      return await H.getByTestId('deal').isVisible().catch(() => false);
+    }, { timeout: 20_000 })
+    .toBe(true);
   await expect(H.getByTestId('blinds')).toHaveText(/Blinds (25\/50|50\/100) chips/);
 
   // chat (+ bad word masked), visible to others
