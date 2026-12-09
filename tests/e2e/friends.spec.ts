@@ -2,7 +2,7 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLayout, checkQuickChatBubbles, checkQuickChatPicker, checkShowdownBadges, layoutReport } from './layout.ts';
+import { checkLayout, checkQuickChatBubbles, checkQuickChatPicker, checkShowdownBadges, checkBadgesOnScreen, layoutReport } from './layout.ts';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable, qrDecodeLog } from './qr.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
@@ -217,6 +217,9 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
           // showdown layout: dealer button vs opponent won pills / portraits / hole cards, each page at its own size, no resize
           await checkShowdownBadges(H, 'showdown');
           await checkShowdownBadges(C, 'showdown');
+          // Paul S3: every dealer button, status badge and won pill is fully inside the screen width
+          await checkBadgesOnScreen(H, 'showdown');
+          await checkBadgesOnScreen(C, 'showdown');
         }
       }
     }

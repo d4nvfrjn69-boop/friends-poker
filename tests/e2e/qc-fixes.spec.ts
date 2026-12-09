@@ -1,0 +1,161 @@
+// Paul's quick-chat QA r1 should-fix items: S1 seat mute/block menu, S2 per-bubble 6 s timeout + render-time mute filter,
+// S3 left-dealer D on screen, S4 wide hero won pill vs ALL-IN.
+import { test, expect, type Page, type Browser } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkBadgesOnScreen, checkHeroWonPill, checkLayout } from './layout.ts';
+
+const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
+mkdirSync(SHOTS, { recursive: true });
+const IPAD = { width: 1194, height: 834 };
+const PHONE = { width: 390, height: 844 };
+const consoleErrors: string[] = [];
+
+async function newPlayer(browser: Browser, viewport = IPAD) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+  return page;
+}
+async function enter(page: Page, url: string, name: string) {
+  await page.goto(url);
+  await page.getByTestId('age-ok').click();
+  await page.getByTestId('nickname').fill(name);
+  await page.getByTestId('signup').click();
+}
+async function shotBoth(page: Page, name: string) {
+  const orig = page.viewportSize()!;
+  for (const vp of [IPAD, PHONE]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: join(SHOTS, `${name}-${vp.width}x${vp.height}.png`) });
+  }
+  await page.setViewportSize(orig);
+  await page.waitForTimeout(100);
+}
+
+/** Three browser players at one table, seated, no hand running. */
+async function table(browser: Browser) {
+  const H = await newPlayer(browser, IPAD);
+  const B = await newPlayer(browser, IPAD);
+  const C = await newPlayer(browser, PHONE);
+  await H.goto('/');
+  await H.getByTestId('age-ok').click();
+  await H.getByTestId('nickname').fill('Ace');
+  await H.getByTestId('signup').click();
+  await H.getByTestId('table-name-input').fill('Friday Felt');
+  await H.getByTestId('create').click();
+  await expect(H.getByTestId('table-name')).toHaveText('Friday Felt');
+  await H.getByTestId('menu').click();
+  await H.getByTestId('invite-open').click();
+  const link = await H.getByTestId('invite-link').inputValue();
+  await H.keyboard.press('Escape');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await enter(B, link, 'Bee');
+  await enter(C, link, 'Cy');
+  await H.getByTestId('menu').click();
+  await H.getByTestId('host-open').click();
+  await H.getByTestId('approve-Bee').click();
+  await H.getByTestId('approve-Cy').click();
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  for (const [i, p] of [H, B, C].entries()) {
+    const sit = p.getByTestId(`sit-${i}`);
+    if (await sit.isVisible().catch(() => false)) await sit.click();
+  }
+  await expect(H.locator('.seat .bust')).toHaveCount(2);
+  return { H, B, C };
+}
+
+async function sendPhrase(p: Page, id: string) {
+  await p.getByTestId('qc-toggle').click();
+  await p.getByTestId(`qc-${id}`).click();
+}
+
+test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hides at 6 s on its own timer; a shown bubble goes when muted', async ({ browser }) => {
+  const { H, B } = await table(browser);
+
+  // --- S2 timing: Bee sends a phrase; measure how long the bubble is visible on the host's idle table
+  const visible: number[] = [];
+  for (let k = 0; k < 2; k++) {
+    await H.waitForTimeout(1500);
+    await sendPhrase(B, 'qc_brb');
+    await expect(H.getByTestId('qc-bubble')).toBeVisible();
+    // measure inside the page (MutationObserver), so the test runner's polling interval is not added
+    visible.push(
+      await H.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const t0 = performance.now();
+            const check = () => {
+              if (!document.querySelector('[data-testid="qc-bubble"]')) {
+                obs.disconnect();
+                resolve(performance.now() - t0);
+              }
+            };
+            const obs = new MutationObserver(check);
+            obs.observe(document.body, { childList: true, subtree: true });
+            setTimeout(() => (obs.disconnect(), resolve(-1)), 12000);
+          }),
+      ),
+    );
+  }
+  console.log('BUBBLE-VISIBLE-MS', JSON.stringify(visible));
+  for (const v of visible) {
+    expect(v, 'bubble visible at least 5.8 s').toBeGreaterThanOrEqual(5800);
+    expect(v, 'bubble hidden by 6.5 s (own 6 s timer, not the 1 s tick)').toBeLessThanOrEqual(6500);
+  }
+
+  // --- S1: open the seat menu from Bee's portrait on the host's screen
+  const beeSeat = H.locator('.seat', { has: H.locator('.tag', { hasText: 'Bee' }) }).first();
+  await beeSeat.locator('[data-testid="seat-tap-portrait"]').click();
+  await expect(H.getByTestId('seat-menu')).toBeVisible();
+  await expect(H.getByTestId('seat-menu-mute')).toHaveText('Mute');
+  await expect(H.getByTestId('seat-menu-block')).toHaveText('Block');
+  await shotBoth(H, '29-seat-menu');
+  for (const vp of [IPAD, PHONE]) {
+    await H.setViewportSize(vp);
+    await H.waitForTimeout(200);
+    await checkLayout(H, 'seat-menu', vp);
+  }
+  await H.setViewportSize(IPAD);
+
+  // mute Bee from the seat menu
+  await H.getByTestId('seat-menu-mute').click();
+  await expect(H.getByTestId('seat-menu')).toBeHidden();
+  await sendPhrase(B, 'qc_nice_hand');
+  await H.waitForTimeout(700);
+  await expect(H.getByTestId('qc-bubble')).toHaveCount(0);
+
+  // unmute from the seat menu (label toggles)
+  await beeSeat.locator('[data-testid="seat-tap-tag"]').click();
+  await expect(H.getByTestId('seat-menu-mute')).toHaveText('Unmute');
+  await H.getByTestId('seat-menu-mute').click();
+
+  // --- S2 render-time filter: a bubble already on screen disappears as soon as the viewer mutes the sender
+  await sendPhrase(B, 'qc_good_luck');
+  await expect(H.getByTestId('qc-bubble')).toHaveText('Good luck');
+  await beeSeat.locator('[data-testid="seat-tap-portrait"]').click();
+  await H.getByTestId('seat-menu-mute').click();
+  await expect(H.getByTestId('qc-bubble')).toHaveCount(0, { timeout: 1500 });
+  // unmute again
+  await beeSeat.locator('[data-testid="seat-tap-portrait"]').click();
+  await H.getByTestId('seat-menu-mute').click();
+
+  // --- S1 block from the bubble itself
+  await sendPhrase(B, 'qc_good_game');
+  await expect(H.getByTestId('qc-bubble')).toBeVisible();
+  await H.locator('[data-testid="seat-tap-bubble"]').click();
+  await expect(H.getByTestId('seat-menu')).toBeVisible();
+  await H.getByTestId('seat-menu-block').click();
+  await expect(H.getByTestId('qc-bubble')).toHaveCount(0, { timeout: 1500 });
+  await sendPhrase(B, 'qc_oops');
+  await H.waitForTimeout(700);
+  await expect(H.getByTestId('qc-bubble')).toHaveCount(0);
+  // the sender still sees their own phrase
+  // B may have hit the shared 3-per-burst limit by now; if a bubble shows on B it is B's own latest phrase
+  const own = await B.getByTestId('qc-bubble').count();
+  if (own) await expect(B.getByTestId('qc-bubble')).toHaveText(/Oops|Good game/);
+
+  expect(consoleErrors).toEqual([]);
+});

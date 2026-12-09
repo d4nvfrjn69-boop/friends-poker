@@ -296,3 +296,62 @@ export async function checkShowdownBadges(page: Page, state: string) {
   if (process.env.LAYOUT_DUMP) (await import('node:fs')).writeFileSync(process.env.LAYOUT_DUMP, JSON.stringify(layoutReport, null, 2));
   expect(problems, 'showdown: dealer button and opponent won pills').toEqual([]);
 }
+
+/** Paul S3/S4: horizontal on-screen test. Every dealer button, status badge (ALL-IN ...) and won pill must be fully inside the
+ *  viewport width: x >= 0 and right <= vp.width. Runs on ONE page at its CURRENT viewport (no resize). */
+export async function checkBadgesOnScreen(page: Page, state: string) {
+  const boxes: Box[] = await page.evaluate(() => {
+    const out: Box[] = [];
+    const sels: [string, string][] = [
+      ['dealer', '.dealer-btn'],
+      ['status-badge', '.tag-status'],
+      ['won-pill', '.won-pill'],
+    ];
+    for (const [name, sel] of sels)
+      document.querySelectorAll(sel).forEach((el, i) => {
+        const cs = getComputedStyle(el);
+        const q = el.getBoundingClientRect();
+        if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0 || q.width === 0) return;
+        const seat = el.closest('.seat');
+        const side = seat ? (seat.classList.contains('side-right') ? ' side-right' : seat.classList.contains('side-left') ? ' side-left' : '') : el.closest('.hero-tag') ? ' hero' : '';
+        out.push({ name: `${name}[${i}]${side}`, x: q.left, y: q.top, r: q.right, b: q.bottom });
+      });
+    return out;
+  });
+  const vp = page.viewportSize()!;
+  const problems: string[] = [];
+  for (const d of boxes) {
+    if (!(d.x >= 0)) problems.push(`${state} ${vp.width}x${vp.height}: ${d.name} is cut off on the left (x=${d.x.toFixed(1)})`);
+    if (!(d.r <= vp.width)) problems.push(`${state} ${vp.width}x${vp.height}: ${d.name} is cut off on the right (right=${d.r.toFixed(1)}, width=${vp.width})`);
+  }
+  layoutReport.push({ state: `${state} on-screen`, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  expect(problems, 'badges and pills fully on screen').toEqual([]);
+}
+
+/** Paul S4: the hero's won pill ("+N") must not touch the hero's ALL-IN badge. If `wideText` is given, the hero pill's text is
+ *  replaced by it first (layout only) so a wide amount such as +25,000 is tested. No resize. */
+export async function checkHeroWonPill(page: Page, state: string, wideText?: string) {
+  const r = await page.evaluate((wide) => {
+    const pill = document.querySelector('.hero-tag .won-pill') as HTMLElement | null;
+    const allin = document.querySelector('.hero-tag .tag-status.allin') as HTMLElement | null;
+    if (pill && wide) pill.textContent = wide;
+    const box = (el: HTMLElement | null) => {
+      if (!el) return null;
+      const q = el.getBoundingClientRect();
+      return { x: q.left, y: q.top, r: q.right, b: q.bottom, text: (el.textContent ?? '').trim() };
+    };
+    return { pill: box(pill), allin: box(allin) };
+  }, wideText ?? null);
+  const vp = page.viewportSize()!;
+  const problems: string[] = [];
+  if (!r.pill) problems.push(`${state} ${vp.width}x${vp.height}: no hero won pill`);
+  if (!r.allin) problems.push(`${state} ${vp.width}x${vp.height}: no hero ALL-IN badge`);
+  if (r.pill && r.allin) {
+    const a = r.pill, b = r.allin;
+    const hit = a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+    if (hit) problems.push(`${state} ${vp.width}x${vp.height}: hero won pill "${a.text}" [${Math.round(a.x)}-${Math.round(a.r)}] <-> ALL-IN [${Math.round(b.x)}-${Math.round(b.r)}]`);
+  }
+  layoutReport.push({ state: `${state} hero-won-pill`, size: `${vp.width}x${vp.height}`, elements: 2, overlaps: problems, boxes: [] });
+  expect(problems, 'hero won pill vs ALL-IN badge').toEqual([]);
+  return r;
+}
