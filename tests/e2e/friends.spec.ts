@@ -140,6 +140,11 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   while (Date.now() < deadline && (!sawSidePot || !sawRunoutOdds || hands < 3)) {
     // rebuy busted players
     for (const p of pages) if (await p.getByTestId('rebuy').isVisible().catch(() => false)) await p.getByTestId('rebuy').click();
+    // A player who missed two turns in a row is sat out by the server until "I'm back". If that happens (slow
+    // machine / missed clicks) and fewer than 2 players stay eligible, no new hand starts and the loop spins until
+    // the test timeout. Bring sat-out players back, and restart the table if the host's Deal button is showing.
+    for (const p of pages) if (await p.getByTestId('im-back').isVisible().catch(() => false)) await p.getByTestId('im-back').click({ timeout: 2500 }).catch(() => {});
+    if (await H.getByTestId('deal').isVisible().catch(() => false)) await H.getByTestId('deal').click({ timeout: 2500 }).catch(() => {});
     if (!sawSlider && (await H.getByTestId('raise-slider').isVisible().catch(() => false))) {
       sawSlider = true;
       await H.getByTestId('half-pot').click();
