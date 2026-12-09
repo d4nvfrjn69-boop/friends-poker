@@ -180,11 +180,9 @@ function onMessage(m: any) {
       set({ needSignup: false });
       return;
     case 'me': {
+      const first = !state.me;
       set({ me: m.me, needSignup: false });
-      // Every 'me' follows a 'hello' on a (re)opened socket. The new socket is not in the table's connections yet,
-      // so re-open the table each time, not only on the first sign-in; otherwise a reconnect leaves the player
-      // looking at a stale table and their clicks (Deal, actions) are rejected with noTable.
-      afterSignedIn();
+      if (first) afterSignedIn();
       return;
     }
     case 'table': {
