@@ -93,8 +93,8 @@ function overlaps(a: Box, b: Box, gap = 0) {
 
 /** Waits (max 3 s) until no finite CSS animation is running or pending (e.g. a board card with a deal delay). */
 async function waitForFiniteAnimations(page: Page) {
-  const end = Date.now() + 3000;
-  while (Date.now() < end) {
+  const end = performance.now() + 3000;
+  while (performance.now() < end) {
     const busy = await page.evaluate(() =>
       document.getAnimations().some((a) => {
         const t = a.effect?.getComputedTiming();

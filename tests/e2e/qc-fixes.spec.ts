@@ -183,9 +183,9 @@ test('S3+S4: left-dealer D fully on screen at 390x844; wide hero won pill (+25,0
   await H.getByTestId('deal').click().catch(() => {});
   let leftDealerShots = 0;
   let heroWide = 0;
-  const deadline = Date.now() + 170_000;
+  const deadline = performance.now() + 170_000; // monotonic: a wall-clock jump must not end the loop early
   let lastHand = '';
-  while (Date.now() < deadline && (leftDealerShots < 1 || heroWide < 1)) {
+  while (performance.now() < deadline && (leftDealerShots < 1 || heroWide < 1)) {
     // everyone shoves / calls
     for (const p of [H, B, C]) {
       if (!(await p.getByTestId('action-bar').isVisible().catch(() => false))) continue;

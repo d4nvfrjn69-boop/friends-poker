@@ -80,8 +80,8 @@ test('reconnect: after the network drops, both players are back in the table and
   await expect(B.getByTestId('chat-list')).toContainText('still here');
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
   await B.locator('.modal-back').click({ position: { x: 5, y: 5 } });
-  const t0 = Date.now();
-  while (Date.now() - t0 < 60_000 && !(await H.getByTestId('result').isVisible().catch(() => false))) {
+  const t0 = performance.now();
+  while (performance.now() - t0 < 60_000 && !(await H.getByTestId('result').isVisible().catch(() => false))) {
     if (!(await actRound([H, B]))) await H.waitForTimeout(120);
   }
   await expect(H.getByTestId('result')).toBeVisible();
@@ -101,8 +101,8 @@ test('pause mid-hand: the Deal button only shows once the live hand has ended', 
   await H.waitForTimeout(1500);
   await expect(H.getByTestId('deal')).toHaveCount(0);
   // play it out (condition: Deal visible)
-  const t0 = Date.now();
-  while (Date.now() - t0 < 60_000 && !(await H.getByTestId('deal').isVisible().catch(() => false))) {
+  const t0 = performance.now();
+  while (performance.now() - t0 < 60_000 && !(await H.getByTestId('deal').isVisible().catch(() => false))) {
     if (!(await actRound([H, B]))) await H.waitForTimeout(120);
   }
   await expect(H.getByTestId('deal')).toBeVisible();

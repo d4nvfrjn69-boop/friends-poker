@@ -150,10 +150,10 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   // ---- play: hand 1 seat 2 folds, others shove/call; later hands everyone shoves ----
   const pages = [H, B, C];
   let sawRunoutOdds = false, sawSidePot = false, sawSlider = false, hands = 0;
-  const deadline = Date.now() + 150_000;
+  const deadline = performance.now() + 150_000; // monotonic: a wall-clock jump (VM fork/freeze) must not end the loop early
   const loopWall0 = Date.now(), loopMono0 = performance.now(); // diagnostics only: tells a wall-clock jump from a slow run
   let lastResultText = '';
-  while (Date.now() < deadline && (!sawSidePot || !sawRunoutOdds || hands < 3)) {
+  while (performance.now() < deadline && (!sawSidePot || !sawRunoutOdds || hands < 3)) {
     // rebuy busted players
     for (const p of pages) if (await p.getByTestId('rebuy').isVisible().catch(() => false)) await p.getByTestId('rebuy').click();
     // A player who missed two turns in a row is sat out by the server until "I'm back". If that happens (slow

@@ -41,13 +41,13 @@ class Srv {
       env: { ...process.env, HOST: this.host, PORT: String(this.port), DB_FILE: this.db, POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', POKER_TEST_HOOKS: '' },
       stdio: 'ignore',
     });
-    const end = Date.now() + 30_000;
+    const end = performance.now() + 30_000;
     for (;;) {
       try {
         const r = await fetch(`http://${this.host}:${this.port}/healthz`);
         if (r.ok) return;
       } catch {}
-      if (Date.now() > end) throw new Error('own server did not start');
+      if (performance.now() > end) throw new Error('own server did not start');
       await new Promise((r) => setTimeout(r, 150));
     }
   }
