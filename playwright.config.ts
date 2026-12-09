@@ -15,12 +15,12 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   expect: { timeout: 15_000 },
-  use: { actionTimeout: 15_000, baseURL: `http://127.0.0.1:${PORT}`, browserName: 'webkit', trace: 'off' },
+  use: { actionTimeout: 15_000, baseURL: `http://127.0.0.1:${PORT}`, browserName: 'webkit', trace: process.env.E2E_TRACE === 'off' ? 'off' : 'retain-on-failure', video: process.env.E2E_TRACE === 'off' ? 'off' : 'retain-on-failure', screenshot: process.env.E2E_TRACE === 'off' ? 'off' : 'only-on-failure' },
   webServer: {
     command: `npx tsx server/main.ts`,
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { PORT: String(PORT), DB_FILE: DB, POKER_TEST_HOOKS: '1', POKER_RESULT_MS: '900', POKER_START_MS: '200', POKER_RUNOUT_MS: '500', POKER_GRACE_MS: '4000', POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50' },
+    env: { PORT: String(PORT), DB_FILE: DB, POKER_TEST_HOOKS: '1', POKER_RESULT_MS: '900', POKER_START_MS: '200', POKER_RUNOUT_MS: '500', POKER_GRACE_MS: '4000', POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', ...(process.env.E2E_DEBUG_LOG ? { POKER_DEBUG_LOG: process.env.E2E_DEBUG_LOG } : {}) },
   },
 });

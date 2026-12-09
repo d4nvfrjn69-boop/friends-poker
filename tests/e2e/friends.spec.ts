@@ -136,6 +136,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   const pages = [H, B, C];
   let sawRunoutOdds = false, sawSidePot = false, sawSlider = false, hands = 0;
   const deadline = Date.now() + 150_000;
+  const loopWall0 = Date.now(), loopMono0 = performance.now(); // diagnostics only: tells a wall-clock jump from a slow run
   let lastResultText = '';
   while (Date.now() < deadline && (!sawSidePot || !sawRunoutOdds || hands < 3)) {
     // rebuy busted players
@@ -181,6 +182,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
     }
     if (!acted) await H.waitForTimeout(120);
   }
+  console.log(`HANDLOOP-DIAG ${JSON.stringify({ wallMs: Date.now() - loopWall0, monoMs: Math.round(performance.now() - loopMono0), hands, sawSlider, sawRunoutOdds, sawSidePot })}`);
   expect(sawSlider).toBe(true);
   expect(sawRunoutOdds).toBe(true);
   expect(sawSidePot).toBe(true);
