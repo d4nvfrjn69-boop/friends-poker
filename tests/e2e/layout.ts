@@ -125,6 +125,8 @@ export async function checkLayout(page: Page, state: string) {
       }
     layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
     for (const h of hits) problems.push(`${state} ${vp.width}x${vp.height}: ${h}`);
+    // keep a copy of every measurement, so a failing run still leaves its boxes on disk
+    if (process.env.LAYOUT_DUMP) (await import('node:fs')).writeFileSync(process.env.LAYOUT_DUMP, JSON.stringify(layoutReport, null, 2));
   }
   await page.setViewportSize(orig);
   await page.waitForTimeout(150);
