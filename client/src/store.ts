@@ -65,6 +65,8 @@ export interface State {
   review: any | null;
   history: { name: string; text: string; count: number } | null;
   emotes: Emote[];
+  emotesSeen: number; // test hook: how many emotes this client received (not muted/blocked); never goes down
+  lastEmote: string | null; // test hook: item id of the last received emote
   quickChats: QuickChat[];
   cart: string[];
   checkoutSheet: { items: string[]; cents: number; kind?: 'tip' } | null;
@@ -109,6 +111,8 @@ let state: State = {
   review: null,
   history: null,
   emotes: [],
+  emotesSeen: 0,
+  lastEmote: null,
   quickChats: [],
   cart: [],
   checkoutSheet: null,
@@ -269,7 +273,7 @@ function onMessage(m: any) {
     case 'emote': {
       if (state.muted.includes(m.playerId) || state.blocks.includes(m.playerId)) return; // mute/block apply to emotes
       const e = { id: m.id, seat: m.seat, item: m.item, at: Date.now() };
-      set({ emotes: [...state.emotes.filter((x) => Date.now() - x.at < 2500), e] });
+      set({ emotes: [...state.emotes.filter((x) => Date.now() - x.at < 2500), e], emotesSeen: state.emotesSeen + 1, lastEmote: m.item });
       return;
     }
     case 'quickChat': {

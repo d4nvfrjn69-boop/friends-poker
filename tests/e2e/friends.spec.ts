@@ -298,9 +298,23 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await shot(C2, '14-reconnected', false);
 
   // emote
+  // watch for the float element from before the emote is sent, so a short-lived float is still recorded
+  await H.evaluate(() => {
+    (window as any).__emoteFloatSeen = document.querySelector('[data-testid="emote-float"]') !== null;
+    new MutationObserver((records) => {
+      for (const r of records)
+        for (const n of Array.from(r.addedNodes))
+          if (n instanceof Element && (n.matches('[data-testid="emote-float"]') || n.querySelector('[data-testid="emote-float"]'))) (window as any).__emoteFloatSeen = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await B.getByTestId('emote-toggle').click();
   await B.getByTestId('emote-emote_cheer').click();
-  await expect(H.getByTestId('emote-float')).toBeVisible();
+  // The 2.4 s float element is gone after a box stall, so the arrival is asserted on the client's emote counter
+  // (data-emote-count / data-last-emote on .table-screen), which never goes down. The float element itself must
+  // appear at least once (polled), which also covers a stall only if the float is still up when polling resumes.
+  await expect(H.locator('.table-screen')).toHaveAttribute('data-emote-count', '1');
+  await expect(H.locator('.table-screen')).toHaveAttribute('data-last-emote', 'emote_cheer');
+  expect(await H.evaluate(() => (window as any).__emoteFloatSeen === true), 'the emote float element appeared').toBe(true);
   await H.screenshot({ path: join(SHOTS, '15-emote-1194x834.png'), style: HIDE_RACE_TOAST });
   shotsTaken.push('15-emote-1194x834.png');
 

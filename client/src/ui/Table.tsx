@@ -392,7 +392,7 @@ export function TableScreen() {
   const status = !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenuFor, setOpen: setSeatMenuFor }}>
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves}>
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰
