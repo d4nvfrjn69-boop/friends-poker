@@ -373,3 +373,11 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    up into the opponent name tags on phone (pot top 358 vs tag bottom 361). Take it out of the flow: anchor it just
    below the column. */
 .center > .result { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; }
+
+/* Phone: the dealer button on your name tag sat on the tag's top-left corner, next to your right hole card, and
+   its box touched the cards at all-in. Move it to the outer (right) side of your tag, vertically centred. The tag is
+   6px from the screen edge, so the button straddles the tag's right border (about 6px outside, the rest inside). */
+.table-screen.portrait .hero-tag .dealer-btn { left: auto; right: 0; top: 50%; bottom: auto; transform: translateY(-50%); }
+/* Phone showdown banner: out of the flow it sized to max-content and ran past both screen edges on long split-pot
+   text. Cap it to the screen width so the text wraps inside the banner. */
+.table-screen.portrait .center > .result { max-width: calc(100vw - 24px); width: max-content; box-sizing: border-box; }
