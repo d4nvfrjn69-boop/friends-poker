@@ -45,6 +45,8 @@ const gs = new GameServer(store, {
   startMs: Number(process.env.POKER_START_MS ?? 1500),
   runoutMs: Number(process.env.POKER_RUNOUT_MS ?? 1600),
   graceMs: Number(process.env.POKER_GRACE_MS ?? 45000),
+  // Sit & Go blind level length: server config only (off = default 4 minutes). Shortened for tests, never from a client.
+  sngLevelMs: process.env.POKER_SNG_LEVEL_MS ? Number(process.env.POKER_SNG_LEVEL_MS) : undefined,
   signupsPerIpPerDay: Number(process.env.POKER_SIGNUPS_PER_IP ?? 8),
   dailyPerIpPerDay: Number(process.env.POKER_DAILY_PER_IP ?? 5),
   log: (...a) => console.error(...a),

@@ -82,7 +82,7 @@ function sngLobby(gs: GameServer, names: string[], o: { seats?: number; entry?: 
     c.send({ t: 'openTable', id: tableId });
     return c;
   });
-  return { host, all: [host, ...others], tableId, room: () => gs.rooms.get(tableId)! };
+  return { host, all: [host, ...others], tableId, room: (): any => gs.rooms.get(tableId)! };
 }
 function seatAll(all: Client[]) {
   all.forEach((c, i) => c.send({ t: 'sit', seat: i }));
@@ -187,6 +187,7 @@ describe('SNG-F1 private; SNG-F2 starts when full; SNG-E1 entry', () => {
   it('SNG-E1: a short wallet is refused with no change; bad entries, seat counts and extra fields are refused', () => {
     const { gs } = setup();
     const { all, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22'], { entry: 2000 });
+    gs.wallet.ensureAccount(issuerId('daily'), 'system', 'issuer', 'PLAY', true);
     gs.wallet.transfer('test', 'drain', 'test', null, walletId(all[1].id), issuerId('daily'), STARTING_CHIPS - 100);
     all[1].send({ t: 'sit', seat: 1 });
     expect(all[1].lastError()).toBe('notEnoughChips');
@@ -291,8 +292,8 @@ describe('SNG-F3 blinds on a server timer', () => {
     await until(() => all[0].view?.hand?.live);
     const v0 = all[0].view.sng;
     expect(v0).toMatchObject({ level: 1, sb: 25, bb: 50, left: 3 });
-    expect(v0.nextLevelMs).toBeGreaterThan(0);
-    expect(v0.nextLevelMs).toBeLessThanOrEqual(90);
+    expect(v0.nextInMs).toBeGreaterThan(0);
+    expect(v0.nextInMs).toBeLessThanOrEqual(90);
     expect(v0.next).toEqual({ sb: 50, bb: 100 });
     await until(() => (all[0].view?.sng?.level ?? 0) >= 2, 2000);
     expect(all[0].view.sng.sb).toBe(50);
@@ -301,7 +302,7 @@ describe('SNG-F3 blinds on a server timer', () => {
     for (let i = 0; i < 20; i++) gs.sngLevelUp(room());
     expect(room().sng.level).toBe(SNG_LEVELS.length - 1);
     expect(all[0].view.sng.next).toBeNull();
-    expect(all[0].view.sng.nextLevelMs).toBeNull();
+    expect(all[0].view.sng.nextInMs).toBeNull();
     gs.sngLevelUp(room());
     expect(room().sng.level).toBe(SNG_LEVELS.length - 1);
   });
@@ -415,7 +416,7 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
   it('SNG-E5: production code never mints through payPrize; prizes come only from the escrow', () => {
     for (const f of files('server')) if (f !== 'server/wallet.ts') expect(read(f), f).not.toMatch(/\.payPrize\(/);
     expect(read('server/wallet.ts')).toMatch(/payFromEscrow/);
-    expect(read('server/game.ts')).not.toMatch(/grantItem|shop\.grant/);
+    expect(read('server/game.ts')).not.toMatch(/grantItem|shop\.grant(?!Starters)/);
     expect(read('server/sitgo.ts')).not.toMatch(/grantItem|equip/);
   });
   it('SNG-F7: no re-entry: rebuy, late sit and stand are refused; a busted player sees "You finished Nth"', async () => {

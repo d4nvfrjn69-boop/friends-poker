@@ -16,7 +16,7 @@ export const walletId = (playerId: string, c: Currency = 'PLAY') => `wallet:${c}
 /** Room-chip seat account for one room session (SESSION currency). */
 export const seatId = (tableId: string, session: number, playerId: string) => `seat:${tableId}:${session}:${playerId}`;
 export const roomIssuerId = (tableId: string, session: number) => `issuer:room:${tableId}:${session}`;
-export const issuerId = (what: 'grant' | 'daily' | 'prize', c: Currency = 'PLAY') => `issuer:${what}:${c}`;
+export const issuerId = (what: 'grant' | 'daily' | 'prize' | 'sngclip', c: Currency = 'PLAY') => `issuer:${what}:${c}`;
 
 export class WalletError extends Error {
   constructor(public code: string) {
@@ -125,6 +125,32 @@ export class Wallet {
   payPrize(tournamentRef: string, playerId: string, amount: number) {
     this.ensureAccount(issuerId('prize'), 'system', 'issuer', 'PLAY', true);
     return this.creditCapped('sngPrize', issuerId('prize'), playerId, amount, 'Sit & Go prize', tournamentRef);
+  }
+
+  /** Sit & Go entry: daily play chips (PLAY) from the player's wallet into this tournament's PLAY escrow. One balanced tx. */
+  sngEnter(escrow: string, tableId: string, playerId: string, entry: number) {
+    this.ensureAccount(escrow, 'system', 'issuer', 'PLAY');
+    return this.transfer('sngEntry', 'Sit & Go entry', playerId, tableId, walletId(playerId), escrow, entry);
+  }
+
+  /** Sit & Go refund (left before the start, cancelled, or the server restarted): the entry goes back from the escrow. */
+  sngRefund(escrow: string, tableId: string, playerId: string, entry: number) {
+    return this.transfer('sngRefund', 'Sit & Go entry returned', 'system', tableId, escrow, walletId(playerId), entry);
+  }
+
+  /** Sit & Go prize: paid ONLY from the tournament escrow (never minted), clipped at the cap. The clipped part is logged in
+   *  the ledger reason and moved to a system sink, never to another player. */
+  payFromEscrow(escrow: string, ref: string, playerId: string, amount: number): { credited: number; clipped: number } {
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new WalletError('badAmount');
+    const room = Math.max(0, this.maxChipBalance - this.balance(walletId(playerId)));
+    const credited = Math.min(amount, room);
+    const clipped = amount - credited;
+    if (credited > 0) this.transfer('sngPrize', clipped > 0 ? `Sit & Go prize (clipped ${clipped} at cap ${this.maxChipBalance})` : 'Sit & Go prize', 'system', ref, escrow, walletId(playerId), credited);
+    if (clipped > 0) {
+      this.ensureAccount(issuerId('sngclip'), 'system', 'issuer', 'PLAY', true);
+      this.transfer('sngClip', `Sit & Go prize clipped at cap ${this.maxChipBalance}`, 'system', ref, escrow, issuerId('sngclip'), clipped);
+    }
+    return { credited, clipped };
   }
 
   /** Pot settlement for one finished hand: only seat accounts at that table, only players
