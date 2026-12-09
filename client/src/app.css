@@ -366,6 +366,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .seat.side-right > .seat-won { top: 85px; }
 .table-screen.portrait .seat.side-left > .seat-won { left: calc(50% + 40px); right: auto; }
 .table-screen.portrait .seat.side-right > .seat-won { right: calc(50% + 40px); left: auto; }
+/* Phone: the dealer button of the RIGHT opponent sits above that tag's top-left corner, which is inside the gap between the two
+   opponents' hole cards, exactly where the right opponent's won pill ("+N") is stacked. When the right opponent is the dealer and
+   has won, the D covered the lower part of the pill (D 201-227 x 287-313, pill 190-256 x 283-302: 26 x 15 px overlap).
+   The D of the right opponent is moved up, above both stacked pills and into the space between the two opponent portraits
+   (left of the right portrait, right of the left pill). The left opponent's D is on the outer left edge and stays. */
+.table-screen.portrait .seat.side-right .dealer-btn { top: -80px; }
 
 /* Phone: your won pill ("+N") sat above your name tag, centred, and overlapped the ALL-IN badge on the tag's
    top-right corner. Put it just below your tag instead (room between the tag and the action bar). */
@@ -408,5 +414,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .qc-pop { position: absolute; bottom: 52px; left: 0; display: flex; flex-direction: column; gap: 6px; background: var(--panel-solid); padding: 8px; border-radius: 16px; border: 1px solid var(--panel-line); width: max-content; z-index: 7; }
 .qc-phrase { font-size: 15px; padding: 8px 12px; white-space: nowrap; }
 .qc-pop { position: fixed; top: calc(70px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); }
-.table-screen.portrait .qc-pop { position: fixed; top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); }
-.table-screen.portrait .qc-phrase { font-size: 14px; padding: 6px 8px; min-height: 40px; }
+/* Phone: the top bar wraps to two rows (title row, then blinds / play-money row, which ends near y=86), and the opponent portraits start
+   at y=198..220 depending on the table. The picker used to start at y=104 with 40 px phrase buttons and 8 px padding, so its panel ended
+   near y=207 and, when the portraits were high (y=198), the lower phrase buttons touched the top of both portraits (1 px box overlap,
+   seen in 1 of 4 runs). It now starts at y=92 (6 px under the top bar) with 36 px buttons and 6 px padding: panel about y=92..187. */
+.table-screen.portrait .qc-pop { position: fixed; top: calc(92px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); padding: 6px; gap: 4px; }
+.table-screen.portrait .qc-phrase { font-size: 14px; padding: 4px 8px; min-height: 36px; }
