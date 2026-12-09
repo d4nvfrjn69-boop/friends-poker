@@ -144,6 +144,12 @@ export function navigate(path: string, replace = false) {
   onRoute();
 }
 
+/** Replaces /j/<token> in the address bar (no new history entry) and moves the app to the new route. */
+function leaveInviteUrl(path: string) {
+  history.replaceState(null, '', path);
+  set({ route: parseRoute(path) });
+}
+
 function onRoute() {
   const route = parseRoute(location.pathname);
   const prev = state.route;
@@ -215,9 +221,13 @@ function onMessage(m: any) {
       return;
     case 'pending':
       set({ pending: { id: m.table.id, name: m.table.name } });
+      // The invite token is a credential for 24 h: once the request is accepted it must not stay in the address bar,
+      // history or bookmarks. The "request sent" note is shown by the lobby.
+      if (state.route.name === 'invite') leaveInviteUrl('/');
       return;
     case 'approved':
       set({ pending: null });
+      if (state.route.name === 'invite') leaveInviteUrl('/t/' + m.table.id);
       send({ t: 'openTable', id: m.table.id });
       return;
     case 'kicked':

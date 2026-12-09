@@ -382,13 +382,16 @@ export class GameServer {
       case 'useInvite': {
         if (!this.inviteLimiter.take(c.ip)) return this.err(c, 'slowDown');
         const inv = m.token ? this.store.inviteBy('token_hash', hashToken(m.token)) : this.store.inviteBy('code_hash', hashToken(m.code!));
-        if (!inv || inv.revoked) return this.err(c, 'badInvite');
-        if (inv.expires_at < this.now()) return this.err(c, 'inviteExpired');
+        if (!inv) return this.err(c, 'badInvite');
         const room = this.loadRoom(inv.table_id);
         if (!room) return this.err(c, 'badInvite');
+        // Membership comes first: an approved member who opens an old, replaced or expired link just walks in. Only
+        // someone who is not a member yet needs a live (not revoked, not expired) invite.
         const mem = this.store.member(room.id, pid);
         if (mem?.status === 'banned') return this.err(c, 'banned');
         if (mem?.status === 'approved') return this.joinRoom(c, room);
+        if (inv.revoked) return this.err(c, 'badInvite');
+        if (inv.expires_at < this.now()) return this.err(c, 'inviteExpired');
         if (room.row.locked) return this.err(c, 'tableLocked');
         this.store.setMember(room.id, pid, 'pending');
         c.send({ t: 'pending', table: { id: room.id, name: room.row.name } });
