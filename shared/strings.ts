@@ -351,6 +351,7 @@ export const S = {
     finishTitle: 'Sit & Go finished',
     placesTitle: 'Final places',
     placeRow: (place: number, name: string) => `${ordinal(place)} · ${name}`,
+    placeRowPrize: (place: number, name: string, amount: number) => `${ordinal(place)} · ${name} · ${fmtChips(amount)} chips`,
     prizeRow: (place: number, amount: number) => `${ordinal(place)}: ${fmtChips(amount)} chips`,
     backToLobby: 'Back to the lobby',
     cancelled: 'This Sit & Go was cancelled. Your entry chips were returned.',

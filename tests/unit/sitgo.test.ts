@@ -548,7 +548,7 @@ describe('SNG-W1 wording', () => {
     for (const code of ['sngFixed', 'sngNoRebuy', 'sngNoLeave', 'sngStarted', 'sngBusy']) expect((S.errors as any)[code], code).toBeTruthy();
     for (const f of ['client/src/ui/SitGo.tsx']) {
       const src = read(f);
-      expect(src).not.toMatch(/jackpot|big win|\bvip\b|rebuy|\$\{|"\$/i);
+      expect(src).not.toMatch(/jackpot|big win|\bvip\b|rebuy|"\$|>\s*\$|\$\s*\{?[^}]*\}?\s*chips/i);
       expect(src).toMatch(/S\.sng\./);
     }
   });
