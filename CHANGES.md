@@ -108,3 +108,4 @@ Paul PASSED quick-chat pack 0823 (git 652afdf) with 0 must-fix and 6 should-fix 
 - S4 iPad hero won pill: at 1194x834 a wide won pill (+25,000) above your name tag overlapped the ALL-IN badge by about 3 px. Your won pill now sits just below your tag on iPad/landscape, clear of ALL-IN and of your dealer button. New check `checkHeroWonPill` with the wide text +25,000.
 - S5 Other sizes: README and REPORT now say that 390x844 and larger is supported. 320x568 and 844x390 are not supported and were not changed.
 - S6 Rate-limit order: quick-chat now takes the shared limiter token before the host mute check, the same order as emotes. Invalid phrase ids are still rejected before any token is taken.
+- E2E (test-only, pack 1027, git 7c39562): the S1+S2 quick-chat e2e waits until the "Reconnecting" banner is gone on the sender and viewer pages before sending a phrase, and logs `CONN-WAIT` (also a trace step). No product change, no timeout change.
