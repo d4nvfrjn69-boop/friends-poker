@@ -420,3 +420,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    seen in 1 of 4 runs). It now starts at y=92 (6 px under the top bar) with 36 px buttons and 6 px padding: panel about y=92..187. */
 .table-screen.portrait .qc-pop { position: fixed; top: calc(92px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); padding: 6px; gap: 4px; }
 .table-screen.portrait .qc-phrase { font-size: 14px; padding: 4px 8px; min-height: 36px; }
+
+/* Seat menu (Paul S1): transparent tap targets over an opponent's portrait, name tag and quick-chat bubble.
+   Overlays only, so nothing in the seat layout moves. */
+.seat-tap { position: absolute; inset: 0; z-index: 6; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; border-radius: inherit; -webkit-tap-highlight-color: transparent; }
+.seat-tap:focus-visible { outline: 2px solid var(--accent-3); outline-offset: 2px; }
+.seat > .bust { position: relative; }
+.seat > .qc-bubble { pointer-events: auto; }
+.seat-menu { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px; background: var(--panel-solid); border: 1px solid var(--panel-line); box-shadow: 0 6px 18px rgba(0,0,0,.5); white-space: nowrap; }
+.seat.side-left > .seat-menu { left: 0; transform: none; }
+.seat.side-right > .seat-menu { left: auto; right: 0; transform: none; }
+.seat-menu-name { font-weight: 700; font-size: var(--fs-small); max-width: 90px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }

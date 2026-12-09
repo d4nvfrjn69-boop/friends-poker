@@ -211,6 +211,12 @@ export const S = {
   chatEmpty: 'No messages yet.',
   mutedLocal: 'muted',
 
+  // seat menu (tap an opponent's portrait, name tag or quick-chat bubble)
+  seatMenu: {
+    open: (name: string) => `Mute or block ${name}`,
+    close: 'Close',
+  },
+
   // emotes / cosmetics
   reactions: 'Reactions',
   // quick-chat: fixed, free phrases (sent by id; see shared/quickchat.ts)

@@ -6,6 +6,7 @@ import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
 import { art, lookVars } from './art.ts';
 import { QUICK_CHAT_IDS, isQuickChatId, quickChatRemainingMs, visibleQuickChat } from '../../../shared/quickchat.ts';
 import { ChatPanel } from './Chat.tsx';
+import { SeatMenuCtx, SeatTap, SeatMenu } from './SeatMenu.tsx';
 import { VerifyPanel } from './Verify.tsx';
 import { HostPanel, InvitePanel } from './Host.tsx';
 import { HistoryPanel } from './History.tsx';
@@ -50,17 +51,19 @@ function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero
     return () => clearTimeout(timer);
   }, [newestUid, newestAt]);
   const q = visibleQuickChat(st.quickChats, seat, Date.now(), st.muted, st.blocks);
+  const seatName = (n: number) => String(st.table?.seats?.[n]?.name ?? '');
   if (!q || !isQuickChatId(q.id)) return null;
   const text = S.quickChat[q.id];
   if (!text) return null;
   return (
     <span key={q.uid} class={'qc-bubble qc-' + place} data-testid="qc-bubble" role="status">
       {text}
+      {place === 'above' && q.playerId && <SeatTap playerId={q.playerId} name={seatName(q.seat)} where="bubble" />}
     </span>
   );
 }
 
-function SeatTag({ s, t, me, hideWon }: { s: any; t: any; me: boolean; hideWon?: boolean }) {
+function SeatTag({ s, t, me, hideWon, tap }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean }) {
   const st = useStore();
   const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
@@ -91,6 +94,7 @@ function SeatTag({ s, t, me, hideWon }: { s: any; t: any; me: boolean; hideWon?:
           <ItemArt id={emote.item} />
         </span>
       )}
+      {tap && <SeatTap playerId={s.playerId} name={s.name} where="tag" />}
     </div>
   );
 }
@@ -130,12 +134,14 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
       <QuickChatBubble seat={s.seat} place="above" />
       <div class="bust" data-frame={s.frame}>
         {art(s.avatar) ? <img src={art(s.avatar)} alt="" draggable={false} /> : <span class="ava-glyph">{ITEM.get(s.avatar)?.glyph}</span>}
+        <SeatTap playerId={s.playerId} name={s.name} where="portrait" />
       </div>
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatTag s={s} t={t} me={false} hideWon />
+      <SeatTag s={s} t={t} me={false} hideWon tap />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
+      <SeatMenu playerId={s.playerId} name={s.name} />
     </div>
   );
 }
@@ -361,6 +367,7 @@ export function TableScreen() {
   const t = st.table;
   const portrait = usePortrait();
   const [panel, setPanel] = useState<Panel>(null);
+  const [seatMenuFor, setSeatMenuFor] = useState<string | null>(null);
   const [, tick] = useState(0);
   useEffect(() => {
     const i = setInterval(() => tick((n) => n + 1), 1000);
@@ -376,6 +383,7 @@ export function TableScreen() {
   const unread = st.chat.length;
   const status = !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
+    <SeatMenuCtx.Provider value={{ open: seatMenuFor, setOpen: setSeatMenuFor }}>
     <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
@@ -542,5 +550,6 @@ export function TableScreen() {
       {panel === 'support' && <SupportPanel onClose={() => setPanel(null)} />}
       {panel === 'history' && <HistoryPanel onClose={() => (set({ history: null }), setPanel(null))} />}
     </div>
+    </SeatMenuCtx.Provider>
   );
 }
