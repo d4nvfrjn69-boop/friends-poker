@@ -28,6 +28,6 @@ npm run e2e        # Playwright WebKit, 3 players, screenshots in test-results/s
 Checkout and tips run through a payment-processor adapter behind `CHECKOUT_ENABLED = false` (server/shop.ts; real-money hooks in server/realmoney.ts). While it is off, buying or tipping only shows "Checkout isn’t available yet" / "Nothing was charged." (tips: "Tips aren’t available yet") There are no Stripe keys, no Stripe account, and no network calls to any payment service. Real-money hooks (KYC, location, deposits, limits) all refuse; rake is 0.
 
 ## Invite QR code
-The private room invite panel shows a QR code for the same expiring invite link (shared/qr.ts, no npm dependency; parts adapted from qrcode-generator 1.4.4, MIT, see THIRD-PARTY.md). Dev-only decode check: npx tsx tools/qr-roundtrip.ts (needs zbarimg from zbar-tools, a system tool that is not part of the app).
+The private room invite panel shows a QR code for the same expiring invite link (shared/qr.ts, no npm dependency; parts adapted from qrcode-generator 1.4.4, MIT, see THIRD-PARTY.md). Dev-only decode check: npx tsx tools/qr-roundtrip.ts (needs zbarimg from zbar-tools, a system tool that is not part of the app; covers UTF-8 and special characters). Invite links work for 24 hours for anyone who has them (the host still approves every request); New invite replaces the link. If the page is opened as localhost or 127.0.0.1 the panel warns that phones cannot open the link: open the app by the computer's network address instead (for example http://192.168.1.20:8787).
 
 See THIRD-PARTY.md for licenses.
