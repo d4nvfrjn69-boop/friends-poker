@@ -1,5 +1,5 @@
 // Automated layout check: on the table screen, no two of these elements' bounding boxes may intersect
-// (seat tags incl. dealer button / odds pill, bet pills, pot pill, board cards + slots, hole cards, action buttons, emote button).
+// (seat tags incl. dealer button / odds pill, bet pills, pot pill, opponent card backs vs the upper 70% of the opponent avatar, board cards + slots, hole cards, action buttons, emote button).
 import { expect, type Page } from '@playwright/test';
 
 export const LAYOUT_SIZES = [
@@ -17,6 +17,7 @@ async function collect(page: Page): Promise<Box[]> {
       ['pot', '.pill.pot'],
       ['board', '.board > .card'],
       ['opp-hole-cards', '.seat-cards'],
+      ['opp-avatar-upper70', '.seat .bust'],
       ['my-hole-cards', '.hero-cards'],
       ['action-button', '.bottom button:not([data-testid="emote-toggle"])'],
       ['quick-chat-or-emote-pop', '.emote-pop button'],
@@ -44,6 +45,8 @@ async function collect(page: Page): Promise<Box[]> {
             x = Math.min(x, q.left); y = Math.min(y, q.top); rr = Math.max(rr, q.right); bb = Math.max(bb, q.bottom);
           });
         }
+        // the face area of an opponent portrait: the top 70% of the avatar circle
+        if (name === 'opp-avatar-upper70') bb = y + 0.7 * (bb - y);
         const label = (el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
         out.push({ name: `${name}[${i}]${label ? ' "' + label + '"' : ''}`, x, y, r: rr, b: bb });
       });
@@ -82,6 +85,13 @@ export async function checkLayout(page: Page, state: string) {
         // two pieces of the same group that are meant to sit together (e.g. two board cards) are fine
         const ga = a.name.split('[')[0], gb = b.name.split('[')[0];
         if (ga === gb && (ga === 'board' || ga === 'action-button')) continue;
+        // the avatar-upper-70% box is only compared with the opponent hole cards (its own purpose);
+        // avatars sit next to their own name tags etc. by design
+        if ((ga === 'opp-avatar-upper70') !== (gb === 'opp-avatar-upper70')) {
+          const other = ga === 'opp-avatar-upper70' ? gb : ga;
+          if (other !== 'opp-hole-cards') continue;
+        }
+        if (ga === gb && ga === 'opp-avatar-upper70') continue;
         if (overlaps(a, b)) hits.push(`${a.name} <-> ${b.name}`);
       }
     layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });

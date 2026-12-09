@@ -308,9 +308,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .frame-prev.tiny { width: 32px; height: 32px; margin: 4px; }
 
 
-/* Opponent hole cards: centred on the lower part of the avatar, clear of the name tag below. */
-.seat .seat-cards { position: absolute; left: 50%; transform: translateX(-50%); top: 34px; margin: 0; z-index: 3; }
-.table-screen.portrait .seat .seat-cards { top: 20px; }
+/* Opponent hole cards: back in normal flow under the avatar (as in the 2019 pack). The -18px margin lets them
+   overlap only the bottom edge of the portrait circle, never the face. */
+.seat .seat-cards { z-index: 3; }
 /* Phone: your name tag sits centred in the gap between the board and your hole cards. */
 .table-screen.portrait .hero { height: 200px; }
 /* Phone: your name tag is a compact pill in the right-hand column, level with your hole cards
@@ -329,3 +329,4 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
 }
 .table-screen.portrait .act-row .btn.act { white-space: nowrap; font-size: 16px; padding-left: 4px; padding-right: 4px; }
+
