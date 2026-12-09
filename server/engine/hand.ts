@@ -2,6 +2,7 @@
 // (the deck is injected). All amounts are integer chips.
 import { Card } from './cards.ts';
 import { evaluate, CategoryKey } from './evaluate.ts';
+export type { CategoryKey };
 
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'complete';
 export type ActionType = 'fold' | 'check' | 'call' | 'raise';
@@ -72,6 +73,7 @@ export class Hand {
   toAct: number | null = null;
   result: HandResult | null = null;
   runout = false; // board dealt without betting because players were all-in
+  pendingRunout = false; // waiting for stepRunout() calls
   private deck: Card[];
   private deckPos = 0;
 
@@ -254,6 +256,10 @@ export class Hand {
   forceFold(seat: number): void {
     const p = this.get(seat);
     if (!p || p.folded || this.isComplete) return;
+    if (this.pendingRunout) {
+      // All-in runout: chips are committed; a departing player's hand still plays out.
+      return;
+    }
     if (this.toAct === seat) {
       this.act(seat, 'fold');
       return;
@@ -286,16 +292,33 @@ export class Hand {
     this.minRaise = this.bigBlind;
     this.reopen = 0;
     const canBet = this.alive.filter((p) => !p.allIn).length;
-    while (true) {
-      if (this.street === 'river') return this.showdown();
-      this.dealNextStreet();
-      if (canBet >= 2) {
-        for (const p of this.players) if (!p.folded && !p.allIn) p.lastAction = null;
-        this.toAct = this.nextNeeding(this.button);
-        if (this.toAct !== null) return;
-      }
+    if (canBet < 2) {
+      // No more betting possible: the board is dealt one street at a time by stepRunout().
       this.runout = true;
+      this.pendingRunout = true;
+      return;
     }
+    if (this.street === 'river') return this.showdown();
+    this.dealNextStreet();
+    for (const p of this.players) if (!p.folded && !p.allIn) p.lastAction = null;
+    this.toAct = this.nextNeeding(this.button);
+  }
+
+  /** Deal the next street of an all-in runout (or go to showdown after the river). */
+  stepRunout(): boolean {
+    if (!this.pendingRunout) return false;
+    if (this.street === 'river') {
+      this.pendingRunout = false;
+      this.showdown();
+      return true;
+    }
+    this.dealNextStreet();
+    return true;
+  }
+
+  /** Run every remaining street at once (tests and tools). */
+  finishRunout() {
+    while (this.pendingRunout) this.stepRunout();
   }
 
   private dealNextStreet() {

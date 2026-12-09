@@ -87,6 +87,9 @@ describe('min-raise rules', () => {
     expect(L.callAmount).toBe(30);
     expect(h.act(0, 'raise', 300).ok).toBe(false);
     h.act(0, 'call');
+    expect(h.pendingRunout).toBe(true);
+    expect(h.isComplete).toBe(false);
+    h.finishRunout();
     expect(h.isComplete).toBe(true);
   });
   it('incomplete all-in: players who have not acted yet may still raise', () => {
@@ -114,7 +117,18 @@ describe('min-raise rules', () => {
     h.act(0, 'raise', 1000);
     expect(h.legal(1)!.canRaise).toBe(false);
     h.act(1, 'call');
+    expect(h.toAct).toBeNull();
+    expect(h.board.length).toBe(0);
+    expect(h.stepRunout()).toBe(true);
+    expect(h.board.length).toBe(3); // flop
+    h.stepRunout();
+    expect(h.board.length).toBe(4); // turn
+    h.stepRunout();
+    expect(h.board.length).toBe(5); // river
+    expect(h.isComplete).toBe(false);
+    h.stepRunout(); // showdown
     expect(h.isComplete).toBe(true);
+    expect(h.stepRunout()).toBe(false);
     expect(h.runout).toBe(true);
     expect(h.board.length).toBe(5);
   });
@@ -171,6 +185,7 @@ describe('pots', () => {
     h.act(0, 'raise', 1000); // button all-in (junk)
     h.act(1, 'call'); // SB all-in 300 (kings)
     h.act(2, 'call'); // BB all-in 600 (queens)
+    h.finishRunout();
     expect(h.isComplete).toBe(true);
     const r = h.result!;
     expect(r.pots.map((p) => p.amount)).toEqual([400, 600, 600, 400]);
@@ -252,6 +267,8 @@ describe('all-in blinds and edge cases', () => {
   });
   it('both players all-in from the blinds runs the board out', () => {
     const h = mk([5, 10], 0);
+    expect(h.pendingRunout).toBe(true);
+    h.finishRunout();
     expect(h.isComplete).toBe(true);
     expect(h.board.length).toBe(5);
     expect(total(h)).toBe(15);
@@ -287,6 +304,15 @@ describe('leaving mid-hand', () => {
     const h = mk([1000, 1000, 1000], 0);
     h.forceFold(0);
     expect(h.toAct).toBe(1);
+  });
+  it('leaving during an all-in runout keeps the hand (chips already committed)', () => {
+    const h = mk([100, 100], 0);
+    h.act(0, 'raise', 100);
+    h.act(1, 'call');
+    h.forceFold(1);
+    expect(h.get(1)!.folded).toBe(false);
+    h.finishRunout();
+    expect(total(h)).toBe(200);
   });
   it('last opponent leaving ends the hand', () => {
     const h = mk([1000, 1000], 0);

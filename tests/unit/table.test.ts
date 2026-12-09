@@ -17,7 +17,7 @@ describe('table lifecycle', () => {
     for (let i = 0; i < 4; i++) {
       t.startHand(freshDeck());
       btns.push(t.button);
-      while (!t.hand!.isComplete) t.hand!.timeout();
+      while (!t.hand!.isComplete) t.hand!.pendingRunout ? t.hand!.stepRunout() : t.hand!.timeout();
       t.finishHand();
     }
     expect(btns).toEqual([0, 3, 7, 0]);
@@ -30,7 +30,7 @@ describe('table lifecycle', () => {
     expect(t.sit('c', 'C', 2, 1000).ok).toBe(true);
     expect(t.hand!.get(2)).toBeUndefined();
     expect(t.act('c', 'fold')).toEqual({ ok: false, error: 'notInHand' });
-    while (!t.hand!.isComplete) t.hand!.timeout();
+    while (!t.hand!.isComplete) t.hand!.pendingRunout ? t.hand!.stepRunout() : t.hand!.timeout();
     t.finishHand();
     t.startHand(freshDeck());
     expect(t.hand!.get(2)).toBeDefined();
@@ -72,7 +72,7 @@ describe('table lifecycle', () => {
     expect(t.changeSettings({ ...DEFAULT_SETTINGS, maxSeats: 4 })).toEqual({ ok: false, error: 'seatsInUse' });
     expect(t.changeSettings({ ...DEFAULT_SETTINGS, smallBlind: 50, bigBlind: 100 }).ok).toBe(true);
     expect(t.hand!.bigBlind).toBe(DEFAULT_SETTINGS.bigBlind);
-    while (!t.hand!.isComplete) t.hand!.timeout();
+    while (!t.hand!.isComplete) t.hand!.pendingRunout ? t.hand!.stepRunout() : t.hand!.timeout();
     t.finishHand();
     t.startHand(freshDeck());
     expect(t.hand!.bigBlind).toBe(100);
@@ -128,6 +128,11 @@ describe('chip conservation over thousands of randomized hands', () => {
         let guard = 0;
         while (!t.hand!.isComplete) {
           if (guard++ > 500) throw new Error('hand did not finish');
+          if (t.hand!.pendingRunout) {
+            t.hand!.stepRunout();
+            expect(t.chipsOnTable() + bank).toBe(start());
+            continue;
+          }
           const seat = t.hand!.toAct!;
           const pid = t.seats[seat]!.playerId;
           const L = t.hand!.legal(seat)!;

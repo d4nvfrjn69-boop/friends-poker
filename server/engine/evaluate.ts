@@ -68,3 +68,62 @@ export function evaluate(cards: Card[]): HandValue {
   const isRoyal = cat === 8 && Math.floor(best!.score / 16 ** 4) % 16 === 12;
   return { score: best!.score, category: cat, key: isRoyal ? 'royalFlush' : CATEGORY_KEYS[cat], best: bestCards };
 }
+
+/**
+ * Fast 5-7 card score (same scale as eval5 / evaluate().score) without enumerating
+ * combinations. Used for odds and showdown scoring; cross-checked against evaluate() in tests.
+ */
+export function score7(cards: Card[]): number {
+  const rc = new Array(13).fill(0);
+  const sc = [0, 0, 0, 0];
+  const sm = [0, 0, 0, 0];
+  let mask = 0;
+  for (const c of cards) {
+    const r = c >> 2;
+    const s = c & 3;
+    rc[r]++;
+    sc[s]++;
+    sm[s] |= 1 << r;
+    mask |= 1 << r;
+  }
+  const straightHigh = (m: number): number => {
+    for (let h = 12; h >= 4; h--) if (((m >> (h - 4)) & 31) === 31) return h;
+    if ((m & 0b1000000001111) === 0b1000000001111) return 3; // wheel
+    return -1;
+  };
+  const p = (cat: number, ranks: number[]) => {
+    let s = cat;
+    for (let i = 0; i < 5; i++) s = s * 16 + (ranks[i] ?? 0);
+    return s;
+  };
+  const top = (m: number, n: number, skip: number[] = []): number[] => {
+    const out: number[] = [];
+    for (let r = 12; r >= 0 && out.length < n; r--) if ((m >> r) & 1 && !skip.includes(r)) out.push(r);
+    return out;
+  };
+  let flushSuit = -1;
+  for (let s = 0; s < 4; s++) if (sc[s] >= 5) flushSuit = s;
+  if (flushSuit >= 0) {
+    const sf = straightHigh(sm[flushSuit]);
+    if (sf >= 0) return p(8, [sf]);
+  }
+  const quads: number[] = [], trips: number[] = [], pairs: number[] = [];
+  for (let r = 12; r >= 0; r--) {
+    if (rc[r] === 4) quads.push(r);
+    else if (rc[r] === 3) trips.push(r);
+    else if (rc[r] === 2) pairs.push(r);
+  }
+  if (quads.length) return p(7, [quads[0], ...top(mask, 1, [quads[0]])]);
+  if (trips.length && (trips.length > 1 || pairs.length)) {
+    const t = trips[0];
+    const pr = Math.max(trips[1] ?? -1, pairs[0] ?? -1);
+    return p(6, [t, pr]);
+  }
+  if (flushSuit >= 0) return p(5, top(sm[flushSuit], 5));
+  const st = straightHigh(mask);
+  if (st >= 0) return p(4, [st]);
+  if (trips.length) return p(3, [trips[0], ...top(mask, 2, [trips[0]])]);
+  if (pairs.length >= 2) return p(2, [pairs[0], pairs[1], ...top(mask, 1, [pairs[0], pairs[1]])]);
+  if (pairs.length) return p(1, [pairs[0], ...top(mask, 3, [pairs[0]])]);
+  return p(0, top(mask, 5));
+}
