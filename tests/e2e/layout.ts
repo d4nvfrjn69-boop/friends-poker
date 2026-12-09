@@ -37,12 +37,14 @@ async function collect(page: Page): Promise<Box[]> {
         if (name === 'my-hole-cards' && el.children.length === 0) return;
         let r = el.getBoundingClientRect();
         let x = r.left, y = r.top, rr = r.right, bb = r.bottom;
-        // include absolutely positioned badges that stick out of a tag (dealer button, odds, status)
+        // Badges that stick out of a tag (dealer button, odds, status) are checked as their own boxes, not merged
+        // into one big rectangle with the tag (a merged rectangle has empty corners that cause false overlaps).
         if (name === 'seat-tag') {
-          el.querySelectorAll('.dealer-btn, .odds, .tag-status, .won-pill').forEach((c) => {
+          el.querySelectorAll('.dealer-btn, .odds, .tag-status, .won-pill').forEach((c, j) => {
             if (!visible(c)) return;
             const q = c.getBoundingClientRect();
-            x = Math.min(x, q.left); y = Math.min(y, q.top); rr = Math.max(rr, q.right); bb = Math.max(bb, q.bottom);
+            const kind = c.classList.contains('dealer-btn') ? 'dealer' : c.classList.contains('odds') ? 'odds' : c.classList.contains('won-pill') ? 'won' : 'status';
+            out.push({ name: `seat-badge[${i}.${j}] "${kind} of ${el.getAttribute('data-testid') ?? ''}"`, x: q.left, y: q.top, r: q.right, b: q.bottom });
           });
         }
         // the face area of an opponent portrait: the top 70% of the avatar circle
@@ -92,6 +94,16 @@ export async function checkLayout(page: Page, state: string) {
           if (other !== 'opp-hole-cards') continue;
         }
         if (ga === gb && ga === 'opp-avatar-upper70') continue;
+        // a badge that belongs to a seat tag may overlap its own tag (e.g. the dealer button on the tag corner)
+        const owner = (n: string) => {
+          const m = /seat-badge\[(\d+)\.\d+\] "\w+ of ([^"]*)"/.exec(n);
+          return m ? m[2] : null;
+        };
+        const tagId = (n: string) => {
+          const m = /seat-tag\[\d+\] "([^"]*)"/.exec(n);
+          return m ? m[1] : null;
+        };
+        if ((owner(a.name) && owner(a.name) === tagId(b.name)) || (owner(b.name) && owner(b.name) === tagId(a.name))) continue;
         if (overlaps(a, b)) hits.push(`${a.name} <-> ${b.name}`);
       }
     layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });

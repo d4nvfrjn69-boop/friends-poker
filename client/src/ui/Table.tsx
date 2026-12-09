@@ -98,7 +98,7 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
   const p = seatPos(k, n, portrait);
   const top = p.y < 50;
   return (
-    <div class={'seat' + (top ? ' top' : ' low') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
+    <div class={'seat' + (top ? ' top' : ' low') + (p.x < 50 ? ' side-left' : ' side-right') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
       <div class="bust" data-frame={s.frame}>
         {art(s.avatar) ? <img src={art(s.avatar)} alt="" draggable={false} /> : <span class="ava-glyph">{ITEM.get(s.avatar)?.glyph}</span>}
       </div>
