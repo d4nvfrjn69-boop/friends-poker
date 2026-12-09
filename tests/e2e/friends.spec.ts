@@ -117,7 +117,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
     if (zbarAvailable) expect(decoded, `QR decoded at ${vp.width}x${vp.height}`).toBe(link);
   }
   await H.setViewportSize(IPAD);
-  await shot(H, '04-invite');
+  await shot(H, '04b-invite-loopback');
   await H.keyboard.press('Escape');
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
 
@@ -171,10 +171,15 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
     const acted = await actRound(pages, (seat) => (handNo === 0 ? (seat === 2 ? 'fold' : 'shove') : 'shove'));
     if (!sawRunoutOdds && (await H.getByTestId('odds-1').isVisible().catch(() => false)) && (await H.getByTestId('odds-0').isVisible().catch(() => false))) {
       sawRunoutOdds = true;
-      const a = parseFloat((await H.getByTestId('odds-0').textContent())!);
-      const b = parseFloat((await H.getByTestId('odds-1').textContent())!);
-      const c = (await H.getByTestId('odds-2').isVisible().catch(() => false)) ? parseFloat((await H.getByTestId('odds-2').textContent())!) : 0;
-      expect(Math.abs(a + b + c - 100)).toBeLessThan(0.35); // displayed equity sums to 100 (rounding)
+      // Read every visible equity pill in ONE evaluate (one atomic snapshot of the DOM), not one locator at a time: the odds are
+      // re-published every 500 ms, so reading the pills one by one could mix two different updates. Poll the snapshot until the
+      // displayed equities sum to 100 within rounding. The default expect timeout is NOT raised.
+      const pillSum = () =>
+        H.evaluate(() => {
+          const v = [0, 1, 2].map((i) => document.querySelector(`[data-testid="odds-${i}"]`)).filter((e): e is Element => !!e).map((e) => parseFloat(e.textContent ?? ''));
+          return { n: v.length, sum: v.reduce((x, y) => x + y, 0) };
+        });
+      await expect.poll(async () => { const r = await pillSum(); return r.n >= 2 && Math.abs(r.sum - 100) < 0.35; }, { message: 'equity pills sum to 100 (rounding), read atomically' }).toBe(true);
       // finish the deal animation (cards slide in) so the shot shows the resting layout; the runout itself is not a CSS animation
       for (const p of [H, C])
         await p.evaluate(() => {
