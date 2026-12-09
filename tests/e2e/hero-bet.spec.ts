@@ -53,9 +53,8 @@ async function measure(page: Page) {
     return { hero, all, others, stage: { top: stage.top, h: stage.height } };
   });
 }
-// overlap = the two boxes share more than TOL px in both directions (1 px ignores sub-pixel/antialiased edges that touch)
-const TOL = 1;
-const hit = (a: Box, b: Box) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > TOL && Math.min(a.b, b.b) - Math.max(a.y, b.y) > TOL;
+// strict: any shared area (even a fraction of a px) is an overlap; no slack
+const hit = (a: Box, b: Box) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
 const f = (a: Box) => `[${Math.round(a.x)}-${Math.round(a.r)} x ${Math.round(a.y)}-${Math.round(a.b)}]`;
 
 async function setupTable(browser: Browser, players: number) {
@@ -123,8 +122,8 @@ async function heroCommits(p: Page) {
  *                              otherwise the other calls/checks.
  */
 async function waitHeroBetWithActionBar(p: Page, all: Page[], ms: number) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
     await keepGoing(all);
     const m = await measure(p);
     const mine = await p.getByTestId('action-bar').isVisible().catch(() => false);
