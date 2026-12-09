@@ -1,4 +1,4 @@
-# Friday Felt — play-money poker for friends (v1, local build)
+# Friends Poker — play-money poker for friends (v1, local build; app name is Woody's call)
 
 Play money, for entertainment only. Chips have no cash value and can't be bought, cashed out or exchanged. No real-money gambling. 18+.
 No bots. Only people you invite.
@@ -8,9 +8,9 @@ Needs Node 22.13 or newer (tested on Node 24.22.1).
 
 ```
 npm ci            # installs the pinned packages from package-lock.json (install scripts are off, see .npmrc)
-npm start         # builds the client into www/ and starts the server on http://localhost:8787
+npm start         # builds the client into www/ and starts the server on http://127.0.0.1:8787
 ```
-Open http://localhost:8787 in Safari on iPad/iPhone (same Wi-Fi: use the computer's LAN address) and "Add to Home Screen".
+Open http://localhost:8787. To try it on an iPad/iPhone on the same Wi-Fi, start with `HOST=0.0.0.0 npm start`, open `http://<computer's LAN address>:8787` in Safari and "Add to Home Screen" (local network only; nothing is put online).
 `PORT=9000 npm start` picks another port. The database lives in `data/` (daily copies in `data/backups/`, never auto-deleted).
 
 ## Tests
