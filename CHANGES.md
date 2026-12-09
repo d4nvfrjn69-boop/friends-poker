@@ -14,3 +14,12 @@
 - Neon Lounge look (iPad) and phone layout B (behind-the-player view), Yuri's final art via the art manifest, round avatar crop, 5:7 cards with object-fit: contain, reduced-motion support, PWA manifest + icons.
 - Release tooling: tools/pack.sh + tools/check-pack.mjs (fails on _raw/_src/__pycache__/contact sheets or art not in the manifest).
 - Dev: vitest moved 3.2.7 -> 4.1.12 to clear a critical advisory in tinypool (npm audit now 0).
+
+## v1 layout fixes before Paul's QA (Dec 8, 2026, 9:30 PM PST, local build only)
+- Phone 390x844 bet pills ("25", "50"): moved to sit beside the Pot pill, in the gap between each opponent's name tag and the pot, touching neither.
+- Your "Ace (You)" name tag (both sizes): moved clear of your right hole card. On iPad it sits to the right of your cards; on phone it is a compact pill in the right-hand column, level with your cards, which shift left.
+- Phone emote (☺) button: moved out of the corner over the behind-the-player figure into the bottom action row, left of Fold. The Raise label stays on one line.
+- Phone layout B: new perspective table drawn as an SVG outline that narrows toward the far rim and widens toward the near rim, with rounded rails and a neon near rim. Opponents sit across the far rim; your cards are large in front. The table layer has a CSS 3D transform (perspective on its parent, rotateX on the table, hinged at the far rim). Text and buttons are not transformed. Known limit: in our Playwright WebKit 26 the `perspective` property renders orthographically and the `perspective()` transform function shears the shape, so the visible narrowing comes from the SVG outline.
+- Phone behind-the-player figure: moved in from the left edge (left: 14px) with a symmetric fade on both sides, so it is no longer cut by the viewport edge.
+- New automated layout check (`tests/e2e/layout.ts`): compares bounding boxes of seat tags (including the dealer button and odds pill), bet pills, pot pill, board cards and slots, opponent and own hole cards, action buttons and the emote button, at 1194x834 and 390x844, in the seated, action-bar and all-in states. Any intersection fails the e2e test. Deal animations are finished before measuring so a card mid-deal is not counted.
+- E2E flake: Playwright now picks a free random port instead of fixed 8799. Fixed a test race where the result banner (hidden after 900 ms) disappeared before the test read it.
