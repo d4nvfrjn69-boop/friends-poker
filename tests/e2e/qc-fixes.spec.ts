@@ -159,3 +159,67 @@ test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hide
 
   expect(consoleErrors).toEqual([]);
 });
+
+async function tap(p: Page, id: string) {
+  const el = p.getByTestId(id);
+  if (!(await el.isVisible().catch(() => false))) return false;
+  return el.click({ timeout: 2500 }).then(() => true, () => false);
+}
+
+test('S3+S4: left-dealer D fully on screen at 390x844; wide hero won pill (+25,000) does not touch ALL-IN at 1194x834', async ({ browser }) => {
+  const { H, B, C } = await table(browser);
+  await H.getByTestId('deal').click().catch(() => {});
+  let leftDealerShots = 0;
+  let heroWide = 0;
+  const deadline = Date.now() + 170_000;
+  let lastHand = '';
+  while (Date.now() < deadline && (leftDealerShots < 1 || heroWide < 1)) {
+    // everyone shoves / calls
+    for (const p of [H, B, C]) {
+      if (!(await p.getByTestId('action-bar').isVisible().catch(() => false))) continue;
+      if (await tap(p, 'max')) {
+        if (await tap(p, 'raise')) continue;
+      }
+      if (await tap(p, 'call')) continue;
+      await tap(p, 'check');
+    }
+    const res = C.getByTestId('result');
+    if (await res.isVisible().catch(() => false)) {
+      const txt = ((await res.textContent({ timeout: 1000 }).catch(() => '')) ?? '') + (await C.locator('.dealer-btn').count());
+      if (txt !== lastHand) {
+        lastHand = txt;
+        const side = await C.evaluate(() => {
+          const d = document.querySelector('.dealer-btn');
+          const s = d?.closest('.seat');
+          return s ? (s.classList.contains('side-left') ? 'left' : 'right') : 'hero';
+        });
+        if (side === 'left' && leftDealerShots < 1) {
+          await C.screenshot({ path: join(SHOTS, '30-left-dealer-390x844.png') });
+          await checkBadgesOnScreen(C, 'showdown left dealer');
+          leftDealerShots++;
+        }
+        {
+          // the wide hero won pill is an iPad (1194x834) issue: wait for a showdown where the iPad page's own player won all-in
+          const bits = await H.evaluate(() => ({ pill: !!document.querySelector('.hero-tag .won-pill'), allin: !!document.querySelector('.hero-tag .tag-status.allin') }));
+          if (bits.pill && bits.allin && heroWide < 1) {
+            await checkHeroWonPill(H, 'showdown hero won', '+25,000');
+            await H.screenshot({ path: join(SHOTS, '31-hero-won-wide-1194x834.png') });
+            const cb = await C.evaluate(() => ({ pill: !!document.querySelector('.hero-tag .won-pill'), allin: !!document.querySelector('.hero-tag .tag-status.allin') }));
+            if (cb.pill && cb.allin) {
+              await checkHeroWonPill(C, 'showdown hero won', '+25,000');
+              await C.screenshot({ path: join(SHOTS, '31-hero-won-wide-390x844.png') });
+            }
+            heroWide++;
+          }
+        }
+        // rebuy if busted
+        for (const p of [H, B, C]) await tap(p, 'rebuy');
+      }
+    }
+    await H.waitForTimeout(150);
+  }
+  console.log('S3S4-DIAG', JSON.stringify({ leftDealerShots, heroWide }));
+  expect(leftDealerShots, 'saw a left-dealer showdown on the phone').toBeGreaterThanOrEqual(1);
+  expect(heroWide, 'saw a hero-won all-in showdown').toBeGreaterThanOrEqual(1);
+  expect(consoleErrors).toEqual([]);
+});

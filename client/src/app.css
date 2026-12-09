@@ -435,3 +435,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Phone (Paul S3): the LEFT opponent's dealer button sat at left: -12px of its tag, and the tag starts close to the
    screen edge, so the D was cut off by 2-4 px at 390x844. Put it on the tag's left edge instead (12 px to the right). */
 .table-screen.portrait .seat.side-left .dealer-btn { left: 0; }
+
+/* iPad/landscape (Paul S4): your won pill ("+N") was centred above your name tag and a wide one (+25,000) overlapped the
+   ALL-IN badge on the tag's top-right corner by about 3 px. Moving it to the tag's left edge would put it on your dealer
+   button (top-left corner), so it goes just below your tag instead, centred (the phone already does this). */
+.table-screen.landscape .hero-tag .won-pill { top: calc(100% + 3px); left: 50%; transform: translateX(-50%); }
