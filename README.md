@@ -1,0 +1,30 @@
+# Friday Felt — play-money poker for friends (v1, local build)
+
+Play money, for entertainment only. Chips have no cash value and can't be bought, cashed out or exchanged. No real-money gambling. 18+.
+No bots. Only people you invite.
+
+## Run it (local only)
+Needs Node 22.13 or newer (tested on Node 24.22.1).
+
+```
+npm ci            # installs the pinned packages from package-lock.json (install scripts are off, see .npmrc)
+npm start         # builds the client into www/ and starts the server on http://localhost:8787
+```
+Open http://localhost:8787 in Safari on iPad/iPhone (same Wi-Fi: use the computer's LAN address) and "Add to Home Screen".
+`PORT=9000 npm start` picks another port. The database lives in `data/` (daily copies in `data/backups/`, never auto-deleted).
+
+## Tests
+```
+npm test           # unit tests (vitest)
+npm run typecheck  # tsc
+npx playwright install webkit   # once, downloads the free WebKit test browser
+npm run e2e        # Playwright WebKit, 3 players, screenshots in test-results/shots/
+```
+
+## Release pack
+`bash tools/pack.sh <out.tgz>` packs committed files (minus `superseded/`) and runs `tools/check-pack.mjs`, which fails on any `_raw/`, `_src/`, `__pycache__/`, contact sheet, or art file not in `client/public/art/manifest.json`.
+
+## What is OFF
+Checkout and tips run through a payment-processor adapter behind `CHECKOUT_ENABLED = false` (server/realmoney.ts). While it is off, buying or tipping only shows "Checkout isn't available yet. Nothing was charged." There are no Stripe keys, no Stripe account, and no network calls to any payment service. Real-money hooks (KYC, location, deposits, limits) all refuse; rake is 0.
+
+See THIRD-PARTY.md for licenses.
