@@ -388,9 +388,9 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
     const first = all.find((c) => c.id === room().sng.finish.find((f: any) => f.place === 1).playerId)!;
     expect(bal(gs, first)).toBe(ECONOMY.maxChipBalance);
     const prize = gs.wallet.ledgerFor(walletId(first.id)).find((x) => x.kind === 'sngPrize')!;
-    expect(prize.delta).toBe(600 + 0); // wallet had 99,400 after the entry: room for 600 of the 1,500
+    expect(prize.delta).toBe(600); // wallet had 99,400 after the entry: room for 600 of the 1,500
     expect(prize.reason).toMatch(/clipped 900/);
-    expect(gs.wallet.balance(issuerId('sngclip'))).toBe(-900); // sink account (system, may go negative) holds the clipped chips as a debit-free reserve
+    expect(gs.wallet.balance(issuerId('sngclip'))).toBe(900); // the clipped chips sit in a system sink account
     for (const c of all) expect(bal(gs, c)).toBeLessThanOrEqual(ECONOMY.maxChipBalance);
     expect(gs.wallet.balance(`escrow:sng:${room().id}`)).toBe(0);
     expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
