@@ -67,9 +67,21 @@ async function table(browser: Browser) {
   return { H, B, C };
 }
 
-async function sendPhrase(p: Page, id: string) {
-  await p.getByTestId('qc-toggle').click();
-  await p.getByTestId(`qc-${id}`).click();
+/** Wait until the "Reconnecting" banner is gone on every given page, and log it (the log and the trace show whether the
+ *  sockets were open before a phrase was sent). Test-only; no product change, no timeout change. */
+async function waitConnected(label: string, pages: Page[]) {
+  const t0 = Date.now();
+  for (const p of pages) await expect(p.locator('.conn-banner'), `reconnect banner gone (${label})`).toHaveCount(0);
+  const states = await Promise.all(pages.map((p) => p.locator('.conn-banner').count()));
+  console.log(`CONN-WAIT ${label}: banners=${JSON.stringify(states)} waitedMs=${Date.now() - t0}`);
+}
+
+async function sendPhrase(p: Page, id: string, viewers: Page[] = []) {
+  await test.step(`send phrase ${id} (after reconnect banner is gone)`, async () => {
+    await waitConnected(`before ${id}`, [p, ...viewers]);
+    await p.getByTestId('qc-toggle').click();
+    await p.getByTestId(`qc-${id}`).click();
+  });
 }
 
 test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hides at 6 s on its own timer; a shown bubble goes when muted', async ({ browser }) => {
@@ -79,7 +91,7 @@ test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hide
   const visible: number[] = [];
   for (let k = 0; k < 2; k++) {
     await H.waitForTimeout(1500);
-    await sendPhrase(B, 'qc_brb');
+    await sendPhrase(B, 'qc_brb', [H]);
     await expect(H.getByTestId('qc-bubble')).toBeVisible();
     // measure inside the page (MutationObserver), so the test runner's polling interval is not added
     visible.push(
@@ -123,7 +135,7 @@ test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hide
   // mute Bee from the seat menu
   await H.getByTestId('seat-menu-mute').click();
   await expect(H.getByTestId('seat-menu')).toBeHidden();
-  await sendPhrase(B, 'qc_nice_hand');
+  await sendPhrase(B, 'qc_nice_hand', [H]);
   await H.waitForTimeout(700);
   await expect(H.getByTestId('qc-bubble')).toHaveCount(0);
 
@@ -133,7 +145,7 @@ test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hide
   await H.getByTestId('seat-menu-mute').click();
 
   // --- S2 render-time filter: a bubble already on screen disappears as soon as the viewer mutes the sender
-  await sendPhrase(B, 'qc_good_luck');
+  await sendPhrase(B, 'qc_good_luck', [H]);
   await expect(H.getByTestId('qc-bubble')).toHaveText('Good luck');
   await beeSeat.locator('[data-testid="seat-tap-portrait"]').click();
   await H.getByTestId('seat-menu-mute').click();
@@ -143,13 +155,13 @@ test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hide
   await H.getByTestId('seat-menu-mute').click();
 
   // --- S1 block from the bubble itself
-  await sendPhrase(B, 'qc_good_game');
+  await sendPhrase(B, 'qc_good_game', [H]);
   await expect(H.getByTestId('qc-bubble')).toBeVisible();
   await H.locator('[data-testid="seat-tap-bubble"]').click();
   await expect(H.getByTestId('seat-menu')).toBeVisible();
   await H.getByTestId('seat-menu-block').click();
   await expect(H.getByTestId('qc-bubble')).toHaveCount(0, { timeout: 1500 });
-  await sendPhrase(B, 'qc_oops');
+  await sendPhrase(B, 'qc_oops', [H]);
   await H.waitForTimeout(700);
   await expect(H.getByTestId('qc-bubble')).toHaveCount(0);
   // the sender still sees their own phrase
