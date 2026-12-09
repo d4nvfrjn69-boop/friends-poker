@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
 import { send, useStore } from '../store.ts';
 import { Modal } from './bits.tsx';
+import { qrEncode, qrPath, qrTotal } from '../../../shared/qr.ts';
 
 export function InvitePanel({ t, onClose }: { t: any; onClose: () => void }) {
   const inv = t.hostPanel?.invite;
   const [copied, setCopied] = useState(false);
   const link = inv ? `${location.origin}/j/${inv.token}` : '';
+  // The QR encodes exactly `link` (the same expiring invite link shown below and shared). Over capacity -> null -> no QR is drawn.
+  const qr = useMemo(() => (link ? qrEncode(link) : null), [link]);
   const share = async () => {
     const text = S.shareText(t.name);
     try {
@@ -28,14 +31,31 @@ export function InvitePanel({ t, onClose }: { t: any; onClose: () => void }) {
         <p>{S.errors.hostOnly}</p>
       ) : (
         <>
-          <label class="field">
-            {S.inviteLink}
-            <input readOnly value={link} data-testid="invite-link" onFocus={(e) => (e.target as HTMLInputElement).select()} />
-          </label>
-          <p>
-            {S.inviteCode}: <strong class="code" data-testid="invite-code">{inv.code}</strong>
-          </p>
-          <p class="dim small">{S.inviteExpires(Math.max(1, Math.round((inv.expiresAt - Date.now()) / 3600000)))}</p>
+          <div class="invite-body">
+            <div class="invite-fields">
+              <label class="field">
+                {S.inviteLink}
+                <input readOnly value={link} data-testid="invite-link" onFocus={(e) => (e.target as HTMLInputElement).select()} />
+              </label>
+              <p>
+                {S.inviteCode}: <strong class="code" data-testid="invite-code">{inv.code}</strong>
+              </p>
+              <p class="dim small">{S.inviteExpires(Math.max(1, Math.round((inv.expiresAt - Date.now()) / 3600000)))}</p>
+            </div>
+            {qr ? (
+              <figure class="invite-qr" data-testid="invite-qr" data-qr-version={qr.version}>
+                <svg viewBox={`0 0 ${qrTotal(qr)} ${qrTotal(qr)}`} shape-rendering="crispEdges" role="img" aria-label={S.inviteQrLabel}>
+                  <rect width={qrTotal(qr)} height={qrTotal(qr)} fill="#fff" />
+                  <path fill="#000" d={qrPath(qr)} />
+                </svg>
+                <figcaption class="dim small">{S.inviteQrCaption}</figcaption>
+              </figure>
+            ) : (
+              <p class="dim small" data-testid="invite-qr-unavailable">
+                {S.inviteQrUnavailable}
+              </p>
+            )}
+          </div>
           <div class="row">
             <button class="btn primary" data-testid="invite-share" onClick={share}>
               {S.share}

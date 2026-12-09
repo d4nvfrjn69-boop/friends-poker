@@ -391,3 +391,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 
 /* Tip jar while checkout is OFF: the Tip buttons are disabled and look it (grey, no glow). */
 .btn.primary:disabled { background: #4a3a63; color: #b9a9d4; box-shadow: none; cursor: not-allowed; opacity: .7; }
+
+/* Invite panel: link and code on the left, QR on the right (stacks under them on a phone). The QR is dark on white with its own
+   4-module quiet zone inside the SVG, so the white box must not be shrunk below the module grid. */
+.invite-body { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-start; }
+.invite-fields { flex: 1 1 230px; min-width: 0; }
+.invite-qr { flex: none; margin: 0 auto; width: 220px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+.invite-qr svg { display: block; width: 220px; height: 220px; background: #fff; border-radius: 8px; }
