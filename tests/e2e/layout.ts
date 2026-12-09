@@ -48,6 +48,19 @@ async function collect(page: Page): Promise<Box[]> {
             out.push({ name: `seat-badge[${i}.${j}] "${kind} of ${el.getAttribute('data-testid') ?? ''}"`, x: q.left, y: q.top, r: q.right, b: q.bottom });
           });
         }
+        // the mini avatar inside each name tag, plus its ring (box-shadow spread), so the dealer button can be checked against it
+        if (name === 'seat-tag') {
+          el.querySelectorAll('.ava').forEach((c, j) => {
+            if (!visible(c)) return;
+            const q = c.getBoundingClientRect();
+            let ring = 0;
+            const bs = getComputedStyle(c).boxShadow;
+            for (const m of bs.matchAll(/(-?[\d.]+)px/g)) ring = Math.max(ring, 0);
+            const spreads = [...bs.matchAll(/rgba?\([^)]*\)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px/g)].map((m) => parseFloat(m[4]));
+            ring = Math.max(0, ...spreads);
+            out.push({ name: `tag-avatar[${i}.${j}] "avatar+ring of ${el.getAttribute('data-testid') ?? ''}"`, x: q.left - ring, y: q.top - ring, r: q.right + ring, b: q.bottom + ring });
+          });
+        }
         // the face area of an opponent portrait: the top 70% of the avatar circle
         if (name === 'opp-avatar-upper70') bb = y + 0.7 * (bb - y);
         // the text inside each name tag (name line and chip line), as the tight box around the glyphs, so the dealer
@@ -90,13 +103,32 @@ async function waitForFiniteAnimations(page: Page) {
   }
 }
 
-export const layoutReport: { state: string; size: string; elements: number; overlaps: string[]; boxes: Box[] }[] = [];
+export const layoutReport: { state: string; size: string; elements: number; overlaps: string[]; boxes: Box[]; cardRanks?: CardRank[] }[] = [];
 
-/** Checks both sizes; restores the original viewport. Fails the test on any intersection. */
-export async function checkLayout(page: Page, state: string) {
+type CardRank = { card: string; fontPx: number };
+/** Computed font-size of the rank on every visible face-up card (rank span .cr, or the card itself for image cards). */
+async function cardRanks(page: Page): Promise<CardRank[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.card.face')]
+      .filter((el) => {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0;
+      })
+      .map((el) => {
+        const rank = el.querySelector('.cr') ?? el;
+        return { card: el.getAttribute('data-card') ?? '?', fontPx: Math.round(parseFloat(getComputedStyle(rank).fontSize) * 10) / 10 };
+      }),
+  );
+}
+export const MIN_CARD_RANK_PX = 13;
+
+/** Checks both sizes; restores the original viewport. Fails the test on any intersection, and when a card rank is under 13px.
+ *  onlySize: check just that viewport (use it for a page that is shot at one size, so the check measures the page being shot). */
+export async function checkLayout(page: Page, state: string, onlySize?: { width: number; height: number }) {
   const orig = page.viewportSize()!;
   const problems: string[] = [];
-  for (const vp of LAYOUT_SIZES) {
+  for (const vp of onlySize ? [onlySize] : LAYOUT_SIZES) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(350); // let layout settle after resize
     // Measure the resting layout: finish deal/flip animations (a card mid-deal is translated up to 40px).
@@ -110,6 +142,8 @@ export async function checkLayout(page: Page, state: string) {
       }
     });
     const boxes = await collect(page);
+    const ranks = await cardRanks(page);
+    for (const r of ranks) if (r.fontPx < MIN_CARD_RANK_PX) problems.push(`${state} ${vp.width}x${vp.height}: card ${r.card} rank font ${r.fontPx}px < ${MIN_CARD_RANK_PX}px`);
     const hits: string[] = [];
     for (let i = 0; i < boxes.length; i++)
       for (let j = i + 1; j < boxes.length; j++) {
@@ -133,6 +167,16 @@ export async function checkLayout(page: Page, state: string) {
           const m = /seat-tag\[\d+\] "([^"]*)"/.exec(n);
           return m ? m[1] : null;
         };
+        // the tag-avatar boxes are only compared with the dealer button
+        if (ga === 'tag-avatar' || gb === 'tag-avatar') {
+          const badge = ga === 'tag-avatar' ? b : a;
+          if (!/seat-badge\[.*\] "dealer of /.test(badge.name)) continue;
+          // circle vs circle (both are round): compare centre distance with the sum of radii
+          const rad = (q: Box) => Math.min(q.r - q.x, q.b - q.y) / 2;
+          const cx = (q: Box) => (q.x + q.r) / 2, cy = (q: Box) => (q.y + q.b) / 2;
+          if (Math.hypot(cx(a) - cx(b), cy(a) - cy(b)) < rad(a) + rad(b)) hits.push(`${a.name} <-> ${b.name}`);
+          continue;
+        }
         // the text boxes are only compared with the dealer button (below)
         if (ga === 'tag-text' || gb === 'tag-text') {
           const badge = ga === 'tag-text' ? b : a;
@@ -140,7 +184,7 @@ export async function checkLayout(page: Page, state: string) {
         } else if ((owner(a.name) && owner(a.name) === tagId(b.name)) || (owner(b.name) && owner(b.name) === tagId(a.name))) continue;
         if (overlaps(a, b)) hits.push(`${a.name} <-> ${b.name}`);
       }
-    layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+    layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, cardRanks: ranks, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
     for (const h of hits) problems.push(`${state} ${vp.width}x${vp.height}: ${h}`);
     // keep a copy of every measurement, so a failing run still leaves its boxes on disk
     if (process.env.LAYOUT_DUMP) (await import('node:fs')).writeFileSync(process.env.LAYOUT_DUMP, JSON.stringify(layoutReport, null, 2));

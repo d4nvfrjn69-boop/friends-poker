@@ -160,9 +160,26 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
       const b = parseFloat((await H.getByTestId('odds-1').textContent())!);
       const c = (await H.getByTestId('odds-2').isVisible().catch(() => false)) ? parseFloat((await H.getByTestId('odds-2').textContent())!) : 0;
       expect(Math.abs(a + b + c - 100)).toBeLessThan(0.35); // displayed equity sums to 100 (rounding)
-      await checkLayout(H, 'all-in');
-      await H.screenshot({ path: join(SHOTS, '08-allin-odds-1194x834.png'), style: HIDE_RACE_TOAST });
-      await C.screenshot({ path: join(SHOTS, '08-allin-odds-390x844.png'), style: HIDE_RACE_TOAST });
+      // finish the deal animation (cards slide in) so the shot shows the resting layout; the runout itself is not a CSS animation
+      for (const p of [H, C])
+        await p.evaluate(() => {
+          for (const a of document.getAnimations()) {
+            const t = a.effect?.getComputedTiming();
+            if (t && t.iterations !== Infinity) {
+              try { a.finish(); } catch {}
+            }
+          }
+        });
+      for (const p of [H, C]) expect(await p.getByTestId('result').isVisible().catch(() => false), 'shot 08 is taken before the result banner').toBe(false);
+      // Shot first, while the odds are on screen and before the result banner (the layout check below resizes the page
+      // and waits for animations, which used to let the runout finish before the shot).
+      await Promise.all([
+        H.screenshot({ path: join(SHOTS, '08-allin-odds-1194x834.png'), style: HIDE_RACE_TOAST }),
+        C.screenshot({ path: join(SHOTS, '08-allin-odds-390x844.png'), style: HIDE_RACE_TOAST }),
+      ]);
+      // each shot's page is checked at its own size: H (iPad) for 1194x834, C (phone) for 390x844
+      await checkLayout(H, 'all-in', IPAD);
+      await checkLayout(C, 'all-in', PHONE);
       shotsTaken.push('08-allin-odds-1194x834.png', '08-allin-odds-390x844.png');
     }
     const res = H.getByTestId('result');

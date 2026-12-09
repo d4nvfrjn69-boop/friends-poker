@@ -111,7 +111,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .card .cr { position: absolute; left: 12%; top: 4%; font-weight: 800; font-family: Georgia, 'Times New Roman', serif; font-size: 1.6em; line-height: 1; }
 .card .cs { position: absolute; left: 13%; top: 30%; font-size: 1.05em; line-height: 1; }
 .card .cbig { position: absolute; right: 9%; bottom: 4%; font-size: 2.3em; line-height: 1; }
-.card.sm { font-size: 11px; } .card.md { font-size: 15px; } .card.xl { font-size: 26px; }
+.card.sm { font-size: 13px; } .card.md { font-size: 15px; } .card.xl { font-size: 26px; }
 .card { aspect-ratio: 5 / 7; }
 /* Card art sits in a fixed 5:7 box and is never stretched (contain). */
 .card.back { background: var(--cardback-image) center / contain no-repeat, transparent; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
@@ -140,7 +140,8 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .tag-chips { font-size: var(--fs-small); color: var(--text-dim); white-space: nowrap; }
 .tag-status { position: absolute; top: -12px; right: -6px; background: #4a2a70; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-small); }
 .tag-status.allin { background: var(--accent); }
-.dealer-btn { position: absolute; left: -12px; top: -8px; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1d0b33; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+/* Dealer button: sits above the tag's top-left corner (was top: -8px, which put it on the tag's mini-avatar ring). */
+.dealer-btn { position: absolute; left: -12px; top: -30px; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1d0b33; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
 .timer { position: absolute; left: 10px; bottom: 1px; height: 3px; border-radius: 3px; background: var(--accent); animation: timer linear forwards; }
 @keyframes timer { to { width: 0; } }
 .odds { position: absolute; bottom: -26px; left: 50%; transform: translateX(-50%); background: var(--accent-2); padding: 2px 10px; border-radius: 999px; font-weight: 800; font-size: var(--fs-small); white-space: nowrap; }
@@ -266,7 +267,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .hero-cards { left: 50%; transform: translateX(-62%); bottom: 4px; }
 .table-screen.portrait .card.xl { width: 88px; height: 124px; font-size: 22px; }
 
-.table-screen.portrait .seat-cards .card.sm { width: 32px; height: 45px; font-size: 10px; }
+/* Opponent face-up cards: 34x48 (was 32x45) so the 13px base gives a rank of about 21px (>= 13px rule). */
+.table-screen.portrait .seat-cards .card.sm { width: 34px; height: 48px; font-size: 13px; }
 .table-screen.portrait .btn.act { min-height: 50px; font-size: 18px; }
 .table-screen.portrait .bottom { padding-left: 8px; padding-right: 8px; }
 .table-screen.portrait .emote-bar { position: relative; flex: none; align-self: flex-end; }
