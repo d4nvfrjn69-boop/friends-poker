@@ -272,12 +272,16 @@ export const S = {
   refunds: 'Refund Policy',
   privacyBody: [
     'This is a play-money game for adults (18+). We keep the least data we can.',
-    'What we store: your nickname, a random session key (stored only as a hash), your play-chip balance and ledger, the tables you joined, table chat, hand history, reports and blocks, the cosmetics you own and equip, and the network address used to sign up or claim daily chips (to stop fake-account chip farming).',
+    'Effective date: [effective date — set at launch].',
+    'What we store: your nickname, a random session key (stored only as a hash), your play-chip balance and ledger, the tables you joined, table chat, hand history, reports and blocks, the cosmetics you own and equip, and the network address used to sign up or claim daily chips (to stop fake-account chip farming). Each saved hand record also stores the network address of every player in that hand, used only to flag players at one table who share a network address (same-network check).',
     'What we never ask for or store: your real name, birth date, phone number, address or ID. The 18+ check is one tap and is remembered only on your device.',
     'We do not sell data, show ads or use trackers. No outside analytics are loaded.',
     'Backups of the game database are kept on the server for recovery.',
     'Payments: the shop is not open. If it opens later, a payment processor would handle card details; we would not store them.',
-    'Contact: through the table host who invited you. A support contact will be added before launch.',
+    'Do Not Track: we do not track you across other websites or apps, and we do not use third-party tracking, so we do not change our behavior when a browser sends a Do Not Track signal.',
+    'Changes to this policy: we will post the updated policy on this page and change the effective date above. For an important change we will also show a notice in the app before it takes effect.',
+    'Review, correct or delete your data: you can change your nickname and avatar in the app. To see, correct or delete the data stored for you, contact us (below). We will respond within 30 days. Some records (for example hand history shared with the other players at a table) may be kept in a form that no longer names you.',
+    'Contact: [contact email — Woody to choose]. Until then, through the table host who invited you.',
   ],
   termsBody: [
     'Play money only. Chips have no cash value and can’t be bought, sold, transferred, cashed out, exchanged or won as prizes. No real-money gambling.',
