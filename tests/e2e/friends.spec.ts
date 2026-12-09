@@ -10,6 +10,8 @@ mkdirSync(SHOTS, { recursive: true });
 const IPAD = { width: 1194, height: 834 };
 const PHONE = { width: 390, height: 844 };
 const consoleErrors: string[] = [];
+const badResponses: string[] = []; // any HTTP status >= 400 (404s included) on any page load or asset
+const watchResponses = (page: Page) => page.on('response', (r) => r.status() >= 400 && badResponses.push(`${r.status()} ${r.url()}`));
 const shotsTaken: string[] = [];
 
 async function newPlayer(browser: Browser, viewport = IPAD) {
@@ -17,6 +19,7 @@ async function newPlayer(browser: Browser, viewport = IPAD) {
   const page = await ctx.newPage();
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(`${m.text()}`));
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+  watchResponses(page);
   return { ctx, page };
 }
 /** Screenshot at both required sizes. */
@@ -276,6 +279,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await expect(H.getByTestId('seat-2')).toBeVisible();
   const C2 = await cy.ctx.newPage();
   C2.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  watchResponses(C2);
   await C2.goto(tableUrl);
   await expect(C2.getByTestId('table-name')).toHaveText('Friday Felt');
   await expect(C2.getByTestId('my-cards')).toBeAttached();
@@ -366,7 +370,8 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await expect(C2.getByTestId('toast-error')).toContainText('The host removed you');
   await shot(H, '25-host-lock-kick');
 
-  writeFileSync(join(SHOTS, 'shots.json'), JSON.stringify({ shotsTaken, consoleErrors, qrDecode: { zbarimg: zbarAvailable, results: qrDecodeLog } }, null, 2));
+  writeFileSync(join(SHOTS, 'shots.json'), JSON.stringify({ shotsTaken, consoleErrors, badResponses, qrDecode: { zbarimg: zbarAvailable, results: qrDecodeLog } }, null, 2));
   writeFileSync(join(SHOTS, 'layout-check.json'), JSON.stringify(layoutReport, null, 2));
   expect(consoleErrors).toEqual([]);
+  expect(badResponses, 'no 404 or other HTTP error on any page').toEqual([]);
 });
