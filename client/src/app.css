@@ -429,4 +429,4 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .sng-places { margin: 6px 0 12px; padding-left: 22px; }
 .sng-places li { padding: 3px 0; }
 .table-screen.portrait .sng-bar { top: 4px; font-size: 13px; padding: 4px 10px; max-width: 94%; }
-.table-screen.landscape .sng-bar { left: 12px; transform: none; text-align: left; max-width: 340px; }
+.table-screen.landscape .sng-bar { left: 12px; transform: none; text-align: left; max-width: 300px; }

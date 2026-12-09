@@ -26,6 +26,7 @@ async function collect(page: Page): Promise<Box[]> {
       ['quick-chat-button', '[data-testid="qc-toggle"]'],
       ['quick-chat-bubble', '[data-testid="qc-bubble"]'],
       ['quick-chat-phrase-pop', '.qc-pop button'],
+      ['sng-bar', '[data-testid="sng-bar"]'],
     ];
     const out: Box[] = [];
     const visible = (el: Element) => {
