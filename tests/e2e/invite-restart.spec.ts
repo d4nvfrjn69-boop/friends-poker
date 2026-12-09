@@ -85,7 +85,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
   const watch = (p: Page) => {
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    p.on('response', (r) => r.status() >= 400 && bad.push(`${r.status()} ${r.url()}`));
+    p.on('response', (r) => r.status() >= 400 && bad.push(`${r.status()} ${new URL(r.url()).pathname}`));
   };
   await srv.start();
   try {
@@ -162,7 +162,14 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await expect(H.getByTestId('invite-none')).toBeVisible();
     await expect(H.getByTestId('invite-qr')).toHaveCount(0);
     await expect(H.getByTestId('invite-new')).toBeVisible();
-    await H.screenshot({ path: join(OUT, '04c-invite-after-restart-1194x834.png') });
+    // 04c: both sizes at the SAME moment, after the restart and BEFORE New invite is tapped
+    for (const vp of [IPAD, PHONE]) {
+      await H.setViewportSize(vp);
+      await H.waitForTimeout(250);
+      await expect(H.getByTestId('invite-none')).toBeVisible();
+      await H.screenshot({ path: join(OUT, `04c-invite-after-restart-${vp.width}x${vp.height}.png`) });
+    }
+    await H.setViewportSize(IPAD);
     await H.getByTestId('invite-new').click();
     await expect(H.getByTestId('invite-qr')).toBeVisible();
     const link3 = await H.getByTestId('invite-link').inputValue();
@@ -175,8 +182,6 @@ test('invite panel from a LAN address, after a server restart, token out of the 
       const dec = await decodeRenderedQr(H, join(OUT, 'qr-decode'), `invite-qr-after-restart-${vp.width}x${vp.height}`);
       if (zbarAvailable) expect(dec, `QR after restart decodes at ${vp.width}x${vp.height}`).toBe(link3);
     }
-    await H.setViewportSize(PHONE);
-    await H.screenshot({ path: join(OUT, '04c-invite-after-restart-390x844.png') });
 
     // 6) the new link works for a new guest after the restart
     const g2 = await browser.newContext({ viewport: PHONE });
@@ -188,7 +193,11 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await g2.close();
     await hostCtx.close();
     expect(errors, 'console errors').toEqual([]);
-    expect(bad.filter((b) => !/\/j\/[A-Za-z0-9_-]{22}$/.test(b) || !b.startsWith('4')), 'HTTP >= 400').toEqual([]);
+    // Only responses on this allow-list may be 4xx, each written as "<status> <exact path>". Anything else fails.
+    // (The old filter let every 4xx on any /j/<token> path through.) The list is empty: every page and asset this test loads,
+    // including the invite links, is served with a status below 400 (checked in runs of this spec).
+    const EXPECTED_4XX: string[] = [];
+    expect(bad.filter((b) => !EXPECTED_4XX.includes(b)), 'unexpected HTTP >= 400 (status and exact path)').toEqual([]);
   } finally {
     await srv.stop();
     for (const f of [db, db + '-wal', db + '-shm']) rmSync(f, { force: true });
