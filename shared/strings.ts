@@ -163,6 +163,8 @@ export const S = {
   inviteQrLabel: 'QR code for the invite link',
   inviteQrCaption: 'Scan with a phone camera. Same link as above; the host still approves everyone.',
   inviteQrUnavailable: 'No QR code for this link. Use the link or the code.',
+  inviteNone: 'There is no invite link to show right now (this happens after the server restarts). Tap "New invite" to make one.',
+  inviteLoopbackWarning: "This link only works on this computer. Open the app with this computer's network address (for example http://192.168.1.20:8787) so friends' phones can open the link and scan the code.",
   shareText: (table: string) => `Join my play-money poker table "${table}" (no cash value, 18+):`,
   requestSeat: 'Request a seat',
   requestSent: 'Request sent. Waiting for the host to approve you.',
