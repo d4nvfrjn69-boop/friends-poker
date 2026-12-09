@@ -155,7 +155,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .hero-back { position: absolute; left: 0; bottom: -10px; height: 220px; width: auto; filter: drop-shadow(0 0 10px rgba(0,0,0,.6)); }
 .hero-cards { position: absolute; left: 190px; bottom: 26px; display: flex; gap: 10px; }
 .hero-cards .card:nth-child(1) { transform: rotate(-6deg); } .hero-cards .card:nth-child(2) { transform: rotate(5deg) translateY(-4px); }
-.hero-tag { position: absolute; right: 0; bottom: 30px; pointer-events: auto; }
+.hero-tag { position: absolute; right: -190px; bottom: 30px; pointer-events: auto; }
 
 .bottom { position: relative; z-index: 6; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 10px; justify-content: center; }
 .action-bar { display: flex; flex-direction: column; gap: 8px; width: min(620px, 100%); }
@@ -262,15 +262,28 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .board { gap: 5px; min-height: 76px; }
 .table-screen.portrait .card.md { width: 56px; height: 78px; font-size: 13px; }
 .table-screen.portrait .hero { width: 100%; height: 160px; }
-.table-screen.portrait .hero-back { display: block; left: -8px; bottom: -6px; height: 150px; opacity: .9; pointer-events: none; }
+.table-screen.portrait .hero-back { display: block; left: 2px; bottom: -6px; height: 132px; opacity: .9; pointer-events: none; }
 .table-screen.portrait .hero-cards { left: 50%; transform: translateX(-62%); bottom: 4px; }
 .table-screen.portrait .card.xl { width: 88px; height: 124px; font-size: 22px; }
-.table-screen.portrait .hero-tag { right: 6px; bottom: 6px; }
+
 .table-screen.portrait .seat-cards .card.sm { width: 32px; height: 45px; font-size: 10px; }
 .table-screen.portrait .btn.act { min-height: 50px; font-size: 18px; }
 .table-screen.portrait .bottom { padding-left: 8px; padding-right: 8px; }
-.table-screen.portrait .emote-bar { position: absolute; left: 8px; top: -54px; }
+.table-screen.portrait .emote-bar { position: relative; flex: none; align-self: flex-end; }
+.table-screen.portrait .bottom .action-bar { flex: 1 1 auto; width: auto; min-width: 0; }
 .table-screen.portrait .felt-logo { display: none; }
+.scene-layer { display: none; }
+.table-screen.portrait .scene-layer { display: block; position: absolute; inset: 0; pointer-events: none; perspective: 700px; perspective-origin: 50% 0%; }
+.ptable { display: none; }
+/* Phone layout B: the table narrows toward the far rim. The SVG outline (.ptable) is a perspective trapezoid with
+   rounded rims. The 3D stage is .scene-layer (perspective) and the table layer is tilted with rotateX, hinged at the
+   far rim. Note: in our Playwright WebKit 26 the `perspective` property is rendered orthographically (no narrowing),
+   and the perspective() transform function shears the shape into a parallelogram, so the visible narrowing comes
+   from the SVG outline. Only this decorative layer is transformed; text and buttons are siblings and stay upright. */
+.table-screen.portrait .ptable { display: block; position: absolute; left: 0; right: 0; top: 13%; bottom: 0; width: 100%; height: 87%;
+  transform: rotateX(22deg); transform-origin: 50% 0%; }
+.table-screen.portrait.has-scene .felt-wrap { opacity: 0; }
+.table-screen.portrait .hero-cards { transform: translateX(-50%); }
 
 /* Scene art (Yuri's pre-rendered table background) on wide screens: the CSS felt hides. */
 .table-screen.landscape.has-scene { background: var(--scene-image) center / cover no-repeat, var(--bg-0); }
@@ -293,3 +306,26 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 }
 .frame-prev { display: block; width: 72px; height: 72px; margin: 12px; border-radius: 50%; background: radial-gradient(circle, #3a1866, #1d0b33); box-shadow: var(--frame); }
 .frame-prev.tiny { width: 32px; height: 32px; margin: 4px; }
+
+
+/* Opponent hole cards: centred on the lower part of the avatar, clear of the name tag below. */
+.seat .seat-cards { position: absolute; left: 50%; transform: translateX(-50%); top: 34px; margin: 0; z-index: 3; }
+.table-screen.portrait .seat .seat-cards { top: 20px; }
+/* Phone: your name tag sits centred in the gap between the board and your hole cards. */
+.table-screen.portrait .hero { height: 200px; }
+/* Phone: your name tag is a compact pill in the right-hand column, level with your hole cards
+   (your hole cards shift left; the back-view figure stays behind them). */
+.table-screen.portrait .hero-cards { left: 38%; }
+.table-screen.portrait .card.xl { width: 84px; height: 118px; font-size: 21px; }
+.table-screen.portrait .hero-tag { left: auto; right: 6px; bottom: 36px; top: auto; transform: none; }
+.table-screen.portrait .hero-tag .tag { flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 4px 8px; border-radius: 14px; text-align: center; }
+.table-screen.portrait .hero-tag .tag .ava { display: none; }
+
+/* Phone: the back-view art is cut at both lower sides of the source image. Shift it in from the screen edge
+   and fade both sides symmetrically so the crop is deliberate, not a hard cut at the viewport edge. */
+.table-screen.portrait .hero-back {
+  left: 14px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+.table-screen.portrait .act-row .btn.act { white-space: nowrap; font-size: 16px; padding-left: 4px; padding-right: 4px; }

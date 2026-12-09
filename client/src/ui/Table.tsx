@@ -70,8 +70,22 @@ function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
 function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: boolean }) {
   if (!s.committed) return null;
   const p = seatPos(k, n, portrait);
-  const x = 50 + (p.x - 50) * 0.58;
-  const y = 50 + (p.y - 50) * 0.5;
+  let x = 50 + (p.x - 50) * 0.58;
+  let y = 50 + (p.y - 50) * 0.5;
+  if (portrait) {
+    // Phone: bet pills sit beside the pot, in the gap between the opponent's name tag and the pot.
+    const side = p.x - 50;
+    if (side < -4) {
+      x = 2;
+      y = 44;
+    } else if (side > 4) {
+      x = 84;
+      y = 44;
+    } else {
+      x = 50;
+      y = 60;
+    }
+  }
   return (
     <div class="bet" style={{ left: x + '%', top: y + '%' }} data-testid={`bet-${s.seat}`}>
       <img class="chip-img" src={art('chip_pink')} alt="" />
@@ -328,7 +342,36 @@ export function TableScreen() {
       </header>
       {st.conn !== 'open' && <div class="conn-banner">{S.reconnecting}</div>}
       <div class="stage">
-        <div class="felt-wrap">
+        <div class="scene-layer" aria-hidden="true">
+          {/* Phone layout B: perspective table, narrow at the far rim, wide at the near rim. Decorative only. */}
+          <svg class="ptable" viewBox="0 0 390 620" preserveAspectRatio="none" focusable="false">
+            <defs>
+              <linearGradient id="pt-rim" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#4a2472" />
+                <stop offset=".55" stop-color="#341452" />
+                <stop offset="1" stop-color="#7a45aa" />
+              </linearGradient>
+              <radialGradient id="pt-felt" cx="50%" cy="22%" r="85%">
+                <stop offset="0" stop-color="#5a25a0" />
+                <stop offset=".6" stop-color="#3b1477" />
+                <stop offset="1" stop-color="#240a4c" />
+              </radialGradient>
+              <linearGradient id="pt-neon" x1="0" x2="1">
+                <stop offset="0" stop-color="#ff3fae" />
+                <stop offset=".5" stop-color="#8a5cff" />
+                <stop offset="1" stop-color="#3ad1ff" />
+              </linearGradient>
+              <filter id="pt-glow" x="-10%" y="-50%" width="120%" height="200%">
+                <feGaussianBlur stdDeviation="7" />
+              </filter>
+            </defs>
+            <path d="M105 14 C 160 4, 230 4, 285 14 C 330 24, 388 300, 386 490 C 385 570, 320 608, 195 610 C 70 608, 5 570, 4 490 C 2 300, 60 24, 105 14 Z" fill="url(#pt-rim)" />
+            <path d="M110 28 C 162 19, 228 19, 280 28 C 320 38, 374 302, 372 486 C 371 556, 312 590, 195 592 C 78 590, 19 556, 18 486 C 16 302, 70 38, 110 28 Z" fill="#1c0936" />
+            <path d="M114 40 C 164 32, 226 32, 276 40 C 312 50, 362 304, 360 482 C 359 546, 306 576, 195 578 C 84 576, 31 546, 30 482 C 28 304, 78 50, 114 40 Z" fill="url(#pt-felt)" />
+            <path d="M22 548 C 70 604, 320 604, 368 548" fill="none" stroke="url(#pt-neon)" stroke-width="9" filter="url(#pt-glow)" />
+          </svg>
+        </div>
+      <div class="felt-wrap">
           <div class="felt">
             <div class="felt-logo">{S.appName}</div>
           </div>
