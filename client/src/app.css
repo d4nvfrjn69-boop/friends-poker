@@ -262,7 +262,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .board { gap: 5px; min-height: 76px; }
 .table-screen.portrait .card.md { width: 56px; height: 78px; font-size: 13px; }
 .table-screen.portrait .hero { width: 100%; height: 160px; }
-.table-screen.portrait .hero-back { display: none; }
+.table-screen.portrait .hero-back { display: block; left: -8px; bottom: -6px; height: 150px; opacity: .9; pointer-events: none; }
 .table-screen.portrait .hero-cards { left: 50%; transform: translateX(-62%); bottom: 4px; }
 .table-screen.portrait .card.xl { width: 88px; height: 124px; font-size: 22px; }
 .table-screen.portrait .hero-tag { right: 6px; bottom: 6px; }
