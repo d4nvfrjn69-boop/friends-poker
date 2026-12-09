@@ -151,7 +151,7 @@ function ActionBar({ t }: { t: any }) {
             {S.rebuy(t.settings.startingStack)}
           </button>
         ) : t.me.sittingOut ? (
-          <button class="btn" onClick={() => send({ t: 'sitOut', out: false })}>
+          <button class="btn" data-testid="im-back" onClick={() => send({ t: 'sitOut', out: false })}>
             {S.imBack}
           </button>
         ) : (
