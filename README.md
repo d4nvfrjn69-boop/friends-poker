@@ -25,6 +25,6 @@ npm run e2e        # Playwright WebKit, 3 players, screenshots in test-results/s
 `bash tools/pack.sh <out.tgz>` packs committed files (minus `superseded/`) and runs `tools/check-pack.mjs`, which fails on any `_raw/`, `_src/`, `__pycache__/`, contact sheet, or art file not in `client/public/art/manifest.json`.
 
 ## What is OFF
-Checkout and tips run through a payment-processor adapter behind `CHECKOUT_ENABLED = false` (server/realmoney.ts). While it is off, buying or tipping only shows "Checkout isn't available yet. Nothing was charged." There are no Stripe keys, no Stripe account, and no network calls to any payment service. Real-money hooks (KYC, location, deposits, limits) all refuse; rake is 0.
+Checkout and tips run through a payment-processor adapter behind `CHECKOUT_ENABLED = false` (server/shop.ts; real-money hooks in server/realmoney.ts). While it is off, buying or tipping only shows "Checkout isn't available yet. Nothing was charged." There are no Stripe keys, no Stripe account, and no network calls to any payment service. Real-money hooks (KYC, location, deposits, limits) all refuse; rake is 0.
 
 See THIRD-PARTY.md for licenses.
