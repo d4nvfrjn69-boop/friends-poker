@@ -50,6 +50,19 @@ async function collect(page: Page): Promise<Box[]> {
         }
         // the face area of an opponent portrait: the top 70% of the avatar circle
         if (name === 'opp-avatar-upper70') bb = y + 0.7 * (bb - y);
+        // the text inside each name tag (name line and chip line), as the tight box around the glyphs, so the dealer
+        // button can be checked against the text even when it sits on its own tag
+        if (name === 'seat-tag') {
+          el.querySelectorAll('.tag-name, .tag-chips').forEach((c, j) => {
+            if (!visible(c)) return;
+            const range = document.createRange();
+            range.selectNodeContents(c);
+            const q = range.getBoundingClientRect();
+            if (q.width <= 0 || q.height <= 0) return;
+            const kind = c.classList.contains('tag-name') ? 'name' : 'chips';
+            out.push({ name: `tag-text[${i}.${j}] "${kind} text of ${el.getAttribute('data-testid') ?? ''}"`, x: q.left, y: q.top, r: q.right, b: q.bottom });
+          });
+        }
         const label = (el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
         out.push({ name: `${name}[${i}]${label ? ' "' + label + '"' : ''}`, x, y, r: rr, b: bb });
       });
@@ -120,7 +133,11 @@ export async function checkLayout(page: Page, state: string) {
           const m = /seat-tag\[\d+\] "([^"]*)"/.exec(n);
           return m ? m[1] : null;
         };
-        if ((owner(a.name) && owner(a.name) === tagId(b.name)) || (owner(b.name) && owner(b.name) === tagId(a.name))) continue;
+        // the text boxes are only compared with the dealer button (below)
+        if (ga === 'tag-text' || gb === 'tag-text') {
+          const badge = ga === 'tag-text' ? b : a;
+          if (!/seat-badge\[.*\] "dealer of /.test(badge.name)) continue;
+        } else if ((owner(a.name) && owner(a.name) === tagId(b.name)) || (owner(b.name) && owner(b.name) === tagId(a.name))) continue;
         if (overlaps(a, b)) hits.push(`${a.name} <-> ${b.name}`);
       }
     layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
