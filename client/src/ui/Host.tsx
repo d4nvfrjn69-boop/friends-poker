@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'preact/hooks';
+import { S } from '../../../shared/strings.ts';
+import { send, useStore } from '../store.ts';
+import { Modal } from './bits.tsx';
+
+export function InvitePanel({ t, onClose }: { t: any; onClose: () => void }) {
+  const inv = t.hostPanel?.invite;
+  const [copied, setCopied] = useState(false);
+  const link = inv ? `${location.origin}/j/${inv.token}` : '';
+  const share = async () => {
+    const text = S.shareText(t.name);
+    try {
+      if (navigator.share) return await navigator.share({ title: S.appName, text, url: link });
+    } catch {
+      return;
+    }
+    copy();
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {}
+  };
+  return (
+    <Modal title={S.inviteTitle} onClose={onClose} testid="invite">
+      {!t.isHost || !inv ? (
+        <p>{S.errors.hostOnly}</p>
+      ) : (
+        <>
+          <label class="field">
+            {S.inviteLink}
+            <input readOnly value={link} data-testid="invite-link" onFocus={(e) => (e.target as HTMLInputElement).select()} />
+          </label>
+          <p>
+            {S.inviteCode}: <strong class="code" data-testid="invite-code">{inv.code}</strong>
+          </p>
+          <p class="dim small">{S.inviteExpires(Math.max(1, Math.round((inv.expiresAt - Date.now()) / 3600000)))}</p>
+          <div class="row">
+            <button class="btn primary" data-testid="invite-share" onClick={share}>
+              {S.share}
+            </button>
+            <button class="btn" onClick={copy}>
+              {copied ? S.copied : S.copy}
+            </button>
+          </div>
+          <button class="btn ghost" data-testid="invite-new" onClick={() => send({ t: 'newInvite' })}>
+            {S.newInvite}
+          </button>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
+  const st = useStore();
+  const cur = t.pending ?? t.settings;
+  const [f, setF] = useState({ smallBlind: cur.smallBlind, bigBlind: cur.bigBlind, startingStack: cur.startingStack, maxSeats: cur.maxSeats, turnSeconds: cur.turnSeconds });
+  useEffect(() => send({ t: 'review' }), []);
+  const hp = t.hostPanel;
+  if (!hp) return null;
+  const num = (k: keyof typeof f, label: string) => (
+    <label class="field">
+      {label}
+      <input type="number" inputMode="numeric" value={f[k]} data-testid={`set-${k}`} onInput={(e) => setF({ ...f, [k]: Number((e.target as HTMLInputElement).value) })} />
+    </label>
+  );
+  const rv = st.review;
+  return (
+    <Modal title={S.hostTools} onClose={onClose} wide testid="host">
+      <section>
+        <h3>{S.requests}</h3>
+        {hp.requests.length === 0 && <p class="dim">—</p>}
+        {hp.requests.map((r: any) => (
+          <div class="row" key={r.playerId}>
+            <span class="grow">{r.name}</span>
+            <button class="btn primary small" data-testid={`approve-${r.name}`} onClick={() => send({ t: 'approve', playerId: r.playerId, ok: true })}>
+              {S.approve}
+            </button>
+            <button class="btn small" onClick={() => send({ t: 'approve', playerId: r.playerId, ok: false })}>
+              {S.deny}
+            </button>
+          </div>
+        ))}
+      </section>
+      <section>
+        <h3>{S.settings}</h3>
+        <div class="grid2">
+          {num('smallBlind', S.smallBlind)}
+          {num('bigBlind', S.bigBlind)}
+          {num('startingStack', S.startingStack)}
+          {num('maxSeats', S.maxSeats)}
+          {num('turnSeconds', S.turnSeconds)}
+        </div>
+        <p class="dim small">{S.appliesNextHand}</p>
+        <button class="btn primary" data-testid="settings-save" onClick={() => send({ t: 'settings', settings: f })}>
+          {S.save}
+        </button>
+      </section>
+      <section>
+        <div class="row">
+          <label class="check">
+            <input type="checkbox" checked={!!t.locked} data-testid="lock" onChange={(e) => send({ t: 'lock', on: (e.target as HTMLInputElement).checked })} />
+            {S.lockTable}
+          </label>
+          <button class="btn" data-testid="run-toggle" onClick={() => send({ t: 'run', on: !t.running })}>
+            {t.running ? S.pause : S.resume}
+          </button>
+        </div>
+      </section>
+      <section>
+        <h3>{S.players}</h3>
+        {hp.members
+          .filter((m: any) => m.playerId !== t.hostId)
+          .map((m: any) => (
+            <div class="row" key={m.playerId} data-testid={`member-${m.name}`}>
+              <span class="grow">
+                {m.name} {m.status === 'banned' ? `(${S.ban})` : ''}
+              </span>
+              <button class="btn small" onClick={() => send({ t: 'chatMute', playerId: m.playerId, on: !m.chatMuted })}>
+                {m.chatMuted ? S.unmuteChat : S.muteChat}
+              </button>
+              <button class="btn small" data-testid={`kick-${m.name}`} onClick={() => send({ t: 'kick', playerId: m.playerId })}>
+                {S.kick}
+              </button>
+              <button class="btn small danger" data-testid={`ban-${m.name}`} onClick={() => send({ t: 'ban', playerId: m.playerId })}>
+                {S.ban}
+              </button>
+            </div>
+          ))}
+      </section>
+      <section data-testid="review">
+        <h3>{S.reviewFlags}</h3>
+        {!rv || rv.flags.length === 0 ? <p class="dim">{S.noFlags}</p> : rv.flags.map((fl: any, i: number) => <p key={i}>{fl.kind === 'sameNetwork' ? S.flagSameNetwork(fl.a, fl.b) : S.flagChipFlow(fl.a, fl.b, fl.chips)}</p>)}
+        <h3>{S.reports}</h3>
+        {!rv || rv.reports.length === 0 ? (
+          <p class="dim">{S.noReports}</p>
+        ) : (
+          rv.reports.map((r: any) => (
+            <p key={r.id}>
+              {S.reportLine(r.reporter, r.target)}: “{r.text}”
+            </p>
+          ))
+        )}
+        <button class="btn small" onClick={() => send({ t: 'review' })}>
+          {S.review}
+        </button>
+      </section>
+    </Modal>
+  );
+}

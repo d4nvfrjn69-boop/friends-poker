@@ -2,7 +2,6 @@
 // for clients. Hole cards: only the viewer's own, plus cards that are face up for everyone
 // (all-in runout or showdown). Spectators get no hole cards. The deck is never included.
 import { cardToString } from './engine/cards.ts';
-import { ITEM } from '../shared/catalog.ts';
 import { visibleHoles } from './history.ts';
 import type { Room } from './game.ts';
 
@@ -78,7 +77,7 @@ export function buildView(room: Room, viewerId: string | null, now: number) {
       won: res && sameHandPlayer ? res.won[i] ?? 0 : 0,
       bestKey: best ? best.key : null,
       bestCards: best ? best.cards.map(cardToString) : null,
-      avatar: ITEM.get(cos.avatar)?.glyph ?? 'Aa',
+      avatar: cos.avatar,
       frame: cos.frame,
       odds: eq ? { win: eq.win, tie: eq.tie } : null,
     });

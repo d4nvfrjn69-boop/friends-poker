@@ -1,0 +1,295 @@
+// Client state + WebSocket connection with automatic reconnect (incl. iOS Safari
+// backgrounding: we reconnect on visibilitychange/pageshow/online).
+import { useEffect, useState } from 'preact/hooks';
+import { toHex } from '../../shared/fairness.ts';
+
+export const TOKEN_KEY = 'fp.session';
+export const AGE_KEY = 'fp.age18'; // stores only "yes"; never a birth date
+export const MUTE_KEY = 'fp.muted';
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'table'; id: string }
+  | { name: 'invite'; token: string }
+  | { name: 'shop' }
+  | { name: 'avatar' }
+  | { name: 'legal'; page: 'privacy' | 'terms' | 'refunds' };
+
+export function parseRoute(path: string): Route {
+  let m = path.match(/^\/t\/([A-Z2-9]{16})\/?$/);
+  if (m) return { name: 'table', id: m[1] };
+  m = path.match(/^\/j\/([A-Za-z0-9_-]{22})\/?$/);
+  if (m) return { name: 'invite', token: m[1] };
+  if (path === '/shop') return { name: 'shop' };
+  if (path === '/avatar') return { name: 'avatar' };
+  if (path === '/privacy' || path === '/terms' || path === '/refunds') return { name: 'legal', page: path.slice(1) as any };
+  return { name: 'home' };
+}
+
+export interface ChatItem {
+  id: number;
+  playerId: string;
+  name: string;
+  text: string;
+  ts: number;
+}
+
+export interface Emote {
+  id: string;
+  seat: number;
+  item: string;
+  at: number;
+}
+
+export interface State {
+  conn: 'connecting' | 'open' | 'closed';
+  route: Route;
+  me: any | null;
+  table: any | null;
+  tableAt: number;
+  chat: ChatItem[];
+  blocks: string[];
+  muted: string[];
+  pending: { id: string; name: string } | null;
+  notice: { code: string; amount?: number; at: number } | null;
+  error: { code: string; at: number } | null;
+  review: any | null;
+  history: { name: string; text: string; count: number } | null;
+  emotes: Emote[];
+  cart: string[];
+  checkoutSheet: { items: string[]; cents: number } | null;
+  previewFelt: string | null;
+  ageOk: boolean;
+  needSignup: boolean;
+}
+
+const ls = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {}
+  },
+  del: (k: string) => {
+    try {
+      localStorage.removeItem(k);
+    } catch {}
+  },
+};
+
+let state: State = {
+  conn: 'connecting',
+  route: parseRoute(location.pathname),
+  me: null,
+  table: null,
+  tableAt: 0,
+  chat: [],
+  blocks: [],
+  muted: JSON.parse(ls.get(MUTE_KEY) ?? '[]'),
+  pending: null,
+  notice: null,
+  error: null,
+  review: null,
+  history: null,
+  emotes: [],
+  cart: [],
+  checkoutSheet: null,
+  previewFelt: null,
+  ageOk: ls.get(AGE_KEY) === 'yes',
+  needSignup: !ls.get(TOKEN_KEY),
+};
+const subs = new Set<() => void>();
+export function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  subs.forEach((f) => f());
+}
+export const get = () => state;
+export function useStore(): State {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    subs.add(f);
+    return () => void subs.delete(f);
+  }, []);
+  return state;
+}
+
+export function confirmAge() {
+  ls.set(AGE_KEY, 'yes');
+  set({ ageOk: true });
+}
+
+let ws: WebSocket | null = null;
+let retry = 0;
+let retryTimer: number | undefined;
+let lastSeedCommit = '';
+
+export function send(msg: object) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+
+export function navigate(path: string, replace = false) {
+  if (replace) history.replaceState(null, '', path);
+  else history.pushState(null, '', path);
+  onRoute();
+}
+
+function onRoute() {
+  const route = parseRoute(location.pathname);
+  const prev = state.route;
+  set({ route });
+  if (route.name === 'table' && state.me) send({ t: 'openTable', id: route.id });
+  if (route.name === 'invite' && state.me) send({ t: 'useInvite', token: route.token });
+  if (prev.name === 'table' && route.name !== 'table' && (route.name === 'home' || route.name === 'invite')) {
+    send({ t: 'leaveTable' });
+    set({ table: null, chat: [] });
+  }
+}
+window.addEventListener('popstate', onRoute);
+
+function afterSignedIn() {
+  const r = state.route;
+  if (r.name === 'table') send({ t: 'openTable', id: r.id });
+  else if (r.name === 'invite') send({ t: 'useInvite', token: r.token });
+}
+
+function maybeSendSeed(t: any) {
+  // Device randomness for the NEXT hand, sent only after the server posted its commit.
+  if (!t || !t.me?.seated || !t.nextCommit || t.nextCommit === lastSeedCommit) return;
+  lastSeedCommit = t.nextCommit;
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  send({ t: 'seed', commit: t.nextCommit, seed: toHex(b) });
+}
+
+function onMessage(m: any) {
+  switch (m.t) {
+    case 'session':
+      ls.set(TOKEN_KEY, m.token);
+      set({ needSignup: false });
+      return;
+    case 'me': {
+      const first = !state.me;
+      set({ me: m.me, needSignup: false });
+      if (first) afterSignedIn();
+      return;
+    }
+    case 'table': {
+      const t = m.table;
+      set({ table: t, tableAt: Date.now(), pending: null });
+      if (state.route.name !== 'table' || state.route.id !== t.id) {
+        if (state.route.name === 'home' || state.route.name === 'invite' || state.route.name === 'table') navigate('/t/' + t.id, state.route.name === 'invite');
+      }
+      maybeSendSeed(t);
+      return;
+    }
+    case 'chatHistory':
+      set({ chat: m.items });
+      return;
+    case 'chat':
+      set({ chat: [...state.chat, m.item].slice(-80) });
+      return;
+    case 'chatRemoved':
+      set({ chat: state.chat.filter((c) => c.id !== m.id) });
+      return;
+    case 'blocks':
+      set({ blocks: m.ids });
+      return;
+    case 'pending':
+      set({ pending: { id: m.table.id, name: m.table.name } });
+      return;
+    case 'approved':
+      set({ pending: null });
+      send({ t: 'openTable', id: m.table.id });
+      return;
+    case 'kicked':
+    case 'left':
+      set({ table: null, chat: [] });
+      if (m.t === 'kicked') set({ error: { code: 'kicked', at: Date.now() } });
+      if (state.route.name === 'table') navigate('/', true);
+      return;
+    case 'notice':
+      set({ notice: { code: m.code, amount: m.amount, at: Date.now() } });
+      return;
+    case 'error':
+      if (m.code === 'badSession') {
+        ls.del(TOKEN_KEY);
+        set({ needSignup: true, me: null });
+      }
+      if (m.code === 'notMember' || m.code === 'banned' || m.code === 'noTable') {
+        if (state.route.name === 'table') navigate('/', true);
+      }
+      set({ error: { code: m.code, at: Date.now() } });
+      return;
+    case 'review':
+      set({ review: m });
+      return;
+    case 'historyText':
+      set({ history: { name: m.name, text: m.text, count: m.count } });
+      return;
+    case 'emote': {
+      const e = { id: m.id, seat: m.seat, item: m.item, at: Date.now() };
+      set({ emotes: [...state.emotes.filter((x) => Date.now() - x.at < 2500), e] });
+      return;
+    }
+    case 'checkoutClosed':
+      set({ checkoutSheet: { items: m.items, cents: m.cents } });
+      return;
+  }
+}
+
+export function connect() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  clearTimeout(retryTimer);
+  set({ conn: 'connecting' });
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const sock = new WebSocket(`${proto}//${location.host}/ws`);
+  ws = sock;
+  sock.onopen = () => {
+    retry = 0;
+    lastSeedCommit = '';
+    set({ conn: 'open' });
+    const token = ls.get(TOKEN_KEY);
+    if (token) send({ t: 'hello', token });
+    else set({ needSignup: true });
+  };
+  sock.onmessage = (ev) => {
+    try {
+      onMessage(JSON.parse(String(ev.data)));
+    } catch {}
+  };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    ws = null;
+    set({ conn: 'closed', me: state.me });
+    retry = Math.min(retry + 1, 6);
+    retryTimer = window.setTimeout(connect, 300 * 2 ** retry);
+  };
+  sock.onerror = () => {};
+}
+
+const wake = () => {
+  if (document.visibilityState === 'visible' && (!ws || ws.readyState === WebSocket.CLOSED)) {
+    retry = 0;
+    connect();
+  }
+};
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('pageshow', wake);
+window.addEventListener('online', wake);
+
+export function toggleMute(playerId: string) {
+  const muted = state.muted.includes(playerId) ? state.muted.filter((x) => x !== playerId) : [...state.muted, playerId];
+  ls.set(MUTE_KEY, JSON.stringify(muted));
+  set({ muted });
+}
+
+export function signOutLocal() {
+  ls.del(TOKEN_KEY);
+}

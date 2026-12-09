@@ -1,44 +1,64 @@
 // Cosmetics catalog. Cosmetic only: no item gives chips, odds or any game edge.
 // No loot boxes or random packs. Items can't be traded, gifted, sold or cashed out.
-// Display names live in shared/strings.ts (items.<id>).
-export type Slot = 'avatar' | 'frame' | 'emote' | 'moves' | 'felt' | 'cardback';
+// Cosmetics come only from the free defaults or the shop (checkout OFF). Nothing in the game
+// (hands, pots, wins) ever grants a cosmetic.
+// Display names live in shared/strings.ts (items.<id>); prices in shared/prices.ts (DRAFT);
+// art is looked up by item id in /art/manifest.json (tools/build-art-manifest.mjs).
+import { ITEM_PRICES } from './prices.ts';
+
+export type Slot = 'avatar' | 'frame' | 'emote' | 'moves' | 'felt' | 'cardback' | 'badge';
 
 export interface Item {
   id: string;
   slot: Slot;
-  glyph: string; // icon shown in the shop/locker and on the table
+  glyph: string; // fallback icon when no art exists
   starter: boolean; // free, owned by everyone from the start
-  /** Price in minor units for a future checkout. Not shown and not purchasable in this build. */
-  priceMinor: number | null;
+  art?: string; // art manifest key when it differs from the id
+  notSold?: boolean; // never in the shop grid (support badge)
 }
 
+const I = (id: string, slot: Slot, glyph: string, starter: boolean): Item => ({ id, slot, glyph, starter });
+
 export const CATALOG: Item[] = [
-  { id: 'avatar_initials', slot: 'avatar', glyph: 'Aa', starter: true, priceMinor: null },
-  { id: 'avatar_fox', slot: 'avatar', glyph: '🦊', starter: true, priceMinor: null },
-  { id: 'avatar_robot', slot: 'avatar', glyph: '🤖', starter: false, priceMinor: 199 },
-  { id: 'avatar_dragon', slot: 'avatar', glyph: '🐉', starter: false, priceMinor: 199 },
-  { id: 'frame_none', slot: 'frame', glyph: '○', starter: true, priceMinor: null },
-  { id: 'frame_neon', slot: 'frame', glyph: '◎', starter: false, priceMinor: 149 },
-  { id: 'frame_gold', slot: 'frame', glyph: '◉', starter: false, priceMinor: 149 },
-  { id: 'emote_thumbs', slot: 'emote', glyph: '👍', starter: true, priceMinor: null },
-  { id: 'emote_cheer', slot: 'emote', glyph: '🎉', starter: true, priceMinor: null },
-  { id: 'emote_chip', slot: 'emote', glyph: '🪙', starter: true, priceMinor: null },
-  { id: 'emote_laugh', slot: 'emote', glyph: '😂', starter: false, priceMinor: 99 },
-  { id: 'emote_fire', slot: 'emote', glyph: '🔥', starter: false, priceMinor: 99 },
-  { id: 'moves_classic', slot: 'moves', glyph: '↗', starter: true, priceMinor: null },
-  { id: 'moves_spin', slot: 'moves', glyph: '🌀', starter: false, priceMinor: 249 },
-  { id: 'felt_default', slot: 'felt', glyph: '▭', starter: true, priceMinor: null },
-  { id: 'felt_grid', slot: 'felt', glyph: '▦', starter: false, priceMinor: 299 },
-  { id: 'cardback_default', slot: 'cardback', glyph: '🂠', starter: true, priceMinor: null },
-  { id: 'cardback_circuit', slot: 'cardback', glyph: '⌗', starter: false, priceMinor: 199 },
+  I('char_maya', 'avatar', 'M', true),
+  I('char_kenji', 'avatar', 'K', true),
+  I('char_sofia', 'avatar', 'S', true),
+  I('char_omar', 'avatar', 'O', true),
+  I('char_ruby', 'avatar', 'R', true),
+  I('char_marcus', 'avatar', 'M', true),
+  I('char_walter', 'avatar', 'W', true),
+  I('char_jade', 'avatar', 'J', true),
+  I('char_diego', 'avatar', 'D', false),
+  I('frame_simple', 'frame', '○', true),
+  I('frame_neon', 'frame', '◎', false),
+  I('frame_star', 'frame', '☆', true),
+  I('frame_crown', 'frame', '♔', false),
+  I('emote_thumbs', 'emote', '👍', true),
+  I('emote_cheer', 'emote', '🎉', true),
+  I('emote_chip', 'emote', '🪙', true),
+  I('emote_laugh', 'emote', '😂', false),
+  I('emote_fire', 'emote', '🔥', false),
+  I('felt_neon', 'felt', '▭', true),
+  I('felt_galaxy', 'felt', '🌌', false),
+  I('cardback_neon', 'cardback', '▮', true),
+  I('cardback_star', 'cardback', '★', false),
+  I('cardback_gold', 'cardback', '◆', false),
+  I('moves_classic', 'moves', '↗', true),
+  I('moves_spin', 'moves', '🌀', false),
+  // Thank-you badge for supporting the app (any tip size). Look only; private to its owner.
+  { id: 'badge_support_thanks', slot: 'badge', glyph: '💜', starter: false, art: 'badge-support-thanks', notSold: true },
 ];
 
 export const ITEM = new Map(CATALOG.map((i) => [i.id, i]));
 export const STARTER_IDS = CATALOG.filter((i) => i.starter).map((i) => i.id);
-export const DEFAULT_EQUIP: Record<Exclude<Slot, 'emote'>, string> = {
-  avatar: 'avatar_initials',
-  frame: 'frame_none',
+export const priceOf = (id: string): number | null => (ITEM.get(id)?.starter ? null : ITEM_PRICES[id] ?? null);
+export const artKey = (id: string): string => ITEM.get(id)?.art ?? id;
+export const DEFAULT_EQUIP: Record<Exclude<Slot, 'emote' | 'badge'>, string> = {
+  avatar: 'char_maya',
+  frame: 'frame_simple',
   moves: 'moves_classic',
-  felt: 'felt_default',
-  cardback: 'cardback_default',
+  felt: 'felt_neon',
+  cardback: 'cardback_neon',
 };
+/** Extra art keys that are not shop items. */
+export const EXTRA_ART = ['player_back', 'chips_stack', 'chip_pink', 'chip_black', 'chip_blue'];

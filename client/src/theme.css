@@ -1,0 +1,70 @@
+/* THEME TOKENS: the one place for colors, glows, fonts and art hooks.
+   Cosmetics re-skin the table by swapping these variables (data-felt / data-cardback
+   attributes on the table root), never by changing component code.
+   Add a theme: copy a [data-felt="..."] block and change the tokens. */
+:root {
+  --bg-0: #12061f;
+  --bg-1: #1d0b33;
+  --bg-2: #2a1247;
+  --panel: rgba(30, 12, 52, 0.86);
+  --panel-solid: #24103d;
+  --panel-line: rgba(196, 140, 255, 0.28);
+  --text: #f7f0ff;
+  --text-dim: #cdb9ea; /* 8.9:1 on --bg-1 */
+  --accent: #ff3fae; /* pink: primary actions */
+  --accent-2: #8a5cff;
+  --accent-3: #3ad1ff; /* blue glow */
+  --accent-text: #ffffff;
+  --ok: #54e6a0;
+  --warn: #ffd166;
+  --bad: #ff6b7d;
+  --gold: #ffcf5a;
+  --pill: rgba(12, 4, 24, 0.78);
+  --pill-line: rgba(255, 255, 255, 0.16);
+  --btn: #3a2160;
+  --btn-line: rgba(255, 255, 255, 0.18);
+  --glow-pink: 0 0 18px rgba(255, 63, 174, 0.75), 0 0 42px rgba(255, 63, 174, 0.35);
+  --glow-blue: 0 0 18px rgba(58, 209, 255, 0.7);
+  --radius: 16px;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --tap: 44px;
+  --fs: 15px;
+  --fs-small: 14px; /* never smaller than this anywhere */
+
+  /* table art hooks (overridden by cosmetics) */
+  --felt-1: #6b2bb8;
+  --felt-2: #3b1477;
+  --felt-3: #1f0846;
+  --felt-image: none;
+  --rim-1: #ff3fae;
+  --rim-2: #3ad1ff;
+  --bokeh: radial-gradient(circle at 15% 20%, rgba(255, 63, 174, 0.22) 0 6%, transparent 7%),
+    radial-gradient(circle at 82% 14%, rgba(138, 92, 255, 0.3) 0 5%, transparent 6%),
+    radial-gradient(circle at 70% 70%, rgba(58, 209, 255, 0.14) 0 8%, transparent 9%),
+    radial-gradient(circle at 25% 80%, rgba(255, 63, 174, 0.12) 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 40%, rgba(138, 92, 255, 0.18) 0 3%, transparent 4%),
+    radial-gradient(ellipse at 50% 0%, #3a1366 0%, var(--bg-0) 70%);
+  --cardback-image: none; /* set from the art manifest by item id (ui/art.ts) */
+  --card-face: #fbf8ff;
+  --card-red: #d6164f;
+  --card-black: #1a1030;
+}
+
+/* Cosmetic: Galaxy table background */
+[data-felt='felt_galaxy'] {
+  --felt-1: #2b1a6e;
+  --felt-2: #170c45;
+  --felt-3: #0a0524;
+  --rim-1: #b06bff;
+  --rim-2: #48e0ff;
+}
+
+/* Seat frames */
+[data-frame='frame_simple'] { --frame: 0 0 0 3px #e9dcff; }
+[data-frame='frame_neon'] { --frame: 0 0 0 3px #ff3fae, 0 0 14px #ff3fae, 0 0 22px #3ad1ff; }
+[data-frame='frame_star'] { --frame: 0 0 0 3px #ffd166, 0 0 12px rgba(255, 209, 102, 0.8); }
+[data-frame='frame_crown'] { --frame: 0 0 0 3px #ffcf5a, 0 0 0 6px #8a5cff, 0 0 18px #ffcf5a; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

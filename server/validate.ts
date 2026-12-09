@@ -65,7 +65,8 @@ export type ClientMsg =
   | { t: 'seed'; commit: string; seed: string }
   | { t: 'emote'; item: string }
   | { t: 'equip'; item: string }
-  | { t: 'checkout'; item: string }
+  | { t: 'checkout'; cart: string[] }
+  | { t: 'tip'; cents: number }
   | { t: 'review' }
   | { t: 'history' }
   | { t: 'claimDaily' }
@@ -137,8 +138,12 @@ export function parseClientMsg(raw: string): ClientMsg | null {
         : null;
     case 'emote':
     case 'equip':
-    case 'checkout':
       return isItem(o.item) ? { t: o.t, item: o.item } : null;
+    case 'tip':
+      // Only an amount. No recipient field exists: tips go to the app owner only.
+      return isInt(o.cents) && Object.keys(o).length === 2 ? { t: 'tip', cents: o.cents } : null;
+    case 'checkout':
+      return Array.isArray(o.cart) && o.cart.length >= 1 && o.cart.length <= 20 && o.cart.every(isItem) ? { t: 'checkout', cart: o.cart } : null;
     case 'leaveTable':
     case 'stand':
     case 'rebuy':

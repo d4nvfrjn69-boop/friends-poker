@@ -1,0 +1,419 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { S, fmtChips } from '../../../shared/strings.ts';
+import { ITEM } from '../../../shared/catalog.ts';
+import { send, useStore, navigate, set } from '../store.ts';
+import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
+import { art, lookVars } from './art.ts';
+import { ChatPanel } from './Chat.tsx';
+import { VerifyPanel } from './Verify.tsx';
+import { HostPanel, InvitePanel } from './Host.tsx';
+import { HistoryPanel } from './History.tsx';
+
+type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history';
+
+function usePortrait() {
+  const q = () => window.innerHeight > window.innerWidth;
+  const [p, setP] = useState(q());
+  useEffect(() => {
+    const f = () => setP(q());
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return p;
+}
+
+function seatPos(k: number, n: number, portrait: boolean) {
+  const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
+  const rx = portrait ? 41 : 43;
+  const ry = portrait ? 40 : 41;
+  return { x: 50 + rx * Math.cos(a), y: 50 + ry * Math.sin(a) };
+}
+
+function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
+  const st = useStore();
+  const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
+  const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
+  const emote = st.emotes.filter((e) => e.seat === s.seat && Date.now() - e.at < 2500).slice(-1)[0];
+  return (
+    <div class={'tag' + (s.isTurn ? ' turn' : '') + (s.folded ? ' folded' : '') + (s.won ? ' won' : '')} data-testid={`seat-${s.seat}`} data-name={s.name}>
+      <Avatar id={s.avatar} size={30} frame={s.frame} />
+      <div class="tag-text">
+        <div class="tag-name">
+          {s.name}
+          {me ? ` (${S.you})` : ''}
+        </div>
+        <div class="tag-chips" data-testid={`stack-${s.seat}`}>
+          {S.chipCount(s.stack)}
+        </div>
+      </div>
+      {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
+      {status && <span class={'tag-status' + (s.allIn ? ' allin' : '')}>{status}</span>}
+      {s.isTurn && turnLeft > 0 && <span key={`${t.handNo}-${t.hand?.toAct}-${t.hand?.street}`} class="timer" style={{ animationDuration: `${turnLeft}ms`, width: `${(100 * turnLeft) / t.hand.turnMs}%` }} />}
+      {s.odds && (
+        <span class="odds" data-testid={`odds-${s.seat}`}>
+          {S.oddsLine(s.odds.win, s.odds.tie)}
+        </span>
+      )}
+      {s.won > 0 && <span class="won-pill">+{fmtChips(s.won)}</span>}
+      {emote && (
+        <span key={emote.id} class="emote-float" data-testid="emote-float">
+          <ItemArt id={emote.item} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: boolean }) {
+  if (!s.committed) return null;
+  const p = seatPos(k, n, portrait);
+  const x = 50 + (p.x - 50) * 0.58;
+  const y = 50 + (p.y - 50) * 0.5;
+  return (
+    <div class="bet" style={{ left: x + '%', top: y + '%' }} data-testid={`bet-${s.seat}`}>
+      <img class="chip-img" src={art('chip_pink')} alt="" />
+      <span>{fmtChips(s.committed)}</span>
+    </div>
+  );
+}
+
+function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; t: any; portrait: boolean }) {
+  const p = seatPos(k, n, portrait);
+  const top = p.y < 50;
+  return (
+    <div class={'seat' + (top ? ' top' : ' low') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
+      <div class="bust" data-frame={s.frame}>
+        {art(s.avatar) ? <img src={art(s.avatar)} alt="" draggable={false} /> : <span class="ava-glyph">{ITEM.get(s.avatar)?.glyph}</span>}
+      </div>
+      <div class="seat-cards">
+        {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
+      </div>
+      <SeatTag s={s} t={t} me={false} />
+    </div>
+  );
+}
+
+function EmptySeat({ i, k, n, t, portrait }: { i: number; k: number; n: number; t: any; portrait: boolean }) {
+  const p = seatPos(k, n, portrait);
+  const canSit = !t.me.seated && i < t.settings.maxSeats;
+  return (
+    <div class="seat empty" style={{ left: p.x + '%', top: p.y + '%' }}>
+      {canSit ? (
+        <button class="btn sit" data-testid={`sit-${i}`} onClick={() => send({ t: 'sit', seat: i })}>
+          {S.sitHere}
+        </button>
+      ) : (
+        <span class="empty-ring" aria-label={S.emptySeat} />
+      )}
+    </div>
+  );
+}
+
+function potFrac(t: any, frac: number) {
+  const L = t.me.legal;
+  const h = t.hand;
+  const want = Math.round(h.currentBet + frac * (h.potTotal + L.callAmount));
+  return Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, want));
+}
+
+function ActionBar({ t }: { t: any }) {
+  const L = t.me.legal;
+  const myTurn = !!L && t.hand?.toAct === t.me.seat;
+  const [amt, setAmt] = useState(0);
+  const key = `${t.handNo}-${t.hand?.street}-${t.hand?.currentBet}`;
+  useEffect(() => {
+    if (L?.canRaise) setAmt(L.minRaiseTo);
+  }, [key, myTurn]);
+  if (!myTurn) {
+    const s = t.seats[t.me.seat];
+    return (
+      <div class="action-bar waiting">
+        {t.me.busted ? (
+          <button class="btn primary" data-testid="rebuy" onClick={() => send({ t: 'rebuy' })}>
+            {S.rebuy(t.settings.startingStack)}
+          </button>
+        ) : t.me.sittingOut ? (
+          <button class="btn" onClick={() => send({ t: 'sitOut', out: false })}>
+            {S.imBack}
+          </button>
+        ) : (
+          s && (
+            <button class="btn ghost" onClick={() => send({ t: 'sitOut', out: true })}>
+              {S.sitOut}
+            </button>
+          )
+        )}
+        <button class="btn ghost" data-testid="stand" onClick={() => send({ t: 'stand' })}>
+          {S.standUp}
+        </button>
+      </div>
+    );
+  }
+  const act = (action: string, amount?: number) => send({ t: 'act', action, amount, hand: t.handNo });
+  const clamp = (v: number) => Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, Math.round(v)));
+  const step = t.settings.bigBlind;
+  const isBet = t.hand.currentBet === 0;
+  return (
+    <div class="action-bar" data-testid="action-bar">
+      {L.canRaise && (
+        <div class="raise-box">
+          <div class="quick">
+            <button class="btn chip-btn" data-testid="half-pot" onClick={() => setAmt(potFrac(t, 0.5))}>
+              {S.halfPot}
+            </button>
+            <button class="btn chip-btn" data-testid="pot" onClick={() => setAmt(potFrac(t, 1))}>
+              {S.fullPot}
+            </button>
+            <button class="btn chip-btn" data-testid="max" onClick={() => setAmt(L.maxRaiseTo)}>
+              {S.allIn}
+            </button>
+          </div>
+          <div class="slider-row">
+            <button class="btn icon" aria-label={S.minus} onClick={() => setAmt(clamp(amt - step))}>
+              −
+            </button>
+            <div class="slider-wrap">
+              <input type="range" min={L.minRaiseTo} max={L.maxRaiseTo} step={1} value={amt} data-testid="raise-slider" aria-label={S.raise} onInput={(e) => setAmt(clamp(Number((e.target as HTMLInputElement).value)))} />
+              <div class="slider-labels">
+                <span>{S.minMax(L.minRaiseTo)}</span>
+                <span class="amt" data-testid="raise-amount">
+                  {S.minMax(amt)}
+                </span>
+                <span>{S.minMax(L.maxRaiseTo)}</span>
+              </div>
+            </div>
+            <button class="btn icon" aria-label={S.plus} onClick={() => setAmt(clamp(amt + step))}>
+              +
+            </button>
+          </div>
+        </div>
+      )}
+      <div class="act-row">
+        <button class="btn act fold" data-testid="fold" onClick={() => act('fold')}>
+          {S.fold}
+        </button>
+        {L.canCheck ? (
+          <button class="btn act check" data-testid="check" onClick={() => act('check')}>
+            {S.check}
+          </button>
+        ) : (
+          <button class="btn act check" data-testid="call" disabled={!L.canCall} onClick={() => act('call')}>
+            {S.call(L.callAmount)}
+          </button>
+        )}
+        {L.canRaise && (
+          <button class="btn act raise" data-testid="raise" onClick={() => act('raise', amt)}>
+            {amt === L.maxRaiseTo ? S.allIn : isBet ? S.betN(amt) : S.raiseTo(amt)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResultBanner({ t }: { t: any }) {
+  const r = t.result;
+  if (!r) return null;
+  const name = (seat: number) => t.seats[seat]?.name ?? '?';
+  return (
+    <div class="result" data-testid="result">
+      {r.pots.map((p: any, i: number) =>
+        p.uncalled ? (
+          <div key={i}>{S.uncalledBack(name(p.winners[0]), p.amount)}</div>
+        ) : (
+          <div key={i}>
+            {r.pots.filter((x: any) => !x.uncalled).length > 1 ? S.sidePot(i) + ': ' : ''}
+            {p.winners.length > 1 ? S.splitPot + ' · ' : ''}
+            {p.winners.map((w: number) => S.wins(name(w), Math.floor(p.amount / p.winners.length), p.handKey ? S.hands[p.handKey] : null)).join(' · ')}
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function Hero({ t }: { t: any }) {
+  const s = t.seats[t.me.seat];
+  if (!s) return null;
+  return (
+    <div class="hero">
+      <img class="hero-back" src={art('player_back')} alt="" draggable={false} />
+      <div class="hero-cards" data-testid="my-cards">
+        {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} delay={i * 90} hi={!!s.bestCards?.includes(c)} />)}
+      </div>
+      <div class="hero-tag">
+        <SeatTag s={s} t={t} me={true} />
+      </div>
+    </div>
+  );
+}
+
+function EmoteBar({ owned }: { owned: string[] }) {
+  const [open, setOpen] = useState(false);
+  const emotes = owned.filter((id) => ITEM.get(id)?.slot === 'emote');
+  return (
+    <div class="emote-bar">
+      <button class="btn icon round" data-testid="emote-toggle" aria-label={S.reactions} onClick={() => setOpen(!open)}>
+        ☺
+      </button>
+      {open && (
+        <div class="emote-pop">
+          {emotes.map((id) => (
+            <button
+              key={id}
+              class="btn icon emote-btn"
+              data-testid={`emote-${id}`}
+              aria-label={S.items[id]}
+              onClick={() => {
+                send({ t: 'emote', item: id });
+                setOpen(false);
+              }}
+            >
+              <ItemArt id={id} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TableScreen() {
+  const st = useStore();
+  const t = st.table;
+  const portrait = usePortrait();
+  const [panel, setPanel] = useState<Panel>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const i = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(i);
+  }, []);
+  const eq = st.me?.locker?.equipped ?? {};
+  const felt = st.previewFelt ?? eq.felt ?? 'felt_neon';
+  const vars = useMemo(() => lookVars(felt, eq.cardback ?? 'cardback_neon'), [felt, eq.cardback, st.tableAt > 0]);
+  if (!t) return <div class="center-msg">{st.conn === 'open' ? S.connecting : S.reconnecting}</div>;
+  const n = t.seats.length;
+  const base = t.me.seat >= 0 ? t.me.seat : 0;
+  const h = t.hand;
+  const unread = st.chat.length;
+  const status = !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
+  return (
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape')} data-felt={felt} data-moves={eq.moves} style={vars as any}>
+      <header class="topbar">
+        <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
+          ☰
+        </button>
+        <div class="tb-title">
+          <div class="tb-name" data-testid="table-name">
+            {t.name}
+          </div>
+          <span class="pill blinds" data-testid="blinds">
+            {S.blindsPill(t.settings.smallBlind, t.settings.bigBlind)}
+          </span>
+        </div>
+        <div class="tb-right">
+          <button class="btn icon round shield" data-testid="verify-open" aria-label={S.verify} onClick={() => setPanel('verify')}>
+            🛡
+          </button>
+          <button class="btn icon round" data-testid="chat-open" aria-label={S.chat} onClick={() => setPanel('chat')}>
+            💬{unread > 0 && <span class="dot" />}
+          </button>
+          <Badge />
+        </div>
+      </header>
+      {st.conn !== 'open' && <div class="conn-banner">{S.reconnecting}</div>}
+      <div class="stage">
+        <div class="felt-wrap">
+          <div class="felt">
+            <div class="felt-logo">{S.appName}</div>
+          </div>
+        </div>
+        <div class="center">
+          {h && (h.potTotal > 0 || h.pot > 0) && (
+            <div class="pill pot" data-testid="pot">
+              <img class="chip-img" src={art('chips_stack')} alt="" />
+              {S.potN(h.live ? h.potTotal : h.potTotal)}
+            </div>
+          )}
+          <div class="board" data-testid="board">
+            {h?.board.map((c: string, i: number) => <Card c={c} size="md" key={c} delay={i < 3 ? i * 90 : 0} />)}
+            {h && Array.from({ length: Math.max(0, 5 - h.board.length) }).map((_, i) => <div class="card slot md" key={'s' + i} />)}
+          </div>
+          {h?.odds && <div class="odds-method">{h.odds.method === 'exact' ? `${S.oddsTitle} · ${S.oddsExact}` : `${S.oddsTitle} · ${S.oddsMc(h.odds.precision)}`}</div>}
+          <ResultBanner t={t} />
+          {status && <div class="status">{status}</div>}
+          {!h?.live && t.isHost && !t.running && (
+            <button class="btn primary" data-testid="deal" onClick={() => send({ t: 'run', on: true })}>
+              {S.deal}
+            </button>
+          )}
+          {t.running && !t.isHost ? null : null}
+        </div>
+        {t.seats.map((s: any, i: number) => {
+          const k = (i - base + n) % n;
+          if (s && k === 0 && t.me.seat === i) return <Bet key={'b' + i} s={s} k={k} n={n} portrait={portrait} />;
+          return s ? (
+            [<OpponentSeat key={'s' + i} s={s} k={k} n={n} t={t} portrait={portrait} />, <Bet key={'b' + i} s={s} k={k} n={n} portrait={portrait} />]
+          ) : (
+            <EmptySeat key={'e' + i} i={i} k={k} n={n} t={t} portrait={portrait} />
+          );
+        })}
+        {t.me.seat >= 0 && <Hero t={t} />}
+        {t.me.seat < 0 && <div class="spectate">{S.spectating}</div>}
+      </div>
+      <div class="bottom">
+        {t.me.seat >= 0 && <EmoteBar owned={st.me?.locker?.owned ?? []} />}
+        {t.me.seat >= 0 && <ActionBar t={t} />}
+      </div>
+      {panel === 'menu' && (
+        <div class="drawer-back" onClick={(e) => e.target === e.currentTarget && setPanel(null)}>
+          <nav class="drawer" data-testid="drawer">
+            <button class="btn ghost wide" onClick={() => navigate('/')}>
+              {S.back}
+            </button>
+            <button class="btn ghost wide" data-testid="invite-open" onClick={() => setPanel('invite')}>
+              {S.invite}
+            </button>
+            {t.isHost && (
+              <button class="btn ghost wide" data-testid="host-open" onClick={() => setPanel('host')}>
+                {S.hostTools}
+              </button>
+            )}
+            <button class="btn ghost wide" data-testid="history-open" onClick={() => setPanel('history')}>
+              {S.history}
+            </button>
+            <button class="btn ghost wide" onClick={() => navigate('/avatar')}>
+              {S.editAvatar}
+            </button>
+            <button class="btn ghost wide" onClick={() => navigate('/shop')}>
+              {S.shopTitle}
+            </button>
+            {t.isHost && t.running && (
+              <button class="btn ghost wide" onClick={() => send({ t: 'run', on: false })}>
+                {S.pause}
+              </button>
+            )}
+            <p class="small">{S.notice}</p>
+            <p class="small">{S.noBots}</p>
+            <nav class="legal-links">
+              <a href="/privacy" data-link>
+                {S.privacy}
+              </a>
+              <a href="/terms" data-link>
+                {S.terms}
+              </a>
+              <a href="/refunds" data-link>
+                {S.refunds}
+              </a>
+            </nav>
+          </nav>
+        </div>
+      )}
+      {panel === 'chat' && <ChatPanel t={t} onClose={() => setPanel(null)} />}
+      {panel === 'verify' && <VerifyPanel t={t} onClose={() => setPanel(null)} />}
+      {panel === 'host' && <HostPanel t={t} onClose={() => setPanel(null)} />}
+      {panel === 'invite' && <InvitePanel t={t} onClose={() => setPanel(null)} />}
+      {panel === 'history' && <HistoryPanel onClose={() => (set({ history: null }), setPanel(null))} />}
+    </div>
+  );
+}

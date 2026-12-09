@@ -1,5 +1,6 @@
-// All-in equity: exact enumeration when the remaining boards are few (flop/turn, or
-// small preflop cases), otherwise a seeded Monte Carlo with a stated precision.
+// All-in equity: exact enumeration whenever the remaining boards are <= EXACT_LIMIT
+// (always true on the flop: 990 boards, turn: 44, river: 1); preflop uses a seeded
+// Monte Carlo of MC_SAMPLES boards with the stated 95% precision.
 import { Card } from './cards.ts';
 import { score7 } from './evaluate.ts';
 
@@ -17,7 +18,7 @@ export interface OddsResult {
 }
 
 export const EXACT_LIMIT = 50000;
-export const MC_SAMPLES = 20000;
+export const MC_SAMPLES = 40000; // 95% half-width <= 0.49 percentage points
 
 function choose(n: number, k: number): number {
   if (k < 0 || k > n) return 0;

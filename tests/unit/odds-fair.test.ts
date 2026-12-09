@@ -28,7 +28,8 @@ describe('all-in odds', () => {
   it('AA vs KK preflop is about 81-82% (seeded Monte Carlo, stated precision)', () => {
     const r = allInOdds([h(0, 'As Ah'), h(1, 'Kd Kc')], [], 42);
     expect(r.method).toBe('montecarlo');
-    expect(r.precision).toBeLessThanOrEqual(1);
+    expect(r.samples).toBe(40000);
+    expect(r.precision).toBeLessThanOrEqual(0.5);
     expect(r.players[0].win).toBeGreaterThan(80.5);
     expect(r.players[0].win).toBeLessThan(83);
     expect(r.players[1].win).toBeGreaterThan(17);

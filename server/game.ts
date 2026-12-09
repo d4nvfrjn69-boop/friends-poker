@@ -14,7 +14,7 @@ import { buildView } from './view.ts';
 import { deckFor, newServerSeed, commitOf } from './fair.ts';
 import { HandRecord, historyText } from './history.ts';
 import { fairPlayFlags } from './collusion.ts';
-import { Shop } from './shop.ts';
+import { Shop, isTipAmount } from './shop.ts';
 import { ITEM } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
 import { currencyAllowed } from './realmoney.ts';
@@ -289,9 +289,18 @@ export class GameServer {
       }
       case 'checkout': {
         // Checkout adapter is OFF in this build: always refused, nothing is charged.
-        const r = this.shop.startCheckout(pid, m.item);
-        if (!r.ok) return this.err(c, r.error);
-        return this.err(c, 'shopClosed');
+        const priced = this.shop.priceCart(pid, m.cart);
+        if (!priced.ok) return this.err(c, priced.error);
+        const r = this.shop.startCheckout(pid, m.cart);
+        if (!r.ok) return c.send({ t: 'checkoutClosed', items: priced.itemIds, cents: priced.cents });
+        return this.err(c, 'shopClosed'); // unreachable while CHECKOUT_ENABLED is false
+      }
+      case 'tip': {
+        // Support the app (tip jar). OFF: refused, nothing charged. No recipient: app owner only.
+        if (!isTipAmount(m.cents)) return this.err(c, 'badRequest');
+        const r = this.shop.startTip(pid, m.cents);
+        if (!r.ok) return c.send({ t: 'checkoutClosed', kind: 'tip', items: [], cents: m.cents });
+        return this.err(c, 'shopClosed'); // unreachable while CHECKOUT_ENABLED is false
       }
       case 'block': {
         if (m.playerId === pid) return this.err(c, 'badRequest');
