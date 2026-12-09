@@ -19,6 +19,9 @@ test('invite QR: shows the same link, changes with a new invite', async ({ brows
   await H.getByTestId('menu').click();
   await H.getByTestId('invite-open').click();
   await expect(H.getByTestId('invite-qr')).toBeVisible();
+  // the e2e server is opened as http://127.0.0.1: the panel must warn that phones cannot open this link
+  await expect(H.getByTestId('invite-loopback-warning')).toBeVisible();
+  await expect(H.getByTestId('invite-loopback-warning')).toContainText(/phone/i);
   await checkInviteQrLayout(H, 'phone invite panel');
   const link1 = await H.getByTestId('invite-link').inputValue();
   expect(link1).toMatch(/\/j\/[A-Za-z0-9_-]{22}$/);
