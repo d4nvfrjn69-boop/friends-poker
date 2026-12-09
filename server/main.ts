@@ -97,6 +97,18 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
       res.writeHead(200).end(JSON.stringify({ expired: room ? gs.expireTurn(room, url.searchParams.get('force') === '1') : false }));
       return;
     }
+    if (url.pathname === '/__test/drop-sockets') {
+      // simulate a network drop for every client (phones losing signal, backgrounded Safari): the server closes all sockets
+      const n = gs.conns.size;
+      for (const c of [...gs.conns]) c.close();
+      res.writeHead(200).end(JSON.stringify({ dropped: n }));
+      return;
+    }
+    if (url.pathname === '/__test/room-conns') {
+      const room = gs.rooms.get(url.searchParams.get('id') ?? '');
+      res.writeHead(200).end(JSON.stringify({ count: room ? room.conns.size : 0, players: room ? [...room.conns].map((c) => c.playerId) : [] }));
+      return;
+    }
     if (url.pathname === '/__test/chips') {
       res.writeHead(200).end(JSON.stringify(gs.wallet.audit()));
       return;
