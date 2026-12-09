@@ -44,7 +44,7 @@ function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
           {me ? ` (${S.you})` : ''}
         </div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
-          {S.chipCount(s.stack)}
+          {S.roomChips(s.stack)}
         </div>
       </div>
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}

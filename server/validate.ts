@@ -63,6 +63,7 @@ export type ClientMsg =
   | { t: 'chatMute'; playerId: string; on: boolean }
   | { t: 'newInvite' }
   | { t: 'endSession' }
+  | { t: 'stats' }
   | { t: 'seed'; commit: string; seed: string }
   | { t: 'emote'; item: string }
   | { t: 'equip'; item: string }
@@ -151,6 +152,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'claimDaily':
     case 'newInvite':
     case 'endSession':
+    case 'stats':
     case 'review':
     case 'history':
     case 'ping':

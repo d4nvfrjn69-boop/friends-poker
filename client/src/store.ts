@@ -169,6 +169,7 @@ function maybeSendSeed(t: any) {
 }
 
 function onMessage(m: any) {
+  lastPong = Date.now();
   switch (m.t) {
     case 'session':
       ls.set(TOKEN_KEY, m.token);
@@ -254,6 +255,7 @@ export function connect() {
   ws = sock;
   sock.onopen = () => {
     retry = 0;
+    startHeartbeat(sock);
     lastSeedCommit = '';
     set({ conn: 'open' });
     const token = ls.get(TOKEN_KEY);
@@ -273,6 +275,25 @@ export function connect() {
     retryTimer = window.setTimeout(connect, 300 * 2 ** retry);
   };
   sock.onerror = () => {};
+}
+
+// iOS Safari can leave a socket silently dead after backgrounding: ping, and if no pong
+// arrives in time, drop it and reconnect (which pulls a fresh full table snapshot).
+let hb: number | undefined;
+let lastPong = 0;
+function startHeartbeat(sock: WebSocket) {
+  clearInterval(hb);
+  lastPong = Date.now();
+  hb = window.setInterval(() => {
+    if (ws !== sock) return clearInterval(hb);
+    if (Date.now() - lastPong > 25000) {
+      try {
+        sock.close();
+      } catch {}
+      return;
+    }
+    send({ t: 'ping' });
+  }, 10000);
 }
 
 const wake = () => {

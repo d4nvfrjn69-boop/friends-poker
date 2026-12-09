@@ -15,6 +15,7 @@ import { deckFor, newServerSeed, commitOf } from './fair.ts';
 import { HandRecord, historyText } from './history.ts';
 import { fairPlayFlags } from './collusion.ts';
 import { Shop, isTipAmount } from './shop.ts';
+import { personalStats } from './stats.ts';
 import { ITEM, CATALOG } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
 import { currencyAllowed } from './realmoney.ts';
@@ -281,6 +282,8 @@ export class GameServer {
         }
         return this.sendMe(pid);
       }
+      case 'stats':
+        return c.send({ t: 'stats', stats: personalStats(this.store, pid) });
       case 'claimDaily': {
         const r = claimDaily(this.store, this.wallet, pid, this.today(), c.ip, this.opts.dailyPerIpPerDay);
         if (!r.ok) return this.err(c, r.error);

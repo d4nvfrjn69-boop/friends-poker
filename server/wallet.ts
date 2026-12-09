@@ -2,7 +2,7 @@
 // zero, all in one currency. Cached balances are checked against the ledger by audit().
 //
 // Two chip ledgers that NEVER mix:
-//   PLAY  = daily chips (player wallets). Cap = ECONOMY.maxChipBalance (100,000, FINAL).
+//   PLAY  = daily chips (player wallets). Cap = ECONOMY.maxChipBalance (see economy.ts, FINAL).
 //   SESSION = room chips (one issuer + seat accounts per room session). Reset on leave /
 //             endSession / server restart. Never touch daily balances.
 import { Store, Currency } from './db.ts';
