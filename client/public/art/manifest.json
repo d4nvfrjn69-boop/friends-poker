@@ -10,7 +10,6 @@
   "char_diego": "/art/final/char_diego.webp",
   "char_elena": "/art/final/char_elena.webp",
   "char_hana": "/art/final/char_hana.webp",
-  "char_jade": "/art/placeholder/char_jade.webp",
   "char_kenji": "/art/final/char_kenji.webp",
   "char_marcus": "/art/final/char_marcus.webp",
   "char_maya": "/art/final/char_maya.webp",
@@ -24,7 +23,5 @@
   "felt_galaxy": "/art/placeholder/felt_galaxy.webp",
   "frame_crown": "/art/final/frame_crown.webp",
   "frame_neon": "/art/final/frame_neon.webp",
-  "frame_simple": "/art/placeholder/frame_simple.webp",
-  "frame_star": "/art/placeholder/frame_star.webp",
   "player_back": "/art/placeholder/player_back.webp"
 }

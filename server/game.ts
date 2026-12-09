@@ -256,7 +256,8 @@ export class GameServer {
         this.shop.grantStarters(id);
         // Varied tables: each new player starts with one of the free characters (they can change it).
         const free = CATALOG.filter((i) => i.slot === 'avatar' && i.starter);
-        this.shop.equip(id, free[randomInt(free.length)].id);
+        const n = this.store.get<{ n: number }>('SELECT COUNT(*) AS n FROM players')!.n;
+        this.shop.equip(id, free[((Number(n) - 1) * 3) % free.length].id); // new players cycle through the 8 adults
       });
       this.markOnline(c, id);
       c.send({ t: 'session', token });

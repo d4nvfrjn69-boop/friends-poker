@@ -27,7 +27,9 @@ function seatPos(k: number, n: number, portrait: boolean) {
   const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
   const rx = portrait ? 41 : 43;
   const ry = portrait ? 40 : 41;
-  return { x: 50 + rx * Math.cos(a), y: 50 + ry * Math.sin(a) };
+  const x = 50 + rx * Math.cos(a);
+  // On a phone keep tags fully on screen.
+  return { x: portrait ? Math.max(24, Math.min(76, x)) : x, y: 50 + ry * Math.sin(a) };
 }
 
 function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
@@ -308,10 +310,10 @@ export function TableScreen() {
           <div class="tb-name" data-testid="table-name">
             {t.name}
           </div>
-          <span class="pill blinds" data-testid="blinds">
-            {S.blindsPill(t.settings.smallBlind, t.settings.bigBlind)}
-          </span>
         </div>
+        <span class="pill blinds tb-blinds" data-testid="blinds">
+          {S.blindsPill(t.settings.smallBlind, t.settings.bigBlind)}
+        </span>
         <div class="tb-right">
           <button class="btn icon round shield" data-testid="verify-open" aria-label={S.verify} onClick={() => setPanel('verify')}>
             🛡
@@ -319,8 +321,10 @@ export function TableScreen() {
           <button class="btn icon round" data-testid="chat-open" aria-label={S.chat} onClick={() => setPanel('chat')}>
             💬{unread > 0 && <span class="dot" />}
           </button>
-          <Badge />
         </div>
+        <span class="tb-badge">
+          <Badge />
+        </span>
       </header>
       {st.conn !== 'open' && <div class="conn-banner">{S.reconnecting}</div>}
       <div class="stage">
@@ -349,15 +353,26 @@ export function TableScreen() {
             </button>
           )}
         </div>
-        {t.seats.map((s: any, i: number) => {
-          const k = (i - base + n) % n;
-          if (s && k === 0 && t.me.seat === i) return <Bet key={'b' + i} s={s} k={k} n={n} portrait={portrait} />;
-          return s ? (
-            [<OpponentSeat key={'s' + i} s={s} k={k} n={n} t={t} portrait={portrait} />, <Bet key={'b' + i} s={s} k={k} n={n} portrait={portrait} />]
-          ) : (
-            <EmptySeat key={'e' + i} i={i} k={k} n={n} t={t} portrait={portrait} />
-          );
-        })}
+        {(() => {
+          // Seated: show only players, spread evenly with you at the bottom (3D camera view).
+          // Watching: show every seat so you can pick one.
+          const seated = t.me.seat >= 0;
+          const order: number[] = [];
+          for (let d = 0; d < n; d++) {
+            const i = (base + d) % n;
+            if (!seated || t.seats[i]) order.push(i);
+          }
+          const m = Math.max(order.length, 2);
+          return order.map((i, k) => {
+            const s = t.seats[i];
+            if (s && seated && i === t.me.seat) return <Bet key={'b' + i} s={s} k={0} n={m} portrait={portrait} />;
+            return s ? (
+              [<OpponentSeat key={'s' + i} s={s} k={k} n={m} t={t} portrait={portrait} />, <Bet key={'b' + i} s={s} k={k} n={m} portrait={portrait} />]
+            ) : (
+              <EmptySeat key={'e' + i} i={i} k={k} n={m} t={t} portrait={portrait} />
+            );
+          });
+        })()}
         {t.me.seat >= 0 && <Hero t={t} />}
         {t.me.seat < 0 && <div class="spectate">{S.spectating}</div>}
       </div>

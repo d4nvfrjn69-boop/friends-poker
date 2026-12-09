@@ -42,6 +42,7 @@ export function Avatar({ id, size = 40, frame }: { id: string; size?: number; fr
 export function ItemArt({ id, cls = '' }: { id: string; cls?: string }) {
   const url = art(artKey(id));
   const item = ITEM.get(id);
+  if (!url && item?.slot === 'frame') return <span class={'frame-prev ' + cls} data-frame={id} />;
   return url ? <img class={'item-art ' + cls} src={url} alt="" draggable={false} /> : <span class={'item-glyph ' + cls}>{item?.glyph ?? '?'}</span>;
 }
 

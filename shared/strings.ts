@@ -238,7 +238,7 @@ export const S = {
   shopLocked: 'Shop item',
   slots: { avatar: 'Avatars', frame: 'Frames', emote: 'Emotes', felt: 'Table Backgrounds', cardback: 'Card Backs', moves: 'Animations', bundle: 'Bundles', badge: 'Badges' } as Record<string, string>,
   items: {
-    char_maya: 'Maya', char_kenji: 'Kenji', char_arthur: 'Arthur', char_priya: 'Priya', char_diego: 'Diego', char_elena: 'Elena', char_marcus: 'Marcus', char_hana: 'Hana', char_jade: 'Jade',
+    char_maya: 'Maya', char_kenji: 'Kenji', char_arthur: 'Arthur', char_priya: 'Priya', char_diego: 'Diego', char_elena: 'Elena', char_marcus: 'Marcus', char_hana: 'Hana',
     frame_simple: 'Simple ring', frame_neon: 'Neon ring', frame_star: 'Star ring', frame_crown: 'Gold crown ring',
     emote_thumbs: 'Thumbs up', emote_cheer: 'Cheer', emote_chip: 'Throw a chip', emote_laugh: 'Big laugh', emote_fire: 'On fire',
     felt_neon: 'Neon Lounge', felt_galaxy: 'Galaxy',

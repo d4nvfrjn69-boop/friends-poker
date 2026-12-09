@@ -21,8 +21,11 @@ async function newPlayer(browser: Browser, viewport = IPAD) {
 async function shot(page: Page, name: string, both = true) {
   const orig = page.viewportSize()!;
   const sizes = both ? [IPAD, PHONE] : [orig];
+  // race-click leftovers ("Not your turn") are not part of the scene being documented
+  await page.locator('[data-testid="toast-error"][data-code="notYourTurn"]').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
   for (const vp of sizes) {
     await page.setViewportSize(vp);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(250);
     const file = `${name}-${vp.width}x${vp.height}.png`;
     await page.screenshot({ path: join(SHOTS, file) });
@@ -257,7 +260,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await H.getByTestId('rail-bundle').click();
   await H.getByTestId('get-bundle_neon5').click();
   await H.getByTestId('cart-open').click();
-  await expect(H.getByTestId('cart-total')).toHaveText('$6.97');
+  await expect(H.getByTestId('cart-total')).toHaveText('$6.97'); // 1.99 + 1.99 + 2.99 (DRAFT)
   await shot(H, '19-cart');
   const chipsBefore = await H.evaluate(() => 0);
   await H.getByTestId('checkout').click();

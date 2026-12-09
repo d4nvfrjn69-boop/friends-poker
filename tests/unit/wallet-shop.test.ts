@@ -86,20 +86,20 @@ describe('cosmetics shop (checkout OFF, single cart)', () => {
     const shop = new Shop(store, { enabled: CHECKOUT_ENABLED, adapter: fake });
     shop.grantStarters('p1');
     expect(shop.locker('p1').owned.sort()).toEqual([...STARTER_IDS].sort());
-    expect(shop.startCheckout('p1', ['char_jade', 'frame_neon'])).toEqual({ ok: false, error: 'shopClosed' });
+    expect(shop.startCheckout('p1', ['frame_crown', 'frame_neon'])).toEqual({ ok: false, error: 'shopClosed' });
     expect(shop.startCheckout('p1', ['bundle_neon5'])).toEqual({ ok: false, error: 'shopClosed' });
-    expect(shop.completeCheckout({ sessionId: 'x', itemIds: ['char_jade'], playerId: 'p1', cents: 199 })).toEqual({ ok: false, error: 'shopClosed' });
+    expect(shop.completeCheckout({ sessionId: 'x', itemIds: ['frame_crown'], playerId: 'p1', cents: 199 })).toEqual({ ok: false, error: 'shopClosed' });
     expect(calls).toEqual([]); // the adapter was never even called
-    expect(shop.owns('p1', 'char_jade')).toBe(false);
+    expect(shop.owns('p1', 'frame_crown')).toBe(false);
   });
 
   it('cart pricing: several items + bundles, one total; rejects owned, free, unknown and duplicate items', () => {
     const store = new Store(':memory:');
     const shop = new Shop(store);
     shop.grantStarters('p1');
-    const r = shop.priceCart('p1', ['frame_crown', 'emote_fire', 'bundle_neon5']);
-    expect(r).toMatchObject({ ok: true, cents: 199 + 99 + 299 });
-    if (r.ok) expect(r.itemIds.sort()).toEqual(['cardback_star', 'char_jade', 'emote_fire', 'emote_laugh', 'frame_crown', 'frame_neon', 'moves_spin'].sort());
+    const r = shop.priceCart('p1', ['frame_crown', 'cardback_gold', 'bundle_neon5']);
+    expect(r).toMatchObject({ ok: true, cents: 199 + 199 + 299 });
+    if (r.ok) expect(r.itemIds.sort()).toEqual(['cardback_gold', 'cardback_star', 'emote_fire', 'emote_laugh', 'frame_crown', 'frame_neon', 'moves_spin'].sort());
     expect(shop.priceCart('p1', ['char_maya'])).toEqual({ ok: false, error: 'badItem' }); // free default
     expect(shop.priceCart('p1', ['nope'])).toEqual({ ok: false, error: 'badItem' });
     expect(shop.priceCart('p1', ['frame_neon', 'frame_neon'])).toEqual({ ok: false, error: 'badRequest' });
@@ -123,7 +123,7 @@ describe('cosmetics shop (checkout OFF, single cart)', () => {
     expect(store.get<any>('SELECT COUNT(*) AS n FROM ledger_tx')!.n).toBe(before.tx);
     expect(w.audit().ok).toBe(true);
     // unpaid session refused
-    expect(shopOn.completeCheckout({ sessionId: 'forged', itemIds: ['char_jade'], playerId: 'p1', cents: 0 })).toEqual({ ok: false, error: 'notPaid' });
+    expect(shopOn.completeCheckout({ sessionId: 'forged', itemIds: ['frame_crown'], playerId: 'p1', cents: 0 })).toEqual({ ok: false, error: 'notPaid' });
   });
 
   it('disabled adapter throws; equip only owned non-emote items', () => {
@@ -131,7 +131,7 @@ describe('cosmetics shop (checkout OFF, single cart)', () => {
     const store = new Store(':memory:');
     const shop = new Shop(store);
     shop.grantStarters('p1');
-    expect(shop.equip('p1', 'char_jade')).toEqual({ ok: false, error: 'notOwned' });
+    expect(shop.equip('p1', 'frame_crown')).toEqual({ ok: false, error: 'notOwned' });
     expect(shop.equip('p1', 'char_hana').ok).toBe(true);
     expect(shop.locker('p1').equipped.avatar).toBe('char_hana');
     expect(shop.equip('p1', 'emote_cheer')).toEqual({ ok: false, error: 'badItem' });

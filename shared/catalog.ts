@@ -29,7 +29,6 @@ export const CATALOG: Item[] = [
   I('char_elena', 'avatar', 'E', true),
   I('char_marcus', 'avatar', 'M', true),
   I('char_hana', 'avatar', 'H', true),
-  I('char_jade', 'avatar', 'J', false), // shop-only (placeholder art until Yuri draws it)
   I('frame_simple', 'frame', '○', true),
   I('frame_neon', 'frame', '◎', false),
   I('frame_star', 'frame', '☆', true),
@@ -39,8 +38,8 @@ export const CATALOG: Item[] = [
   I('emote_chip', 'emote', '🪙', true),
   I('emote_laugh', 'emote', '😂', false),
   I('emote_fire', 'emote', '🔥', false),
-  I('felt_neon', 'felt', '▭', true),
-  I('felt_galaxy', 'felt', '🌌', false),
+  { id: 'felt_neon', slot: 'felt', glyph: '▭', starter: true, art: 'bg_felt_neon' },
+  { id: 'felt_galaxy', slot: 'felt', glyph: '🌌', starter: false, art: 'bg_felt_galaxy' },
   I('cardback_neon', 'cardback', '▮', true),
   I('cardback_star', 'cardback', '★', false),
   I('cardback_gold', 'cardback', '◆', false),
