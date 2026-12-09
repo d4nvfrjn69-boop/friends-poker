@@ -2,6 +2,7 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkLayout, layoutReport } from './layout.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -128,6 +129,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await C.getByTestId('sit-2').click();
   await expect(H.getByTestId('stack-0')).toHaveText('5,000 room chips');
   await shot(H, '06-seated');
+  await checkLayout(H, 'seated');
   await H.getByTestId('deal').click();
 
   // ---- play: hand 1 seat 2 folds, others shove/call; later hands everyone shoves ----
@@ -142,6 +144,7 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
       sawSlider = true;
       await H.getByTestId('half-pot').click();
       await shot(H, '07-action-bar-slider');
+      await checkLayout(H, 'action-bar');
     }
     const handNo = hands;
     const acted = await actRound(pages, (seat) => (handNo === 0 ? (seat === 2 ? 'fold' : 'shove') : 'shove'));
@@ -151,13 +154,15 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
       const b = parseFloat((await H.getByTestId('odds-1').textContent())!);
       const c = (await H.getByTestId('odds-2').isVisible().catch(() => false)) ? parseFloat((await H.getByTestId('odds-2').textContent())!) : 0;
       expect(Math.abs(a + b + c - 100)).toBeLessThan(0.35); // displayed equity sums to 100 (rounding)
+      await checkLayout(H, 'all-in');
       await H.screenshot({ path: join(SHOTS, '08-allin-odds-1194x834.png'), style: HIDE_RACE_TOAST });
       await C.screenshot({ path: join(SHOTS, '08-allin-odds-390x844.png'), style: HIDE_RACE_TOAST });
       shotsTaken.push('08-allin-odds-1194x834.png', '08-allin-odds-390x844.png');
     }
     const res = H.getByTestId('result');
     if (await res.isVisible().catch(() => false)) {
-      const txt = (await res.textContent()) ?? '';
+      // The result banner hides itself after POKER_RESULT_MS (900 ms); don't wait 15 s for a banner that is gone.
+      const txt = (await res.textContent({ timeout: 1000 }).catch(() => '')) ?? '';
       if (txt !== lastResultText) {
         lastResultText = txt;
         hands++;
@@ -319,5 +324,6 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   await shot(H, '25-host-lock-kick');
 
   writeFileSync(join(SHOTS, 'shots.json'), JSON.stringify({ shotsTaken, consoleErrors }, null, 2));
+  writeFileSync(join(SHOTS, 'layout-check.json'), JSON.stringify(layoutReport, null, 2));
   expect(consoleErrors).toEqual([]);
 });

@@ -1,0 +1,93 @@
+// Automated layout check: on the table screen, no two of these elements' bounding boxes may intersect
+// (seat tags incl. dealer button / odds pill, bet pills, pot pill, board cards + slots, hole cards, action buttons, emote button).
+import { expect, type Page } from '@playwright/test';
+
+export const LAYOUT_SIZES = [
+  { width: 1194, height: 834 },
+  { width: 390, height: 844 },
+];
+
+type Box = { name: string; x: number; y: number; r: number; b: number };
+
+async function collect(page: Page): Promise<Box[]> {
+  return page.evaluate(() => {
+    const groups: [string, string][] = [
+      ['seat-tag', '.tag'],
+      ['bet', '.bet'],
+      ['pot', '.pill.pot'],
+      ['board', '.board > .card'],
+      ['opp-hole-cards', '.seat-cards'],
+      ['my-hole-cards', '.hero-cards'],
+      ['action-button', '.bottom button:not([data-testid="emote-toggle"])'],
+      ['quick-chat-or-emote-pop', '.emote-pop button'],
+      ['emote-button', '[data-testid="emote-toggle"]'],
+    ];
+    const out: Box[] = [];
+    const visible = (el: Element) => {
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    for (const [name, sel] of groups) {
+      document.querySelectorAll(sel).forEach((el, i) => {
+        if (!visible(el)) return;
+        if (name === 'opp-hole-cards' && el.children.length === 0) return;
+        if (name === 'my-hole-cards' && el.children.length === 0) return;
+        let r = el.getBoundingClientRect();
+        let x = r.left, y = r.top, rr = r.right, bb = r.bottom;
+        // include absolutely positioned badges that stick out of a tag (dealer button, odds, status)
+        if (name === 'seat-tag') {
+          el.querySelectorAll('.dealer-btn, .odds, .tag-status, .won-pill').forEach((c) => {
+            if (!visible(c)) return;
+            const q = c.getBoundingClientRect();
+            x = Math.min(x, q.left); y = Math.min(y, q.top); rr = Math.max(rr, q.right); bb = Math.max(bb, q.bottom);
+          });
+        }
+        const label = (el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+        out.push({ name: `${name}[${i}]${label ? ' "' + label + '"' : ''}`, x, y, r: rr, b: bb });
+      });
+    }
+    return out;
+  });
+}
+
+function overlaps(a: Box, b: Box, gap = 0) {
+  return a.x < b.r + gap && b.x < a.r + gap && a.y < b.b + gap && b.y < a.b + gap;
+}
+
+export const layoutReport: { state: string; size: string; elements: number; overlaps: string[]; boxes: Box[] }[] = [];
+
+/** Checks both sizes; restores the original viewport. Fails the test on any intersection. */
+export async function checkLayout(page: Page, state: string) {
+  const orig = page.viewportSize()!;
+  const problems: string[] = [];
+  for (const vp of LAYOUT_SIZES) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(350); // let layout settle after resize
+    // Measure the resting layout: finish deal/flip animations (a card mid-deal is translated up to 40px).
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        const t = a.effect?.getComputedTiming();
+        if (t && t.iterations !== Infinity) {
+          try { a.finish(); } catch { /* not finishable */ }
+        }
+      }
+    });
+    const boxes = await collect(page);
+    const hits: string[] = [];
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        // two pieces of the same group that are meant to sit together (e.g. two board cards) are fine
+        const ga = a.name.split('[')[0], gb = b.name.split('[')[0];
+        if (ga === gb && (ga === 'board' || ga === 'action-button')) continue;
+        if (overlaps(a, b)) hits.push(`${a.name} <-> ${b.name}`);
+      }
+    layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: hits, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+    for (const h of hits) problems.push(`${state} ${vp.width}x${vp.height}: ${h}`);
+  }
+  await page.setViewportSize(orig);
+  await page.waitForTimeout(150);
+  if (problems.length && process.env.LAYOUT_SOFT !== '1') expect(problems, 'layout overlaps').toEqual([]);
+}

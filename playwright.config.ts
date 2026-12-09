@@ -1,6 +1,13 @@
 import { defineConfig } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 
-const PORT = 8799;
+// Pick a free port each run (a stale server on a fixed port made runs fail with "already used").
+function freePort(): number {
+  const out = execFileSync(process.execPath, ['-e', "const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"], { encoding: 'utf8' });
+  return Number(out.trim());
+}
+const PORT = Number(process.env.E2E_PORT) || freePort();
+process.env.E2E_PORT = String(PORT); // workers inherit the same port
 const DB = `data/e2e-${Date.now()}.db`;
 export default defineConfig({
   testDir: 'tests/e2e',
