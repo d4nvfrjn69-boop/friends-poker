@@ -331,14 +331,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .act-row .btn.act { white-space: nowrap; font-size: 16px; padding-left: 4px; padding-right: 4px; }
 
 
-/* Opponent name tag: a little more room below the opponent's hole cards, so the ALL-IN / status badge
-   (which sticks 12px above the tag) doesn't touch the cards at showdown/all-in. */
-/* Status badge (ALL-IN etc.) on an opponent tag: beside the tag on its outer side, vertically centred,
-   instead of sticking 12px above the tag into the opponent's hole cards. */
 /* iPad/landscape: status badge (ALL-IN etc.) beside the opponent tag on its outer side, vertically centred,
    clear of the hole cards above and of the dealer button on the tag's top-left corner. */
 .seat > .tag > .tag-status { top: 50%; right: auto; left: calc(100% + 4px); transform: translateY(-50%); white-space: nowrap; }
-.seat.side-left > .tag > .tag-status { left: auto; right: calc(100% + 4px); }
+/* Left-side opponent: the dealer button sits on the tag's top-left corner, so the status badge goes on the inner
+   (right) side of the tag instead. */
+.seat.side-left > .tag > .tag-status { left: calc(100% + 4px); right: auto; }
 /* Phone: no room beside the name tags (outside clips at the screen edge, inside collides between the two tags),
-   so the status badge sits inside the tag, at its bottom-right corner. */
+   so the status badge sits inside the tag, at its top-right corner, on the name line. */
 .table-screen.portrait .seat > .tag > .tag-status { top: 2px; bottom: auto; left: auto; right: 6px; transform: none; white-space: nowrap; }
