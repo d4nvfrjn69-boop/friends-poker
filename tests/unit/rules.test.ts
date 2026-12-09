@@ -412,7 +412,11 @@ describe('room chips (private-room session chips)', () => {
   });
   it('ROOM-5: labelled "room chips", with no "$", "cash" or "buy"', () => {
     expect(S.roomChips(5000)).toBe('5,000 room chips');
-    for (const k of ['roomChips', 'roomChipsWord', 'roomChipsNote', 'endSession']) {
+    // the busted-player button (Table.tsx, data-testid="rebuy"): amount = host's stack setting
+    expect(S.rebuy(5000)).toBe('Get 5,000 more room chips');
+    expect(S.rebuy(2000)).toBe('Get 2,000 more room chips');
+    expect(read('client/src/ui/Table.tsx')).toMatch(/data-testid="rebuy"[\s\S]{0,120}S\.rebuy\(t\.settings\.startingStack\)/);
+    for (const k of ['roomChips', 'roomChipsWord', 'roomChipsNote', 'endSession', 'rebuy']) {
       const v = STRINGS.filter(([key]) => key === k).map(([, v]) => v).join(' ');
       expect(v).not.toMatch(/\$|cash|buy/i);
     }

@@ -95,7 +95,8 @@ export const S = {
   standUp: 'Stand up',
   sitOut: 'Sit out',
   imBack: "I'm back",
-  rebuy: (n: number) => `Rebuy ${fmtChips(n)}`,
+  // ROOM-5: no "buy"; names "room chips". The amount is the host's starting-stack setting.
+  rebuy: (n: number) => `Get ${fmtChips(n)} more room chips`,
   waitingPlayers: 'Waiting for players… Share the invite so friends can join.',
   waitingHost: 'Waiting for the host to deal.',
   pausedByHost: 'Paused by the host.',
