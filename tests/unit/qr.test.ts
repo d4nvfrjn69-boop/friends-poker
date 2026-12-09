@@ -310,3 +310,26 @@ describe('QR-PROV: provenance and license of the adapted parts', () => {
     expect(tp).toMatch(/not shipped/i);
   });
 });
+
+describe('QR-UTF8 non-ASCII and special characters', () => {
+  it('counts UTF-8 BYTES, not characters: 71 CJK characters (213 bytes) fit, 72 (216 bytes) do not', () => {
+    expect(qrEncode('\u4f60'.repeat(71))).not.toBeNull();
+    expect(qrEncode('\u4f60'.repeat(71))!.version).toBe(10);
+    expect(qrEncode('\u4f60'.repeat(72))).toBeNull();
+    expect(qrEncode('\u00e9'.repeat(106))).not.toBeNull(); // 212 bytes
+    expect(qrEncode('\u00e9'.repeat(107))).toBeNull(); // 214 bytes
+  });
+  it('encodes the UTF-8 bytes: the same text as raw bytes gives the same symbol, and special characters work', () => {
+    for (const t of ['Jos\u00e9', '\u4f60\u597d', '\ud83d\ude00 emoji', 'a b&c=d?e#f%20+g"h\'i<j>k\\l|m~n^o`p{q}r']) {
+      const q = qrEncode(t)!;
+      expect(q).not.toBeNull();
+      const bytes = new TextEncoder().encode(t);
+      const cw = dataCodewords(bytes, q.version);
+      expect(cw[0] >> 4).toBe(0b0100); // byte mode indicator
+      expect(((cw[0] & 15) << 4) | (cw[1] >> 4)).toBe(bytes.length); // character count = UTF-8 byte count
+      for (let i = 0; i < bytes.length; i++) expect(((cw[1 + i] & 15) << 4) | (cw[2 + i] >> 4)).toBe(bytes[i]); // payload = the UTF-8 bytes
+      expect(q.modules.length).toBe(q.version * 4 + 17);
+    }
+    expect(qrEncode('\ud83d\ude00')!.version).toBe(1); // 4 bytes
+  });
+});
