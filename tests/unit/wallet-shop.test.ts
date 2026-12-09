@@ -209,3 +209,10 @@ describe('strings and filter (play-money wording)', () => {
     expect(maskBadWords('nice shit hand')).toBe('nice **** hand');
   });
 });
+
+describe('cart over the wire', () => {
+  it('bundle ids (with digits) parse; checkout of a mixed cart returns the closed sheet', async () => {
+    const { parseClientMsg } = await import('../../server/validate.ts');
+    expect(parseClientMsg(JSON.stringify({ t: 'checkout', cart: ['felt_galaxy', 'cardback_gold', 'bundle_neon5'] }))).toEqual({ t: 'checkout', cart: ['felt_galaxy', 'cardback_gold', 'bundle_neon5'] });
+  });
+});

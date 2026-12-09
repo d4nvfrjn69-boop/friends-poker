@@ -1,0 +1,15 @@
+import { webkit } from 'playwright';
+const b = await webkit.launch();
+const ctx = await b.newContext();
+const p = await ctx.newPage();
+p.on('console', m => console.log('console', m.type(), m.text()));
+p.on('websocket', ws => { ws.on('framereceived', f => console.log('recv', String(f.payload).slice(0,80))); ws.on('framesent', f => console.log('sent', String(f.payload).slice(0,80))); ws.on('close', ()=>console.log('ws close')); });
+await p.goto('http://127.0.0.1:8799/');
+await p.getByTestId('age-ok').click();
+await p.getByTestId('nickname').fill('Dbg');
+await p.getByTestId('signup').click();
+await p.waitForTimeout(800);
+await p.goto('http://127.0.0.1:8799/avatar');
+await p.waitForTimeout(1500);
+console.log(await p.locator('body').innerText());
+await b.close();

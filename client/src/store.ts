@@ -60,6 +60,7 @@ export interface State {
   checkoutSheet: { items: string[]; cents: number; kind?: 'tip' } | null;
   previewFelt: string | null;
   ageOk: boolean;
+  stats: any | null;
   needSignup: boolean;
 }
 
@@ -102,6 +103,7 @@ let state: State = {
   checkoutSheet: null,
   previewFelt: null,
   ageOk: ls.get(AGE_KEY) === 'yes',
+  stats: null,
   needSignup: !ls.get(TOKEN_KEY),
 };
 const subs = new Set<() => void>();
@@ -112,9 +114,11 @@ export function set(patch: Partial<State>) {
 export const get = () => state;
 export function useStore(): State {
   const [, force] = useState(0);
+  const seen = state;
   useEffect(() => {
     const f = () => force((n) => n + 1);
     subs.add(f);
+    if (state !== seen) f(); // a message arrived between render and subscribe
     return () => void subs.delete(f);
   }, []);
   return state;
@@ -240,6 +244,9 @@ function onMessage(m: any) {
       set({ emotes: [...state.emotes.filter((x) => Date.now() - x.at < 2500), e] });
       return;
     }
+    case 'stats':
+      set({ stats: m.stats });
+      return;
     case 'checkoutClosed':
       set({ checkoutSheet: { items: m.items, cents: m.cents, kind: m.kind === 'tip' ? 'tip' : undefined } });
       return;

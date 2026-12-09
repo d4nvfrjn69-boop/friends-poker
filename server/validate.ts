@@ -77,7 +77,7 @@ export type ClientMsg =
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isPid = (v: unknown): v is string => typeof v === 'string' && PID_RE.test(v);
-const isItem = (v: unknown): v is string => typeof v === 'string' && /^[a-z_]{1,32}$/.test(v);
+const isItem = (v: unknown): v is string => typeof v === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(v);
 const ACTIONS = new Set(['fold', 'check', 'call', 'raise']);
 
 export function parseClientMsg(raw: string): ClientMsg | null {

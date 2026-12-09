@@ -9,6 +9,13 @@ const RANK_NAME: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 
 
 export function Card({ c, size = 'md', delay = 0, hi = false, dim = false }: { c: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; delay?: number; hi?: boolean; dim?: boolean }) {
   if (!c) return <div class={`card back ${size}`} style={{ animationDelay: `${delay}ms` }} aria-label="card face down" />;
+  const faceArt = art('card_' + c);
+  if (faceArt)
+    return (
+      <div class={`card face img ${size}${hi ? ' hi' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={c} data-card={c}>
+        <img src={faceArt} alt="" draggable={false} />
+      </div>
+    );
   const r = c[0];
   const s = c[1];
   const red = s === 'h' || s === 'd';

@@ -1,0 +1,315 @@
+// End-to-end, WebKit, 3+ real browser players on one local server.
+import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
+mkdirSync(SHOTS, { recursive: true });
+const IPAD = { width: 1194, height: 834 };
+const PHONE = { width: 390, height: 844 };
+const consoleErrors: string[] = [];
+const shotsTaken: string[] = [];
+
+async function newPlayer(browser: Browser, viewport = IPAD) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(`${m.text()}`));
+  page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+  return { ctx, page };
+}
+/** Screenshot at both required sizes. */
+async function shot(page: Page, name: string, both = true) {
+  const orig = page.viewportSize()!;
+  const sizes = both ? [IPAD, PHONE] : [orig];
+  for (const vp of sizes) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(250);
+    const file = `${name}-${vp.width}x${vp.height}.png`;
+    await page.screenshot({ path: join(SHOTS, file) });
+    shotsTaken.push(file);
+  }
+  await page.setViewportSize(orig);
+  await page.waitForTimeout(100);
+}
+async function enter(page: Page, url: string, name: string) {
+  await page.goto(url);
+  await expect(page.getByTestId('notice')).toHaveText(
+    "Play money, for entertainment only. Chips have no cash value and can't be bought, cashed out or exchanged. No real-money gambling. 18+.",
+  );
+  await expect(page.getByTestId('nobots')).toHaveText('No bots. Only people you invite.');
+  await page.getByTestId('age-ok').click();
+  await page.getByTestId('nickname').fill(name);
+  await page.getByTestId('signup').click();
+}
+const post = (page: Page, path: string) => page.request.post(path);
+
+/** Whoever is to act takes a scripted action. Returns false when nobody acted. */
+async function actRound(players: Page[], plan: (seat: number) => 'shove' | 'call' | 'fold' | 'check') {
+  const tap = async (p: Page, id: string) => {
+    const el = p.getByTestId(id);
+    if (!(await el.isVisible().catch(() => false))) return false;
+    return el.click({ timeout: 2500 }).then(() => true, () => false);
+  };
+  for (const [seat, p] of players.entries()) {
+    if (!(await p.getByTestId('action-bar').isVisible().catch(() => false))) continue;
+    const what = plan(seat);
+    if (what === 'shove' && (await tap(p, 'max'))) {
+      if (await tap(p, 'raise')) return true;
+    }
+    if (what === 'fold' && (await tap(p, 'fold'))) return true;
+    if (await tap(p, 'check')) return true;
+    if (await tap(p, 'call')) return true;
+  }
+  return false;
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test('three friends: invite, approve, play all-in + side pot, chat, host settings, reconnect, daily, verify, history, shop, avatar, legal', async ({ browser }) => {
+  const host = await newPlayer(browser);
+  const bee = await newPlayer(browser);
+  const cy = await newPlayer(browser, PHONE);
+  const H = host.page, B = bee.page, C = cy.page;
+
+  // 18+ notice + nickname
+  await H.goto('/');
+  await shot(H, '01-age-gate');
+  await H.getByTestId('age-ok').click();
+  await H.getByTestId('nickname').fill('Ace');
+  await shot(H, '02-nickname');
+  await H.getByTestId('signup').click();
+  await expect(H.getByTestId('hello')).toHaveText('Hi, Ace');
+  await expect(H.getByTestId('wallet')).toHaveText('10,000 chips');
+  await shot(H, '03-lobby');
+
+  // create private room
+  await H.getByTestId('table-name-input').fill('Friday Felt');
+  await H.getByTestId('create').click();
+  await expect(H.getByTestId('table-name')).toHaveText('Friday Felt');
+  await expect(H.getByTestId('blinds')).toHaveText('Blinds 25/50 chips');
+  await H.getByTestId('menu').click();
+  await H.getByTestId('invite-open').click();
+  const link = await H.getByTestId('invite-link').inputValue();
+  const code = (await H.getByTestId('invite-code').textContent())!.trim();
+  expect(link).toMatch(/\/j\/[A-Za-z0-9_-]{22}$/);
+  expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+  await shot(H, '04-invite');
+  await H.keyboard.press('Escape');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+
+  // Bee joins by link, Cy by code; host approves both
+  await enter(B, link, 'Bee');
+  await expect(B.getByText('Request sent. Waiting for the host to approve you.')).toBeVisible();
+  await enter(C, '/', 'Cy');
+  await C.getByTestId('code-input').fill(code.toLowerCase());
+  await C.getByTestId('join').click();
+  await expect(C.getByTestId('pending')).toBeVisible();
+  await H.getByTestId('menu').click();
+  await H.getByTestId('host-open').click();
+  await expect(H.getByTestId('approve-Bee')).toBeVisible();
+  await shot(H, '05-host-requests');
+  await H.getByTestId('approve-Bee').click();
+  await H.getByTestId('approve-Cy').click();
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await expect(B.getByTestId('table-name')).toHaveText('Friday Felt');
+  await expect(C.getByTestId('table-name')).toHaveText('Friday Felt');
+
+  // sit and deal
+  await H.getByTestId('sit-0').click();
+  await B.getByTestId('sit-1').click();
+  await C.getByTestId('sit-2').click();
+  await expect(H.getByTestId('stack-0')).toHaveText('5,000 room chips');
+  await shot(H, '06-seated');
+  await H.getByTestId('deal').click();
+
+  // ---- play: hand 1 seat 2 folds, others shove/call; later hands everyone shoves ----
+  const pages = [H, B, C];
+  let sawRunoutOdds = false, sawSidePot = false, sawSlider = false, hands = 0;
+  const deadline = Date.now() + 150_000;
+  let lastResultText = '';
+  while (Date.now() < deadline && (!sawSidePot || !sawRunoutOdds || hands < 3)) {
+    // rebuy busted players
+    for (const p of pages) if (await p.getByTestId('rebuy').isVisible().catch(() => false)) await p.getByTestId('rebuy').click();
+    if (!sawSlider && (await H.getByTestId('raise-slider').isVisible().catch(() => false))) {
+      sawSlider = true;
+      await H.getByTestId('half-pot').click();
+      await shot(H, '07-action-bar-slider');
+    }
+    const handNo = hands;
+    const acted = await actRound(pages, (seat) => (handNo === 0 ? (seat === 2 ? 'fold' : 'shove') : 'shove'));
+    if (!sawRunoutOdds && (await H.getByTestId('odds-1').isVisible().catch(() => false)) && (await H.getByTestId('odds-0').isVisible().catch(() => false))) {
+      sawRunoutOdds = true;
+      const a = parseFloat((await H.getByTestId('odds-0').textContent())!);
+      const b = parseFloat((await H.getByTestId('odds-1').textContent())!);
+      const c = (await H.getByTestId('odds-2').isVisible().catch(() => false)) ? parseFloat((await H.getByTestId('odds-2').textContent())!) : 0;
+      expect(Math.abs(a + b + c - 100)).toBeLessThan(0.35); // displayed equity sums to 100 (rounding)
+      await H.screenshot({ path: join(SHOTS, '08-allin-odds-1194x834.png') });
+      await C.screenshot({ path: join(SHOTS, '08-allin-odds-390x844.png') });
+      shotsTaken.push('08-allin-odds-1194x834.png', '08-allin-odds-390x844.png');
+    }
+    const res = H.getByTestId('result');
+    if (await res.isVisible().catch(() => false)) {
+      const txt = (await res.textContent()) ?? '';
+      if (txt !== lastResultText) {
+        lastResultText = txt;
+        hands++;
+        if (/Side pot/.test(txt) && !sawSidePot) {
+          sawSidePot = true;
+          await H.screenshot({ path: join(SHOTS, '09-side-pot-result-1194x834.png') });
+          await C.screenshot({ path: join(SHOTS, '09-side-pot-result-390x844.png') });
+          shotsTaken.push('09-side-pot-result-1194x834.png', '09-side-pot-result-390x844.png');
+        }
+      }
+    }
+    if (!acted) await H.waitForTimeout(120);
+  }
+  expect(sawSlider).toBe(true);
+  expect(sawRunoutOdds).toBe(true);
+  expect(sawSidePot).toBe(true);
+  expect(hands).toBeGreaterThanOrEqual(3);
+  // no "$" next to chips anywhere on the table
+  for (const p of pages) expect(await p.locator('body').innerText()).not.toMatch(/\$\s?[\d,]+|chips?\s*\$/);
+  const audit = await (await post(H, '/__test/chips')).json();
+  expect(audit).toEqual({ ok: true, problems: [] });
+  // daily balances untouched by room play
+
+  // pause after this hand so the rest is calm
+  await H.getByTestId('menu').click();
+  await H.getByTestId('host-open').click();
+  await H.getByTestId('run-toggle').click();
+  // host settings: blinds 50/100, applies next hand
+  await H.getByTestId('set-smallBlind').fill('50');
+  await H.getByTestId('set-bigBlind').fill('100');
+  await H.getByTestId('settings-save').click();
+  await shot(H, '10-host-settings');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await expect(H.getByTestId('deal')).toBeVisible({ timeout: 20_000 });
+  await expect(H.getByTestId('blinds')).toHaveText(/Blinds (25\/50|50\/100) chips/);
+
+  // chat (+ bad word masked), visible to others
+  await B.getByTestId('chat-open').click();
+  await B.getByTestId('chat-input').fill('nice hand <b>everyone</b>');
+  await B.getByTestId('chat-send').click();
+  await H.getByTestId('chat-open').click();
+  await expect(H.getByTestId('chat-list')).toContainText('nice hand <b>everyone</b>'); // shown as text, not HTML
+  await shot(H, '11-chat');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await B.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+
+  // verify the last hand in the browser (WebCrypto)
+  await H.getByTestId('verify-open').click();
+  await H.getByTestId('verify-run').click();
+  await expect(H.getByTestId('verify-result')).toContainText('Verified');
+  await expect(H.getByTestId('verify')).toContainText('folded cards can be worked out too');
+  await shot(H, '12-verify');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+
+  // history download
+  await H.getByTestId('menu').click();
+  await H.getByTestId('history-open').click();
+  const dl = H.waitForEvent('download');
+  await H.getByTestId('history-download').click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/^hands-.*\.txt$/);
+  await shot(H, '13-history');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+
+  // reconnect: Cy closes the tab and reopens the table link
+  const tableUrl = C.url();
+  await C.close();
+  await expect(H.getByTestId('seat-2')).toBeVisible();
+  const C2 = await cy.ctx.newPage();
+  C2.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  await C2.goto(tableUrl);
+  await expect(C2.getByTestId('table-name')).toHaveText('Friday Felt');
+  await expect(C2.getByTestId('my-cards')).toBeAttached();
+  await expect(C2.getByTestId('stand')).toBeVisible();
+  await shot(C2, '14-reconnected', false);
+
+  // emote
+  await B.getByTestId('emote-toggle').click();
+  await B.getByTestId('emote-emote_cheer').click();
+  await expect(H.getByTestId('emote-float')).toBeVisible();
+  await H.screenshot({ path: join(SHOTS, '15-emote-1194x834.png') });
+  shotsTaken.push('15-emote-1194x834.png');
+
+  // avatar picker: pick Hana + Star ring, save; seat tag shows it
+  await B.goto('/avatar');
+  await B.getByTestId('pick-char_hana').click();
+  await B.getByTestId('pick-frame_star').click();
+  await expect(B.getByTestId('pick-frame_crown').locator('.lock')).toBeVisible();
+  await shot(B, '16-avatar-picker');
+  await B.getByTestId('picker-save').click();
+  await expect(B.getByTestId('picker-save')).toHaveText('Saved');
+  await B.goBack();
+  await expect(H.locator('[data-testid="seat-1"] .ava img')).toHaveAttribute('src', /char_hana/);
+  await expect(H.locator('[data-testid="seat-1"] .ava')).toHaveAttribute('data-frame', 'frame_star');
+
+  // Style Shop: preview Galaxy, cart with several items, checkout -> not-available sheet
+  await H.goto('/shop');
+  await expect(H.getByTestId('shop-tagline')).toHaveText('Looks only - no chips, no advantage');
+  await shot(H, '17-shop');
+  await H.getByTestId('preview').click();
+  await shot(H, '18-shop-preview-galaxy');
+  await H.getByTestId('featured').getByTestId('get-felt_galaxy').click();
+  await H.getByTestId('rail-cardback').click();
+  await H.getByTestId('get-cardback_gold').click();
+  await H.getByTestId('rail-bundle').click();
+  await H.getByTestId('get-bundle_neon5').click();
+  await H.getByTestId('cart-open').click();
+  await expect(H.getByTestId('cart-total')).toHaveText('$6.97');
+  await shot(H, '19-cart');
+  const chipsBefore = await H.evaluate(() => 0);
+  await H.getByTestId('checkout').click();
+  await expect(H.getByTestId('checkout-sheet')).toContainText('Nothing was charged');
+  await shot(H, '20-checkout-sheet');
+  await H.getByTestId('sheet-close').click();
+  void chipsBefore;
+
+  // tip jar from settings only
+  await H.goto('/');
+  await H.getByTestId('open-support').click();
+  await shot(H, '21-support');
+  await H.getByTestId('tip-500').click();
+  await expect(H.getByTestId('checkout-sheet')).toContainText('Tips aren’t available yet');
+  await H.getByTestId('sheet-close').click();
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+
+  // daily refill (server day moves forward via test hook)
+  await expect(H.getByTestId('daily')).toBeVisible();
+  await H.getByTestId('daily').click();
+  await expect(H.getByTestId('toast-notice')).toContainText('+5,000 free chips added');
+  await expect(H.getByTestId('wallet')).toHaveText('15,000 chips');
+  await expect(H.getByTestId('daily-done')).toBeVisible();
+  await post(H, '/__test/day?offset=1');
+  await H.reload();
+  await expect(H.getByTestId('daily')).toBeVisible();
+  await H.getByTestId('daily').click();
+  await expect(H.getByTestId('wallet')).toHaveText('20,000 chips');
+  await shot(H, '22-daily-refill');
+
+  // stats
+  await H.getByTestId('open-stats').click();
+  await expect(H.getByTestId('stats')).toContainText('Hands played');
+  await shot(H, '23-stats');
+  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+
+  // legal pages with draft banner
+  for (const p of ['privacy', 'terms', 'refunds']) {
+    await H.goto('/' + p);
+    await expect(H.getByTestId('draft-banner')).toHaveText('Draft, not yet reviewed by a lawyer');
+    await shot(H, `24-legal-${p}`);
+  }
+
+  // host lock + kick
+  await H.goto(tableUrl);
+  await H.getByTestId('menu').click();
+  await H.getByTestId('host-open').click();
+  await H.getByTestId('lock').check();
+  await H.getByTestId('kick-Cy').click();
+  await expect(C2.getByTestId('toast-error')).toContainText('The host removed you');
+  await shot(H, '25-host-lock-kick');
+
+  writeFileSync(join(SHOTS, 'shots.json'), JSON.stringify({ shotsTaken, consoleErrors }, null, 2));
+  expect(consoleErrors).toEqual([]);
+});

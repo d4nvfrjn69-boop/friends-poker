@@ -78,6 +78,7 @@ export function Lobby() {
   const [code, setCode] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [support, setSupport] = useState(false);
+  const [stats, setStats] = useState(false);
   if (!me) return <div class="center-msg">{S.connecting}</div>;
   return (
     <div class="lobby">
@@ -172,6 +173,9 @@ export function Lobby() {
               <button class="btn" data-testid="open-shop" onClick={() => navigate('/shop')}>
                 {S.shopTitle}
               </button>
+              <button class="btn" data-testid="open-stats" onClick={() => (send({ t: 'stats' }), setStats(true))}>
+                {S.stats}
+              </button>
               <button class="btn" data-testid="open-support" onClick={() => setSupport(true)}>
                 {S.support}
               </button>
@@ -185,7 +189,35 @@ export function Lobby() {
       <Footer />
       {renaming && <RenameModal onClose={() => setRenaming(false)} />}
       {support && <SupportPanel onClose={() => setSupport(false)} />}
+      {stats && <StatsPanel onClose={() => setStats(false)} />}
     </div>
+  );
+}
+
+function StatsPanel({ onClose }: { onClose: () => void }) {
+  const st = useStore();
+  const s = st.stats;
+  return (
+    <Modal title={S.statsTitle} onClose={onClose} testid="stats">
+      {!s ? (
+        <p>{S.connecting}</p>
+      ) : (
+        <div class="grid2">
+          <span class="dim">{S.statsHands}</span>
+          <strong>{s.handsPlayed}</strong>
+          <span class="dim">{S.statsWon}</span>
+          <strong>{s.handsWon}</strong>
+          <span class="dim">{S.statsRate}</span>
+          <strong>{s.winRate}%</strong>
+          <span class="dim">{S.statsBest}</span>
+          <strong>{s.bestHand ? S.hands[s.bestHand] : '—'}</strong>
+          <span class="dim">{S.statsChipsWon}</span>
+          <strong>{S.chipCount(s.chipsWon)}</strong>
+        </div>
+      )}
+      <p class="dim small">{S.statsNote}</p>
+      <p class="dim small">{S.fairnessStats}</p>
+    </Modal>
   );
 }
 

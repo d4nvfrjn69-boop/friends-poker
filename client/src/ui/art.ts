@@ -37,5 +37,7 @@ export function lookVars(felt: string, cardback: string): Record<string, string>
   if (c) v['--cardback-image'] = `url("${c}")`;
   const f = art(felt);
   if (f) v['--felt-image'] = `url("${f}")`;
+  const scene = art('bg_' + felt);
+  if (scene) v['--scene-image'] = `url("${scene}")`;
   return v;
 }

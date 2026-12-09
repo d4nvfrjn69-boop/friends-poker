@@ -299,7 +299,7 @@ export function TableScreen() {
   const unread = st.chat.length;
   const status = !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape')} data-felt={felt} data-moves={eq.moves} style={vars as any}>
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰
@@ -393,6 +393,7 @@ export function TableScreen() {
             <button class="btn ghost wide" data-testid="support-open" onClick={() => setPanel('support')}>
               {S.support}
             </button>
+            <p class="small dim">{S.roomChipsNote}</p>
             {t.isHost && t.running && (
               <button class="btn ghost wide" onClick={() => send({ t: 'run', on: false })}>
                 {S.pause}

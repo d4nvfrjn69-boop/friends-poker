@@ -62,7 +62,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .lobby-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 .ava-btn { background: none; border: 0; padding: 0; cursor: pointer; }
 .ava { display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--bg-2); box-shadow: var(--frame, 0 0 0 2px #e9dcff); flex: none; }
-.ava img { width: 100%; height: 100%; object-fit: cover; }
+.ava img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
 .ava-glyph { font-size: 18px; font-weight: 700; }
 .footer { padding: 16px; text-align: center; color: var(--text-dim); font-size: var(--fs-small); border-top: 1px solid var(--panel-line); }
 .footer p { margin: 4px 0; }
@@ -112,7 +112,11 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .card .cs { position: absolute; left: 13%; top: 30%; font-size: 1.05em; line-height: 1; }
 .card .cbig { position: absolute; right: 9%; bottom: 4%; font-size: 2.3em; line-height: 1; }
 .card.sm { font-size: 11px; } .card.md { font-size: 15px; } .card.xl { font-size: 26px; }
-.card.back { background: var(--cardback-image) center / cover, repeating-linear-gradient(45deg, #5b23a0 0 6px, #3b1477 6px 12px); border: 2px solid #c48cff; box-shadow: 0 4px 10px rgba(0,0,0,.45); }
+.card { aspect-ratio: 5 / 7; }
+/* Card art sits in a fixed 5:7 box and is never stretched (contain). */
+.card.back { background: var(--cardback-image) center / contain no-repeat, transparent; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+.card.face.img { background: none; box-shadow: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+.card.face.img img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .card.slot { border: 2px dashed rgba(255,255,255,.12); animation: none; }
 .card.hi { box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
 @keyframes deal { from { transform: translateY(-40px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -123,7 +127,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .seat { position: absolute; transform: translate(-50%, -62%); display: flex; flex-direction: column; align-items: center; z-index: 2; transition: opacity .2s; }
 .seat.folded .bust { opacity: .5; filter: grayscale(.5); }
 .bust { width: 118px; height: 118px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle, #3a1866, #1d0b33); box-shadow: var(--frame, 0 0 0 3px #e9dcff), 0 10px 20px rgba(0,0,0,.5); }
-.bust img { width: 100%; height: 100%; object-fit: cover; }
+.bust img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; } /* art is bottom-aligned */
 .seat-cards { display: flex; gap: 3px; margin-top: -18px; min-height: 18px; z-index: 1; }
 .seat.empty { transform: translate(-50%, -50%); }
 .empty-ring { width: 64px; height: 64px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.18); }
@@ -212,7 +216,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .picker-body { display: flex; gap: 24px; padding: 16px; width: min(1180px, 100%); margin: 0 auto; flex: 1; }
 .pedestal-side { width: 38%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .pedestal-char { width: min(340px, 100%); aspect-ratio: 1; border-radius: 50%; overflow: hidden; box-shadow: var(--frame), 0 0 60px rgba(255,63,174,.4); background: radial-gradient(circle, #3a1866, #1d0b33); }
-.pedestal-char img { width: 100%; height: 100%; object-fit: cover; }
+.pedestal-char img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
 .pedestal { width: 300px; height: 46px; margin-top: -26px; border-radius: 50%; background: radial-gradient(ellipse, #3a1866, #1d0b33); box-shadow: 0 0 0 3px #ff3fae, 0 0 24px #ff3fae, 0 0 40px #3ad1ff; }
 .picker-side { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .tabs { display: flex; gap: 6px; }
@@ -267,3 +271,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait .bottom { padding-left: 8px; padding-right: 8px; }
 .table-screen.portrait .emote-bar { position: absolute; left: 8px; top: -54px; }
 .table-screen.portrait .felt-logo { display: none; }
+
+/* Scene art (Yuri's pre-rendered table background) on wide screens: the CSS felt hides. */
+.table-screen.landscape.has-scene { background: var(--scene-image) center / cover no-repeat, var(--bg-0); }
+.table-screen.landscape.has-scene .felt-wrap { opacity: 0; }
+.mini-table[data-felt] { border-radius: 16px; overflow: hidden; }
+.center { pointer-events: none; }
+.center > * { pointer-events: auto; }
+.pill, .badge { white-space: nowrap; }
+@media (max-width: 700px) {
+  .table-screen .topbar { flex-wrap: wrap; row-gap: 6px; }
+  .table-screen .tb-name { max-width: 150px; }
+  .table-screen .tb-right { margin-left: auto; }
+}

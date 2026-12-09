@@ -107,6 +107,9 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
           <button class="btn" data-testid="run-toggle" onClick={() => send({ t: 'run', on: !t.running })}>
             {t.running ? S.pause : S.resume}
           </button>
+          <button class="btn danger" data-testid="end-session" disabled={!!t.hand?.live} onClick={() => send({ t: 'endSession' })}>
+            {S.endSession}
+          </button>
         </div>
       </section>
       <section>
