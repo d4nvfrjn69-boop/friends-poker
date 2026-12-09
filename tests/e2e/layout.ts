@@ -18,6 +18,7 @@ async function collect(page: Page): Promise<Box[]> {
       ['board', '.board > .card'],
       ['opp-hole-cards', '.seat-cards'],
       ['opp-avatar-upper70', '.seat .bust'],
+      ['opp-won-pill', '.seat > .seat-won'],
       ['my-hole-cards', '.hero-cards'],
       ['action-button', '.bottom button:not([data-testid="emote-toggle"])'],
       ['quick-chat-or-emote-pop', '.emote-pop button'],
@@ -61,6 +62,21 @@ function overlaps(a: Box, b: Box, gap = 0) {
   return a.x < b.r + gap && b.x < a.r + gap && a.y < b.b + gap && b.y < a.b + gap;
 }
 
+/** Waits (max 3 s) until no finite CSS animation is running or pending (e.g. a board card with a deal delay). */
+async function waitForFiniteAnimations(page: Page) {
+  const end = Date.now() + 3000;
+  while (Date.now() < end) {
+    const busy = await page.evaluate(() =>
+      document.getAnimations().some((a) => {
+        const t = a.effect?.getComputedTiming();
+        return !!t && t.iterations !== Infinity && (a.playState === 'running' || a.pending);
+      }),
+    );
+    if (!busy) return;
+    await page.waitForTimeout(100);
+  }
+}
+
 export const layoutReport: { state: string; size: string; elements: number; overlaps: string[]; boxes: Box[] }[] = [];
 
 /** Checks both sizes; restores the original viewport. Fails the test on any intersection. */
@@ -71,6 +87,7 @@ export async function checkLayout(page: Page, state: string) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(350); // let layout settle after resize
     // Measure the resting layout: finish deal/flip animations (a card mid-deal is translated up to 40px).
+    await waitForFiniteAnimations(page);
     await page.evaluate(() => {
       for (const a of document.getAnimations()) {
         const t = a.effect?.getComputedTiming();
