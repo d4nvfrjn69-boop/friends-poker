@@ -34,3 +34,6 @@ See THIRD-PARTY.md for licenses.
 
 ## Quick-chat phrases
 A button next to the emote button opens six fixed, free phrases (Nice hand, Good luck, Thinking..., Be right back, Good game, Oops). Only the phrase id is sent; the server checks it and broadcasts it, and every client shows the text from `shared/strings.ts` in a bubble near the sender's seat for 6 s. Host chat-mute, block and the emote rate limit apply exactly as for emotes. No free text.
+
+## Supported screen sizes
+Supported: **390x844 (phone portrait) and larger**, including 1194x834 (iPad landscape). Smaller or unusual sizes such as 320x568 (small phone) and 844x390 (phone landscape) are not supported: they have known overlaps (name tags, pot, hero cards over the board) that are older than this release and are not tested.
