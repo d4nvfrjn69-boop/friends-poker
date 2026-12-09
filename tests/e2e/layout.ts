@@ -245,5 +245,54 @@ export async function checkQuickChatPicker(page: Page, state: string, vp: { widt
     }
   }
   layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  if (process.env.LAYOUT_DUMP) (await import('node:fs')).writeFileSync(process.env.LAYOUT_DUMP, JSON.stringify(layoutReport, null, 2));
   expect(problems, 'quick-chat picker layout').toEqual([]);
+}
+
+/** True if the circle inscribed in box c intersects the rectangle b. */
+function circleHitsBox(c: Box, b: Box): boolean {
+  const cx = (c.x + c.r) / 2, cy = (c.y + c.b) / 2, rad = Math.min(c.r - c.x, c.b - c.y) / 2;
+  const nx = Math.max(b.x, Math.min(cx, b.r)), ny = Math.max(b.y, Math.min(cy, b.b));
+  return Math.hypot(cx - nx, cy - ny) < rad;
+}
+
+/** Showdown check on ONE page at its CURRENT viewport (no resize: resizing the page can let the next hand start and the check would
+ *  then measure the wrong moment). Compares the dealer button with the opponent won pills ("+N"), the opponent portraits and the
+ *  opponent hole cards, Records the boxes in layoutReport. */
+export async function checkShowdownBadges(page: Page, state: string) {
+  await waitForFiniteAnimations(page);
+  const boxes: Box[] = await page.evaluate(() => {
+    const out: Box[] = [];
+    const vis = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0 && r.height > 0;
+    };
+    const add = (name: string, sel: string) =>
+      document.querySelectorAll(sel).forEach((el, i) => {
+        if (!vis(el)) return;
+        const q = el.getBoundingClientRect();
+        const seat = el.closest('.seat');
+        const side = seat ? (seat.classList.contains('side-right') ? ' side-right' : seat.classList.contains('side-left') ? ' side-left' : '') : ' hero';
+        out.push({ name: `${name}[${i}]${side}${name === 'opp-won-pill' ? ' "' + (el.textContent ?? '').trim() + '"' : ''}`, x: q.left, y: q.top, r: q.right, b: q.bottom });
+      });
+    add('dealer', '.dealer-btn');
+    add('opp-won-pill', '.seat > .seat-won');
+    add('opp-avatar', '.seat .bust');
+    add('opp-hole-cards', '.seat-cards');
+    return out;
+  });
+  const vp = page.viewportSize()!;
+  const problems: string[] = [];
+  const dealers = boxes.filter((b) => b.name.startsWith('dealer'));
+  for (const d of dealers)
+    for (const o of boxes) {
+      if (o === d || o.name.startsWith('dealer')) continue;
+      // the dealer button is a circle: compare the circle with the other box, so the empty corners of its bounding box
+      // (e.g. 1 px of box overlap at a corner, with a visible gap) are not reported
+      if (circleHitsBox(d, o)) problems.push(`${state} ${vp.width}x${vp.height}: ${d.name} <-> ${o.name}`);
+    }
+  layoutReport.push({ state, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ ...b, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  if (process.env.LAYOUT_DUMP) (await import('node:fs')).writeFileSync(process.env.LAYOUT_DUMP, JSON.stringify(layoutReport, null, 2));
+  expect(problems, 'showdown: dealer button and opponent won pills').toEqual([]);
 }
