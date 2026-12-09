@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
 import { send, useStore, confirmAge, navigate } from '../store.ts';
 import { Badge, Footer, Avatar, Modal } from './bits.tsx';
+import { SitGoCreate } from './SitGo.tsx';
 import { TIP_CENTS, fmtPrice, CHECKOUT_ENABLED } from '../../../shared/prices.ts';
 import { DEFAULT_SETTINGS } from '../../../server/engine/settings.ts';
 
@@ -134,6 +135,7 @@ export function Lobby() {
               </button>
             </form>
           </section>
+          <SitGoCreate />
           <section class="panel">
             <h2>{S.joinTitle}</h2>
             <form
@@ -159,7 +161,7 @@ export function Lobby() {
             {me.tables.map((t: any) => (
               <div class="row" key={t.id}>
                 <span class="grow">
-                  {t.name} {t.host ? <span class="pill tiny">{S.hostTag}</span> : null} {t.status === 'pending' ? <span class="pill tiny">{S.pendingTag}</span> : null}
+                  {t.name} {t.sng ? <span class="pill tiny">{S.sng.tag}</span> : null} {t.host ? <span class="pill tiny">{S.hostTag}</span> : null} {t.status === 'pending' ? <span class="pill tiny">{S.pendingTag}</span> : null}
                 </span>
                 {t.status === 'approved' && (
                   <button class="btn small" onClick={() => navigate('/t/' + t.id)}>

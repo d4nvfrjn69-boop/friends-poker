@@ -120,6 +120,13 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
           </div>
         ))}
       </section>
+      {t.sng ? (
+        <section>
+          <h3>{S.sng.tag}</h3>
+          <p class="dim small" data-testid="sng-fixed-note">{S.sng.fixedNote}</p>
+          <p class="dim small">{S.sng.awayNote}</p>
+        </section>
+      ) : (
       <section>
         <h3>{S.settings}</h3>
         <div class="grid2">
@@ -134,18 +141,23 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
           {S.save}
         </button>
       </section>
+      )}
       <section>
         <div class="row">
           <label class="check">
             <input type="checkbox" checked={!!t.locked} data-testid="lock" onChange={(e) => send({ t: 'lock', on: (e.target as HTMLInputElement).checked })} />
             {S.lockTable}
           </label>
-          <button class="btn" data-testid="run-toggle" onClick={() => send({ t: 'run', on: !t.running })}>
-            {t.running ? S.pause : S.resume}
-          </button>
-          <button class="btn danger" data-testid="end-session" disabled={!!t.hand?.live} onClick={() => send({ t: 'endSession' })}>
-            {S.endSession}
-          </button>
+          {!t.sng && (
+            <button class="btn" data-testid="run-toggle" onClick={() => send({ t: 'run', on: !t.running })}>
+              {t.running ? S.pause : S.resume}
+            </button>
+          )}
+          {!t.sng && (
+            <button class="btn danger" data-testid="end-session" disabled={!!t.hand?.live} onClick={() => send({ t: 'endSession' })}>
+              {S.endSession}
+            </button>
+          )}
         </div>
       </section>
       <section>

@@ -1,5 +1,11 @@
 // ONE source for every user-facing string. Play-money wording only: never a currency sign,
 // never wording about buying chips or winning money. Tests scan this file.
+const ordinal = (n: number) => {
+  const suffix = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (suffix[(v - 20) % 10] || suffix[v] || suffix[0]);
+};
+
 export const S = {
   appName: 'Friends Poker',
   notice:
@@ -325,6 +331,43 @@ export const S = {
     fullHouse: 'Full house', quads: 'Four of a kind', straightFlush: 'Straight flush', royalFlush: 'Royal flush',
   } as Record<string, string>,
 
+  // Sit & Go (play chips only; private; fixed prize table). Every Sit & Go word lives here.
+  sng: {
+    tag: 'Sit & Go',
+    createTitle: 'Create a Sit & Go',
+    lobbyNote: 'Private and invite-only. It starts when every seat is full. Play chips only: the top places share the entry chips. No re-entry.',
+    players: 'Players',
+    entryLabel: 'Entry (play chips)',
+    create: 'Create Sit & Go',
+    entryLine: (n: number) => `Entry: ${fmtChips(n)} chips`,
+    stackLine: (n: number) => `Everyone starts with ${fmtChips(n)} tournament chips`,
+    payoutLine: (parts: string) => `Prizes: ${parts}`,
+    registering: (seated: number, seats: number) => `Waiting for players: ${seated} of ${seats} seated. It starts when the table is full.`,
+    levelLine: (n: number, total: number) => `Level ${n} of ${total}`,
+    blindsLine: (sb: number, bb: number) => `Blinds ${fmtChips(sb)}/${fmtChips(bb)}`,
+    nextLevel: (time: string, sb: number, bb: number) => `Next ${fmtChips(sb)}/${fmtChips(bb)} in ${time}`,
+    lastLevel: 'Last level. Blinds stay here.',
+    leftLine: (n: number, total: number) => `${n} of ${total} left`,
+    newBlindsNote: 'New blinds start with the next hand.',
+    youFinished: (n: number) => `You finished ${ordinal(n)}`,
+    outNote: 'You are out. You can keep watching.',
+    prizeLine: (n: number) => `Prize: ${fmtChips(n)} chips`,
+    noPrize: 'No prize this time. Only the top places are paid.',
+    clippedNote: 'Part of the prize was not added because your chip balance is at its limit.',
+    finishTitle: 'Sit & Go finished',
+    placesTitle: 'Final places',
+    placeRow: (place: number, name: string) => `${ordinal(place)} · ${name}`,
+    placeRowPrize: (place: number, name: string, amount: number) => `${ordinal(place)} · ${name} · ${fmtChips(amount)} chips`,
+    prizeRow: (place: number, amount: number) => `${ordinal(place)}: ${fmtChips(amount)} chips`,
+    backToLobby: 'Back to the lobby',
+    cancelled: 'This Sit & Go was cancelled. Your entry chips were returned.',
+    cancelBtn: 'Cancel Sit & Go (entries are returned)',
+    fixedNote: 'Blinds, seats and prizes are fixed for a Sit & Go.',
+    awayNote: 'Away players are folded automatically while the blinds keep running.',
+    myTables: 'Sit & Go',
+    infoLabel: 'Sit & Go status',
+  },
+
   errors: {
     badRequest: 'That did not work. Please try again.',
     slowDown: 'Slow down a little.',
@@ -342,6 +385,11 @@ export const S = {
     kicked: 'The host removed you from the table.',
     hostOnly: 'Only the host can do that.',
     notEnoughChips: 'Not enough chips. Get your free daily chips in the lobby.',
+    sngFixed: 'Blinds, seats and timing are fixed in a Sit & Go.',
+    sngNoRebuy: 'There is no re-entry in a Sit & Go.',
+    sngNoLeave: 'You can’t leave a Sit & Go that has started. Your seat plays on.',
+    sngStarted: 'This Sit & Go has already started or ended.',
+    sngBusy: 'You are already in another Sit & Go.',
     alreadySeated: 'You already have a seat.',
     seatTaken: 'That seat is taken.',
     badSeat: 'That seat is not available.',

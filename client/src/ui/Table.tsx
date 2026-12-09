@@ -11,6 +11,7 @@ import { VerifyPanel } from './Verify.tsx';
 import { HostPanel, InvitePanel } from './Host.tsx';
 import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
+import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 
 type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history' | 'support';
 
@@ -156,7 +157,7 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
 
 function EmptySeat({ i, k, n, t, portrait }: { i: number; k: number; n: number; t: any; portrait: boolean }) {
   const p = seatPos(k, n, portrait);
-  const canSit = !t.me.seated && i < t.settings.maxSeats;
+  const canSit = !t.me.seated && i < t.settings.maxSeats && (!t.sng || t.sng.status === 'registering');
   return (
     <div class="seat empty" style={{ left: p.x + '%', top: p.y + '%' }}>
       {canSit ? (
@@ -187,6 +188,14 @@ function ActionBar({ t }: { t: any }) {
   }, [key, myTurn]);
   if (!myTurn) {
     const s = t.seats[t.me.seat];
+    if (t.sng) {
+      // Sit & Go: no re-entry, no sit-out. Before the start you may give up your seat (the entry returns).
+      return <div class="action-bar waiting">{t.sng.status === 'registering' && (
+        <button class="btn ghost" data-testid="stand" onClick={() => send({ t: 'stand' })}>
+          {S.standUp}
+        </button>
+      )}</div>;
+    }
     return (
       <div class="action-bar waiting">
         {t.me.busted ? (
@@ -377,6 +386,7 @@ export function TableScreen() {
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenuFor, setSeatMenuFor] = useState<string | null>(null);
   const [, tick] = useState(0);
+  const [sngClosed, setSngClosed] = useState('');
   useEffect(() => {
     const i = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(i);
@@ -389,7 +399,11 @@ export function TableScreen() {
   const base = t.me.seat >= 0 ? t.me.seat : 0;
   const h = t.hand;
   const unread = st.chat.length;
-  const status = !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
+  const status = t.sng
+    ? t.sng.status === 'registering'
+      ? S.sng.registering(t.seatedCount, t.sng.seats)
+      : null
+    : !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenuFor, setOpen: setSeatMenuFor }}>
     <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
@@ -467,7 +481,7 @@ export function TableScreen() {
           {h?.odds && <div class="odds-method">{h.odds.method === 'exact' ? `${S.oddsTitle} · ${S.oddsExact}` : `${S.oddsTitle} · ${S.oddsMc(h.odds.precision)}`}</div>}
           <ResultBanner t={t} />
           {status && <div class="status">{status}</div>}
-          {!h?.live && t.isHost && !t.running && (
+          {!t.sng && !h?.live && t.isHost && !t.running && (
             <button class="btn primary" data-testid="deal" onClick={() => send({ t: 'run', on: true })}>
               {S.deal}
             </button>
@@ -493,6 +507,7 @@ export function TableScreen() {
             );
           });
         })()}
+        {t.sng && <SitGoBar t={t} />}
         {t.me.seat >= 0 && <Hero t={t} />}
         {t.me.seat < 0 && <div class="spectate">{S.spectating}</div>}
       </div>
@@ -530,7 +545,12 @@ export function TableScreen() {
               {S.support}
             </button>
             <p class="small dim">{S.roomChipsNote}</p>
-            {t.isHost && t.running && (
+            {t.isHost && t.sng?.status === 'registering' && (
+              <button class="btn ghost wide" data-testid="sng-cancel" onClick={() => (send({ t: 'endSession' }), setPanel(null))}>
+                {S.sng.cancelBtn}
+              </button>
+            )}
+            {t.isHost && t.running && !t.sng && (
               <button class="btn ghost wide" onClick={() => send({ t: 'run', on: false })}>
                 {S.pause}
               </button>
@@ -551,6 +571,7 @@ export function TableScreen() {
           </nav>
         </div>
       )}
+      {t.sng && (t.sng.status === 'finished' || t.sng.status === 'cancelled') && sngClosed !== t.sng.status && <SitGoFinish t={t} onClose={() => setSngClosed(t.sng.status)} />}
       {panel === 'chat' && <ChatPanel t={t} onClose={() => setPanel(null)} />}
       {panel === 'verify' && <VerifyPanel t={t} onClose={() => setPanel(null)} />}
       {panel === 'host' && <HostPanel t={t} onClose={() => setPanel(null)} />}

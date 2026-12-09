@@ -20,6 +20,8 @@ import { ITEM, CATALOG } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
 import { isQuickChatId } from '../shared/quickchat.ts';
 import { currencyAllowed } from './realmoney.ts';
+import { SngState, SngFinish, escrowId, sngPayRef, assignPlaces } from './sitgo.ts';
+import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, prizeAmounts } from '../shared/sitgo.ts';
 
 export interface Conn {
   id: string;
@@ -40,6 +42,8 @@ export interface GameOptions {
   runoutMs?: number;
   graceMs?: number; // reconnect grace before a disconnected player's turn is auto-played
   inviteHours?: number;
+  /** Length of one Sit & Go blind level in ms. Server config only (POKER_SNG_LEVEL_MS); never settable by a client. */
+  sngLevelMs?: number;
   signupsPerIpPerDay?: number;
   dailyPerIpPerDay?: number;
   log?: (...a: unknown[]) => void;
@@ -62,6 +66,9 @@ export class Room {
   turnTimer: NodeJS.Timeout | null = null;
   timerKey = '';
   nextTimer: NodeJS.Timeout | null = null;
+  levelTimer: NodeJS.Timeout | null = null;
+  /** Sit & Go state (null for cash tables). */
+  sng: SngState | null = null;
   runoutTimer: NodeJS.Timeout | null = null;
   lastHandIds = new Map<number, string>();
   timeouts = new Map<string, number>();
@@ -133,6 +140,7 @@ export class GameServer {
       runoutMs: opts.runoutMs ?? 1600,
       graceMs: opts.graceMs ?? 45000,
       inviteHours: opts.inviteHours ?? 24,
+      sngLevelMs: opts.sngLevelMs ?? SNG_LEVEL_MS_DEFAULT,
       signupsPerIpPerDay: opts.signupsPerIpPerDay ?? 8,
       dailyPerIpPerDay: opts.dailyPerIpPerDay ?? 5,
       log: opts.log ?? (() => {}),
@@ -145,6 +153,7 @@ export class GameServer {
     this.chatLimiter = new KeyedLimiter(5, 0.5, this.now);
     this.emoteLimiter = new KeyedLimiter(3, 0.5, this.now);
     this.createLimiter = new KeyedLimiter(10, 10 / 600, this.now);
+    this.recoverSitGos();
   }
 
   /** Debug trace helper: no-op unless a debug sink was given. */
@@ -371,6 +380,24 @@ export class GameServer {
         this.joinRoom(c, room);
         return this.sendMe(pid);
       }
+      case 'createSitGo': {
+        const name = cleanTableName(m.name);
+        if (!name) return this.err(c, 'badTableName');
+        if (!this.createLimiter.take(pid)) return this.err(c, 'slowDown');
+        let id = randomId(16);
+        while (this.store.table(id)) id = randomId(16);
+        const settings = { smallBlind: SNG_LEVELS[0].sb, bigBlind: SNG_LEVELS[0].bb, startingStack: SNG_STACK, maxSeats: m.seats, turnSeconds: SNG_TURN_SECONDS };
+        const state: SngState = { status: 'registering', entry: m.entry, seats: m.seats, entrants: [], level: 0, levelEndsAt: 0, startedAt: 0, finish: [], paid: false };
+        this.store.tx(() => {
+          this.store.createTable(id, name, pid, settings, 'PLAY');
+          this.store.setMember(id, pid, 'approved');
+          this.store.saveSitgo(id, state);
+        });
+        const room = this.loadRoom(id)!;
+        this.makeInvite(room);
+        this.joinRoom(c, room);
+        return this.sendMe(pid);
+      }
       case 'openTable': {
         const room = this.loadRoom(m.id);
         if (!room) return this.err(c, 'noTable');
@@ -426,6 +453,7 @@ export class GameServer {
       if (!isHost) this.err(c, 'hostOnly');
       return isHost;
     };
+    if (room.sng && this.sngIntercept(c, room, m, pid, me.name)) return;
     switch (m.t) {
       case 'sit': {
         if (t.seatOf(pid) >= 0) return this.err(c, 'alreadySeated');
@@ -671,6 +699,219 @@ export class GameServer {
     room.running = false;
   }
 
+  // ---------- Sit & Go ----------
+  /** Sit & Go rules for messages that behave differently from a cash table. Returns true when the message was handled. */
+  private sngIntercept(c: Conn, room: Room, m: ClientMsg, pid: string, name: string): boolean {
+    const sng = room.sng!;
+    const t = room.table;
+    switch (m.t) {
+      case 'sit': {
+        if (sng.status !== 'registering') return this.err(c, 'sngStarted'), true;
+        if (t.seatOf(pid) >= 0) return this.err(c, 'alreadySeated'), true;
+        if (m.seat >= sng.seats) return this.err(c, 'badSeat'), true;
+        if (t.seats[m.seat]) return this.err(c, 'seatTaken'), true;
+        if (this.sngActiveFor(pid, room)) return this.err(c, 'sngBusy'), true;
+        // Entry: daily play chips into the tournament escrow; stack: tournament (session) chips. One transaction: all or nothing.
+        this.store.tx(() => {
+          this.wallet.sngEnter(escrowId(room.id), room.id, pid, sng.entry);
+          this.wallet.grantRoomChips(room.id, room.session, pid, SNG_STACK, 'sit');
+          this.store.addSeat(room.id, m.seat, pid);
+        });
+        t.sit(pid, name, m.seat, SNG_STACK);
+        sng.entrants.push({ playerId: pid, name });
+        this.store.saveSitgo(room.id, sng);
+        room.timeouts.set(pid, 0);
+        this.sendMe(pid);
+        if (t.seats.filter(Boolean).length >= sng.seats) this.sngStart(room);
+        else this.broadcast(room);
+        return true;
+      }
+      case 'stand':
+        if (sng.status === 'registering') {
+          this.sngUnseat(room, pid);
+          this.sendMe(pid);
+          this.broadcast(room);
+          return true;
+        }
+        return this.err(c, 'sngNoLeave'), true;
+      case 'rebuy':
+        return this.err(c, 'sngNoRebuy'), true;
+      case 'sitOut':
+      case 'settings':
+      case 'run':
+        if (pid !== room.hostId && m.t !== 'sitOut') return this.err(c, 'hostOnly'), true;
+        return this.err(c, 'sngFixed'), true;
+      case 'endSession':
+        if (pid !== room.hostId) return this.err(c, 'hostOnly'), true;
+        if (sng.status !== 'registering') return this.err(c, 'sngFixed'), true;
+        this.sngCancel(room);
+        return true;
+      case 'kick':
+      case 'ban': {
+        if (pid !== room.hostId) return this.err(c, 'hostOnly'), true;
+        if (t.seatOf(m.playerId) < 0) return false;
+        if (sng.status !== 'registering') return this.err(c, 'sngFixed'), true;
+        this.sngUnseat(room, m.playerId); // entry returned; the normal kick/ban handling continues
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /** A player who is in a Sit & Go that has not finished (registering, or running and not yet busted). */
+  private sngActiveFor(pid: string, except: Room): boolean {
+    for (const r of this.rooms.values()) {
+      if (r === except || !r.sng) continue;
+      if ((r.sng.status === 'registering' || r.sng.status === 'running') && r.sng.entrants.some((e) => e.playerId === pid) && !r.sng.finish.some((f) => f.playerId === pid)) return true;
+    }
+    return false;
+  }
+
+  /** Before the start only: the seat is given up and the entry returns from the escrow. */
+  private sngUnseat(room: Room, playerId: string) {
+    const sng = room.sng!;
+    if (sng.status !== 'registering' || room.table.seatOf(playerId) < 0) return;
+    this.store.tx(() => {
+      this.wallet.sngRefund(escrowId(room.id), room.id, playerId, sng.entry);
+      this.wallet.resetRoomChips(room.id, room.session, playerId);
+      this.store.deleteSeat(room.id, playerId);
+    });
+    room.table.stand(playerId);
+    sng.entrants = sng.entrants.filter((e) => e.playerId !== playerId);
+    this.store.saveSitgo(room.id, sng);
+  }
+
+  /** Host cancels before the start: every entry is returned. */
+  private sngCancel(room: Room) {
+    const sng = room.sng!;
+    for (const e of [...sng.entrants]) this.sngUnseat(room, e.playerId);
+    sng.status = 'cancelled';
+    this.store.saveSitgo(room.id, sng);
+    for (const e of this.conns) if (e.playerId && room.conns.has(e)) this.sendMe(e.playerId);
+    this.broadcast(room);
+  }
+
+  /** After a server restart no Sit & Go can continue (table chips are not saved): every entry is returned from the escrow, once. */
+  private recoverSitGos() {
+    for (const { tableId, state } of this.store.activeSitgos()) {
+      this.store.tx(() => {
+        for (const e of state.entrants) this.wallet.sngRefund(escrowId(tableId), tableId, e.playerId, state.entry);
+        for (const a of this.store.all<{ id: string; owner: string }>("SELECT id, owner FROM accounts WHERE kind = 'seat' AND id LIKE ?", `seat:${tableId}:%`)) {
+          const bal = this.wallet.balance(a.id);
+          const sess = a.id.split(':')[2];
+          if (bal > 0) this.wallet.resetRoomChips(tableId, Number(sess), a.owner);
+        }
+        this.store.clearSeats(tableId);
+        state.status = 'cancelled';
+        this.store.saveSitgo(tableId, state);
+      });
+    }
+  }
+
+  private sngStart(room: Room) {
+    const sng = room.sng!;
+    sng.status = 'running';
+    sng.startedAt = this.now();
+    sng.levelEndsAt = this.now() + this.opts.sngLevelMs;
+    this.store.saveSitgo(room.id, sng);
+    room.running = true;
+    this.sngArmLevelTimer(room);
+    for (const e of sng.entrants) this.sendMe(e.playerId);
+    this.broadcast(room);
+    this.maybeStart(room, false, 'sit and go full');
+  }
+
+  private sngArmLevelTimer(room: Room) {
+    if (room.levelTimer) clearTimeout(room.levelTimer);
+    room.levelTimer = null;
+    const sng = room.sng;
+    if (!sng || sng.status !== 'running') return;
+    room.levelTimer = setTimeout(() => this.sngLevelUp(room), Math.max(1, sng.levelEndsAt - this.now()));
+  }
+
+  /** Next blind level (server clock). New blinds apply from the next hand; the last level repeats. Public so tests can step it. */
+  sngLevelUp(room: Room) {
+    const sng = room.sng;
+    if (!sng || sng.status !== 'running') return;
+    if (sng.level < SNG_LEVELS.length - 1) {
+      sng.level += 1;
+      const L = SNG_LEVELS[sng.level];
+      const next = { ...(room.table.pending ?? room.table.settings), smallBlind: L.sb, bigBlind: L.bb };
+      room.table.changeSettings(next);
+      this.store.saveSettings(room.id, next);
+    }
+    sng.levelEndsAt = this.now() + this.opts.sngLevelMs;
+    this.store.saveSitgo(room.id, sng);
+    this.sngArmLevelTimer(room);
+    this.broadcast(room);
+  }
+
+  /** After each hand: players at 0 chips are out (places recorded); one player left ends the tournament. */
+  private sngAfterHand(room: Room) {
+    const sng = room.sng!;
+    if (sng.status !== 'running') return;
+    const t = room.table;
+    const rec = room.lastRecord!;
+    const alive = t.seats.filter((s) => s && s.stack > 0).length;
+    const busted: { playerId: string; start: number; seat: number }[] = [];
+    for (const [seat, pid] of room.lastHandIds) {
+      const s = t.seats[seat];
+      if (s && s.playerId === pid && s.stack === 0 && !sng.finish.some((f) => f.playerId === pid)) busted.push({ playerId: pid, start: rec.players.find((p) => p.seat === seat)!.start, seat });
+    }
+    const name = (pid: string) => sng.entrants.find((e) => e.playerId === pid)?.name ?? '?';
+    for (const p of assignPlaces(alive + busted.length, busted)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place, prize: 0, clipped: 0 });
+    if (alive === 1) {
+      const w = t.seats.find((s) => s && s.stack > 0)!;
+      sng.finish.push({ playerId: w.playerId, name: name(w.playerId), place: 1, prize: 0, clipped: 0 });
+      sng.status = 'finished';
+      if (room.levelTimer) clearTimeout(room.levelTimer);
+      room.levelTimer = null;
+      room.running = false;
+      this.store.saveSitgo(room.id, sng);
+      this.sngPayout(room);
+      for (const e of sng.entrants) this.sendMe(e.playerId);
+    } else this.store.saveSitgo(room.id, sng);
+  }
+
+  /** Pays the fixed prize table from the tournament escrow, once. Session chips are reset. Public so tests can try to repeat it. */
+  sngPayout(room: Room) {
+    const sng = room.sng;
+    if (!sng || sng.status !== 'finished' || sng.finish.length !== sng.entrants.length) throw new WalletError('notFinished');
+    if (sng.paid) throw new WalletError('alreadyPaid');
+    const escrow = escrowId(room.id);
+    const ref = sngPayRef(room.id);
+    this.store.tx(() => {
+      const prizes = prizeAmounts(sng.entrants.length, sng.entry);
+      const byPlace = [...sng.finish].sort((a, b) => a.place - b.place);
+      prizes.forEach((amount, i) => {
+        const f = byPlace[i];
+        const r = this.wallet.payFromEscrow(escrow, ref, f.playerId, amount);
+        f.prize = r.credited;
+        f.clipped = r.clipped;
+      });
+      if (this.wallet.balance(escrow) !== 0) throw new WalletError('escrowNotEmpty');
+      for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
+      this.store.clearSeats(room.id);
+      sng.paid = true;
+      this.store.saveSitgo(room.id, sng);
+    });
+  }
+
+  /** Before the next deal: out players leave the table; after the finish the table is emptied (the standings stay in the state). */
+  private sngBeforeDeal(room: Room) {
+    const sng = room.sng!;
+    const t = room.table;
+    let changed = false;
+    t.seats.forEach((s, i) => {
+      if (s && (s.stack === 0 || sng.status !== 'running')) {
+        if (sng.status === 'running') this.store.deleteSeat(room.id, s.playerId);
+        t.seats[i] = null;
+        changed = true;
+      }
+    });
+    if (changed) this.broadcast(room);
+  }
+
   loadRoom(id: string): Room | null {
     const existing = this.rooms.get(id);
     if (existing) return existing;
@@ -678,6 +919,7 @@ export class GameServer {
     if (!row) return null;
     const room = new Room(row, this);
     room.session = row.session ?? 1;
+    room.sng = this.store.sitgo(id) ?? null;
     // Server restart mid-session: the old session ends (room chips reset, nothing to daily).
     this.endSession(room);
     room.table.handNo = this.store.lastHandNo(id);
@@ -779,9 +1021,11 @@ export class GameServer {
     room.odds = null;
     room.oddsBoard = -1;
     for (const r of refunds) this.cashOut(room, r.playerId);
+    if (room.sng) this.sngAfterHand(room);
     if (room.nextTimer) clearTimeout(room.nextTimer);
     room.nextTimer = setTimeout(() => {
       room.nextTimer = null;
+      if (room.sng) this.sngBeforeDeal(room);
       this.maybeStart(room, true, 'result timer');
     }, this.opts.resultMs);
   }
@@ -790,7 +1034,7 @@ export class GameServer {
     const t = room.table;
     // Players who have been offline past the grace period are marked away and not dealt in.
     for (const s of t.seats)
-      if (s && !s.sittingOut) {
+      if (s && !s.sittingOut && !room.sng) {
         const since = this.offlineSince.get(s.playerId);
         if (since !== undefined && this.now() - since >= this.opts.graceMs) {
           s.sittingOut = true;
@@ -869,7 +1113,13 @@ export class GameServer {
     if (room.turnTimer && room.timerKey === key) return;
     if (room.turnTimer) clearTimeout(room.turnTimer);
     room.timerKey = key;
-    const ms = t.settings.turnSeconds * 1000;
+    let ms = t.settings.turnSeconds * 1000;
+    if (room.sng) {
+      // Sit & Go: a player who stayed disconnected past the reconnect grace is auto-played (check, else fold) shortly after their turn starts.
+      const seat = t.seats[h.toAct!];
+      const since = seat ? this.offlineSince.get(seat.playerId) : undefined;
+      if (since !== undefined && this.now() - since >= this.opts.graceMs) ms = Math.min(ms, 1200);
+    }
     room.turnDeadline = this.now() + ms;
     room.turnTimer = setTimeout(() => this.fireTimeout(room, key), ms);
   }
@@ -900,12 +1150,12 @@ export class GameServer {
     if (room.current) room.current.record.actions = h.actions.map((a) => ({ ...a }));
     if (s) {
       if (this.offlineSince.has(s.playerId)) {
-        s.sittingOut = true;
+        if (!room.sng) s.sittingOut = true; // Sit & Go: stays dealt in (blinds keep running), only marked away
         room.awayReason.set(s.playerId, 'disconnect');
       } else {
         const n = (room.timeouts.get(s.playerId) ?? 0) + 1;
         room.timeouts.set(s.playerId, n);
-        if (n >= 2) {
+        if (n >= 2 && !room.sng) {
           s.sittingOut = true; // missed two turns in a row: sit out until "I'm back"
           this.dbg('sit-out', { room: room.id, player: s.playerId.slice(0, 4), reason: 'missed two turns' });
           room.awayReason.set(s.playerId, 'timeouts');
@@ -928,6 +1178,7 @@ export class GameServer {
       if (r.turnTimer) clearTimeout(r.turnTimer);
       if (r.nextTimer) clearTimeout(r.nextTimer);
       if (r.runoutTimer) clearTimeout(r.runoutTimer);
+      if (r.levelTimer) clearTimeout(r.levelTimer);
     }
   }
 }

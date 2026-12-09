@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TableSettings } from './engine/settings.ts';
+import type { SngState } from './sitgo.ts';
 
 /** PLAY = daily chips (player wallets). SESSION = room chips (one ledger per room session,
  *  never mixes with PLAY). REAL = refused in this build. */
@@ -146,6 +147,11 @@ export class Store {
         PRIMARY KEY (player_id, slot)
       );
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      -- Sit & Go tournament state (one row per Sit & Go room). Chips live only in the ledger; this is the format state.
+      CREATE TABLE IF NOT EXISTS sitgo (
+        table_id TEXT PRIMARY KEY REFERENCES tables(id),
+        state TEXT NOT NULL
+      );
     `);
   }
 
@@ -216,9 +222,22 @@ export class Store {
     this.run('UPDATE tables SET locked = ? WHERE id = ?', locked ? 1 : 0, id);
   }
   tablesFor(playerId: string) {
-    return this.all<any>(`SELECT t.id, t.name, t.host_id = ? AS host, m.status FROM tables t JOIN members m ON m.table_id = t.id AND m.player_id = ?
+    return this.all<any>(`SELECT t.id, t.name, t.host_id = ? AS host, m.status, EXISTS (SELECT 1 FROM sitgo g WHERE g.table_id = t.id) AS sng FROM tables t JOIN members m ON m.table_id = t.id AND m.player_id = ?
       WHERE m.status IN ('approved','pending') ORDER BY t.created_at DESC LIMIT 12`, playerId, playerId)
-      .map((r) => ({ id: r.id as string, name: r.name as string, host: !!r.host, status: r.status as MemberStatus }));
+      .map((r) => ({ id: r.id as string, name: r.name as string, host: !!r.host, status: r.status as MemberStatus, sng: !!r.sng }));
+  }
+  // ---- Sit & Go ----
+  sitgo(tableId: string): SngState | undefined {
+    const r = this.get<{ state: string }>('SELECT state FROM sitgo WHERE table_id = ?', tableId);
+    return r ? (JSON.parse(r.state) as SngState) : undefined;
+  }
+  saveSitgo(tableId: string, state: SngState) {
+    this.run('INSERT INTO sitgo (table_id, state) VALUES (?, ?) ON CONFLICT(table_id) DO UPDATE SET state = excluded.state', tableId, JSON.stringify(state));
+  }
+  activeSitgos(): { tableId: string; state: SngState }[] {
+    return this.all<{ table_id: string; state: string }>('SELECT table_id, state FROM sitgo')
+      .map((r) => ({ tableId: r.table_id, state: JSON.parse(r.state) as SngState }))
+      .filter((x) => x.state.status === 'registering' || x.state.status === 'running');
   }
 
   // ---- invites ----

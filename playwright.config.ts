@@ -21,6 +21,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { PORT: String(PORT), DB_FILE: DB, POKER_TEST_HOOKS: '1', POKER_RESULT_MS: '900', POKER_START_MS: '200', POKER_RUNOUT_MS: '500', POKER_GRACE_MS: '4000', POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', ...(process.env.E2E_DEBUG_LOG ? { POKER_DEBUG_LOG: process.env.E2E_DEBUG_LOG } : {}) },
+    env: { PORT: String(PORT), DB_FILE: DB, POKER_TEST_HOOKS: '1', POKER_RESULT_MS: '900', POKER_START_MS: '200', POKER_RUNOUT_MS: '500', POKER_GRACE_MS: '4000', POKER_SNG_LEVEL_MS: '8000', POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', ...(process.env.E2E_DEBUG_LOG ? { POKER_DEBUG_LOG: process.env.E2E_DEBUG_LOG } : {}) },
   },
 });
