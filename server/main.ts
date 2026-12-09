@@ -4,12 +4,37 @@ import { join, normalize, extname, resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { Store } from './db.ts';
 import { GameServer } from './game.ts';
+import { appendFileSync } from 'node:fs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const ROOT = resolve(process.env.WEB_ROOT ?? join(import.meta.dirname, '..', 'www'));
 const DB = process.env.DB_FILE ?? join(import.meta.dirname, '..', 'data', 'poker.db');
 const TEST_HOOKS = process.env.POKER_TEST_HOOKS === '1';
+
+// Debug trace: off unless POKER_DEBUG_LOG=<file> is set (testing/diagnosis only). Every line carries the wall clock
+// and a monotonic clock, so a wall-clock jump (suspend/resume, NTP step) can be told apart from a real delay.
+const DEBUG_LOG = process.env.POKER_DEBUG_LOG;
+const t0Mono = performance.now();
+const debug = DEBUG_LOG
+  ? (event: string, data: Record<string, unknown>) => {
+      const line = JSON.stringify({ wall: new Date().toISOString(), mono: Math.round(performance.now() - t0Mono), event, ...data });
+      try {
+        appendFileSync(DEBUG_LOG, line + '\n');
+      } catch {}
+    }
+  : null;
+if (debug) {
+  debug('server-start', { pid: process.pid, port: PORT });
+  let lastWall = Date.now(), lastMono = performance.now();
+  setInterval(() => {
+    const w = Date.now(), m = performance.now();
+    const skew = w - lastWall - (m - lastMono);
+    if (Math.abs(skew) > 500 || m - lastMono > 2500) debug('clock-jump', { wallDeltaMs: w - lastWall, monoDeltaMs: Math.round(m - lastMono), skewMs: Math.round(skew) });
+    lastWall = w;
+    lastMono = m;
+  }, 1000).unref();
+}
 
 let dayOffset = 0;
 const store = new Store(DB);
@@ -23,6 +48,7 @@ const gs = new GameServer(store, {
   signupsPerIpPerDay: Number(process.env.POKER_SIGNUPS_PER_IP ?? 8),
   dailyPerIpPerDay: Number(process.env.POKER_DAILY_PER_IP ?? 5),
   log: (...a) => console.error(...a),
+  debug,
 });
 
 const MIME: Record<string, string> = {

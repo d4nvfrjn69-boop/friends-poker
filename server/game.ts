@@ -42,6 +42,8 @@ export interface GameOptions {
   signupsPerIpPerDay?: number;
   dailyPerIpPerDay?: number;
   log?: (...a: unknown[]) => void;
+  /** Debug trace (off unless the server is started with POKER_DEBUG_LOG): structured events, no behavior change. */
+  debug?: ((event: string, data: Record<string, unknown>) => void) | null;
 }
 
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -133,6 +135,7 @@ export class GameServer {
       signupsPerIpPerDay: opts.signupsPerIpPerDay ?? 8,
       dailyPerIpPerDay: opts.dailyPerIpPerDay ?? 5,
       log: opts.log ?? (() => {}),
+      debug: opts.debug ?? null,
     };
     this.wallet = new Wallet(store, this.now);
     this.shop = new Shop(store);
@@ -141,6 +144,27 @@ export class GameServer {
     this.chatLimiter = new KeyedLimiter(5, 0.5, this.now);
     this.emoteLimiter = new KeyedLimiter(3, 0.5, this.now);
     this.createLimiter = new KeyedLimiter(10, 10 / 600, this.now);
+  }
+
+  /** Debug trace helper: no-op unless a debug sink was given. */
+  private dbg(event: string, data: Record<string, unknown> = {}) {
+    if (this.opts.debug) this.opts.debug(event, data);
+  }
+  private curMsg = '';
+  private seatSummary(room: Room) {
+    return {
+      host: room.row.host_id.slice(0, 8),
+      running: room.running,
+      seats: room.table.seats.map((x, i) => (x ? `${i}:${x.playerId.slice(0, 4)}${x.stack > 0 ? '' : ' bust'}${x.sittingOut ? ' out' : ''}${x.leaving ? ' leaving' : ''}${this.isOnline(x.playerId) ? '' : ' offline'}` : null)).filter(Boolean),
+      eligible: room.table.eligibleSeats(),
+      roomConns: [...room.conns].map((c) => `${c.id.slice(0, 4)}/${c.playerId?.slice(0, 4) ?? '-'}`),
+    };
+  }
+  private noStartReason(room: Room) {
+    const t = room.table;
+    if (!room.running) return 'paused (room not running)';
+    if (t.hand && !t.hand.isComplete) return 'hand in progress';
+    return `fewer than 2 eligible seats: ${JSON.stringify(this.seatSummary(room))}`;
   }
 
   today(): string {
@@ -156,14 +180,17 @@ export class GameServer {
   connect(ip: string, send: (m: object) => void, close: () => void): Conn {
     const c: Conn = { id: randomUUID(), ip, send, close, playerId: null, room: null, bucket: new Bucket(40, 20, this.now) };
     this.conns.add(c);
+    this.dbg('conn+', { conn: c.id.slice(0, 8), ip: c.ip, total: this.conns.size });
     return c;
   }
 
   disconnect(c: Conn) {
+    this.dbg('conn-', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, room: c.room?.id ?? null, total: this.conns.size - 1 });
     this.conns.delete(c);
     if (c.playerId && !this.isOnline(c.playerId)) this.offlineSince.set(c.playerId, this.now());
     const room = c.room;
     if (room) {
+      this.dbg('room-conn-', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, room: room.id, why: 'socket closed', roomConns: room.conns.size - 1 });
       room.conns.delete(c);
       this.broadcast(room);
     }
@@ -174,6 +201,7 @@ export class GameServer {
     const m = parseClientMsg(raw);
     if (!m) return this.err(c, 'badRequest');
     try {
+      this.curMsg = `${m.t}@${c.playerId?.slice(0, 4) ?? '-'}/${c.id.slice(0, 4)}`;
       this.handle(c, m);
     } catch (e) {
       if (e instanceof WalletError) return this.err(c, e.code === 'insufficientChips' ? 'notEnoughChips' : e.code);
@@ -183,6 +211,7 @@ export class GameServer {
   }
 
   private err(c: Conn, code: string) {
+    this.dbg('reject', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, inRoom: c.room?.id ?? null, msg: this.curMsg, code });
     c.send({ t: 'error', code });
   }
 
@@ -218,6 +247,7 @@ export class GameServer {
 
   private markOnline(c: Conn, playerId: string) {
     c.playerId = playerId;
+    this.dbg('online', { conn: c.id.slice(0, 8), player: playerId.slice(0, 8), wasOfflineMs: this.offlineSince.has(playerId) ? this.now() - this.offlineSince.get(playerId)! : null });
     this.offlineSince.delete(playerId);
     this.lastIp.set(playerId, c.ip);
     // Back from a disconnect: clear "away" that the disconnect caused.
@@ -228,7 +258,7 @@ export class GameServer {
         r.awayReason.delete(playerId);
         r.timeouts.set(playerId, 0);
         this.broadcast(r);
-        this.maybeStart(r);
+        this.maybeStart(r, false, 'player back online');
       }
     }
   }
@@ -369,6 +399,7 @@ export class GameServer {
       case 'leaveTable': {
         const room = c.room;
         if (!room) return;
+        this.dbg('room-conn-', { conn: c.id.slice(0, 8), player: pid.slice(0, 8), room: room.id, why: 'leaveTable', roomConns: room.conns.size - 1 });
         room.conns.delete(c);
         c.room = null;
         c.send({ t: 'left' });
@@ -380,6 +411,7 @@ export class GameServer {
     if (!room) return this.err(c, 'noTable');
     const mem = this.store.member(room.id, pid);
     if (!mem || mem.status !== 'approved') {
+      this.dbg('room-conn-', { conn: c.id.slice(0, 8), player: pid.slice(0, 8), room: room.id, why: 'not an approved member', roomConns: room.conns.size - 1 });
       room.conns.delete(c);
       c.room = null;
       return this.err(c, 'notMember');
@@ -437,6 +469,7 @@ export class GameServer {
         const i = t.seatOf(pid);
         if (i < 0) return this.err(c, 'notSeated');
         t.seats[i]!.sittingOut = m.out;
+        this.dbg('sit-out', { room: room.id, player: pid.slice(0, 4), out: m.out, reason: 'player request' });
         room.awayReason.delete(pid);
         room.timeouts.set(pid, 0);
         this.broadcast(room);
@@ -523,6 +556,7 @@ export class GameServer {
       case 'run': {
         if (!hostOnly()) return;
         room.running = m.on;
+        this.dbg('run', { room: room.id, on: m.on, by: pid.slice(0, 4), conn: c.id.slice(0, 4) });
         this.broadcast(room);
         return this.maybeStart(room);
       }
@@ -558,6 +592,7 @@ export class GameServer {
         else this.store.removeMember(room.id, m.playerId);
         for (const tc of [...room.conns])
           if (tc.playerId === m.playerId) {
+            this.dbg('room-conn-', { conn: tc.id.slice(0, 8), player: m.playerId.slice(0, 8), room: room.id, why: m.t, roomConns: room.conns.size - 1 });
             room.conns.delete(tc);
             tc.room = null;
             tc.send({ t: 'kicked', table: { id: room.id, name: room.row.name } });
@@ -646,11 +681,13 @@ export class GameServer {
   private joinRoom(c: Conn, room: Room) {
     if (c.room && c.room !== room) {
       const old = c.room;
+      this.dbg('room-conn-', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, room: old.id, why: 'moved to another table', roomConns: old.conns.size - 1 });
       old.conns.delete(c);
       this.broadcast(old);
     }
     c.room = room;
     room.conns.add(c);
+    this.dbg('room-conn+', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, room: room.id, roomConns: room.conns.size });
     this.sendChatHistory(c, room);
     if (c.playerId) c.send({ t: 'blocks', ids: [...this.blocks(c.playerId)] });
     this.broadcast(room);
@@ -681,7 +718,7 @@ export class GameServer {
     }
     if (h && h.isComplete && t.handIds.size > 0) this.onHandComplete(room);
     this.broadcast(room);
-    if (!h || h.isComplete) this.maybeStart(room);
+    if (!h || h.isComplete) this.maybeStart(room, false, 'afterChange (no live hand)');
   }
 
   private updateOdds(room: Room) {
@@ -728,11 +765,11 @@ export class GameServer {
     if (room.nextTimer) clearTimeout(room.nextTimer);
     room.nextTimer = setTimeout(() => {
       room.nextTimer = null;
-      this.maybeStart(room, true);
+      this.maybeStart(room, true, 'result timer');
     }, this.opts.resultMs);
   }
 
-  private maybeStart(room: Room, now = false) {
+  private maybeStart(room: Room, now = false, why = '') {
     const t = room.table;
     // Players who have been offline past the grace period are marked away and not dealt in.
     for (const s of t.seats)
@@ -743,18 +780,26 @@ export class GameServer {
           room.awayReason.set(s.playerId, 'disconnect');
         }
       }
-    if (!room.running || !t.canStart()) return;
-    if (room.nextTimer && !now) return;
+    if (!room.running || !t.canStart()) {
+      if (this.opts.debug) this.dbg('hand-start', { room: room.id, why: why || this.curMsg, now, decision: 'no', reason: this.noStartReason(room) });
+      return;
+    }
+    if (room.nextTimer && !now) {
+      this.dbg('hand-start', { room: room.id, why: why || this.curMsg, now, decision: 'wait', reason: 'start timer already pending' });
+      return;
+    }
     if (!now) {
+      if (this.opts.debug) this.dbg('hand-start', { room: room.id, why: why || this.curMsg, now, decision: 'arm', reason: `start in ${this.opts.startMs}ms`, ...this.seatSummary(room) });
       room.nextTimer = setTimeout(() => {
         room.nextTimer = null;
-        this.maybeStart(room, true);
+        this.maybeStart(room, true, 'start timer');
       }, this.opts.startMs);
       return;
     }
     const handNo = t.handNo + 1;
     const seed = room.nextSeed;
     const commit = room.nextCommit;
+    if (this.opts.debug) this.dbg('hand-start', { room: room.id, why: why || this.curMsg, now, decision: 'start', handNo, commit: commit.slice(0, 12), seedId: createHash('sha256').update(seed).digest('hex').slice(0, 8), ...this.seatSummary(room) });
     const el = t.eligibleSeats();
     const clientSeeds = el
       .map((seat) => ({ seat, cs: room.clientSeeds.get(t.seats[seat]!.playerId) }))
@@ -763,7 +808,10 @@ export class GameServer {
     const deck = deckFor(seed, room.id, handNo, clientSeeds);
     const startStacks = new Map(el.map((i) => [i, t.seats[i]!.stack]));
     const r = t.startHand(deck);
-    if (!r.ok) return;
+    if (!r.ok) {
+      this.dbg('hand-start', { room: room.id, why: why || this.curMsg, now, decision: 'no', reason: 'startHand failed: ' + r.error });
+      return;
+    }
     if (t.handNo !== handNo) throw new Error('hand number drift');
     const h = t.hand!;
     room.nextSeed = newServerSeed();
@@ -828,6 +876,7 @@ export class GameServer {
         }
       }
     }
+    this.dbg('turn-timeout', { room: room.id, handNo: t.handNo, seat: h.toAct, player: s?.playerId.slice(0, 4) ?? null, force, offline: s ? this.offlineSince.has(s.playerId) : null, missedBefore: s ? room.timeouts.get(s.playerId) ?? 0 : null });
     h.timeout();
     const last = h.actions[h.actions.length - 1] as any;
     if (last) last.timeout = true;
@@ -841,6 +890,7 @@ export class GameServer {
         room.timeouts.set(s.playerId, n);
         if (n >= 2) {
           s.sittingOut = true; // missed two turns in a row: sit out until "I'm back"
+          this.dbg('sit-out', { room: room.id, player: s.playerId.slice(0, 4), reason: 'missed two turns' });
           room.awayReason.set(s.playerId, 'timeouts');
         }
       }
