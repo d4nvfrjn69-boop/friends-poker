@@ -42,10 +42,11 @@ async function tap(p: Page, id: string) {
   if (!(await el.isVisible().catch(() => false))) return false;
   return el.click({ timeout: 2500 }).then(() => true, () => false);
 }
-/** Whoever is to act shoves (or calls / checks). */
-async function actRound(players: Page[]) {
+/** Whoever is to act shoves (or calls / checks); players in `folders` fold instead. */
+async function actRound(players: Page[], folders: Page[] = []) {
   for (const p of players) {
     if (!(await p.getByTestId('action-bar').isVisible().catch(() => false))) continue;
+    if (folders.includes(p) && (await tap(p, 'fold'))) return true;
     if ((await tap(p, 'max')) && (await tap(p, 'raise'))) return true;
     if (await tap(p, 'check')) return true;
     if (await tap(p, 'call')) return true;
@@ -102,7 +103,7 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   await expect(H.getByTestId('stack-0')).toHaveText('3,000 room chips');
   await shot(H, '30-sitgo-waiting');
   await checkLayout(H, 'sitgo-waiting');
-  expect(await H.getByTestId('action-bar').isVisible()).toBe(true);
+  await expect(H.getByTestId('stand')).toBeVisible(); // before the start a player may give up the seat (entry returned)
   await expect(H.getByTestId('rebuy')).toHaveCount(0);
   // the last seat fills the table: the Sit & Go starts by itself (no deal button)
   await C.getByTestId('sit-2').click();
@@ -113,7 +114,7 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   await expect(H.getByTestId('blinds')).toHaveText('Blinds 25/50 chips');
   await expect(H.getByTestId('my-cards')).toBeVisible();
   await expect(C.getByTestId('my-cards')).toBeVisible();
-  await expect(H.getByTestId('sng-next')).toContainText('Next level in');
+  await expect(H.getByTestId('sng-next')).toContainText(/^Next 50\/100 in \d+:\d\d$/);
   await shot(H, '31-sitgo-running');
   await checkLayout(H, 'sitgo-running');
   await checkLayout(C, 'sitgo-running');
@@ -129,24 +130,25 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   await expect(H.getByTestId('sng-blinds')).toHaveText('Blinds 50/100');
   await shot(H, '32-sitgo-level-2');
 
-  // play: everybody shoves until the tournament is over
+  // play: the phone folds until the first player is out (so exactly one player busts in that hand), then everybody shoves to the end
   let shotOut = false;
   const deadline = Date.now() + 150_000;
   while (Date.now() < deadline) {
     if (await H.getByTestId('sng-finish').isVisible().catch(() => false)) break;
-    await actRound(pages);
     if (!shotOut)
       for (const p of pages)
         if (await p.getByTestId('sng-out').isVisible().catch(() => false)) {
-          await expect(p.getByTestId('sng-out')).toContainText(/You finished (2nd|3rd)\. You are out\./);
+          await expect(p.getByTestId('sng-out')).toContainText(/You finished 3rd\. You are out\./);
           await expect(p.getByTestId('rebuy')).toHaveCount(0);
           await expect(p.getByTestId('stand')).toHaveCount(0);
+          await expect(p.getByTestId('sng-left')).toHaveText('2 of 3 left');
           await shot(p, '33-sitgo-out');
           await checkLayout(p, 'sitgo-out');
           shotOut = true;
           break;
         }
-    await H.waitForTimeout(120);
+    await actRound(pages, shotOut ? [] : [C]);
+    await H.waitForTimeout(100);
   }
   for (const p of pages) await expect(p.getByTestId('sng-finish')).toBeVisible();
   expect(shotOut, 'saw the "You finished" bar for a busted player before the end').toBe(true);

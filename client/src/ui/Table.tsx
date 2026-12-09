@@ -97,9 +97,14 @@ function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: bo
     } else if (side > 4) {
       x = 84;
       y = 44;
+    } else if (p.y < 50) {
+      // heads-up opponent at the top centre: beside the pot, like the side opponents (not on top of the board)
+      x = 84;
+      y = 44;
     } else {
+      // your own bet: just under the board, above your cards (it used to sit on the empty board slots)
       x = 50;
-      y = 60;
+      y = 66;
     }
   }
   return (

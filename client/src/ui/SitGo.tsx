@@ -83,12 +83,14 @@ export function SitGoBar({ t }: { t: any }) {
           <div class="sng-line strong">
             <span data-testid="sng-level">{S.sng.levelLine(g.level, g.levels)}</span>
             {' · '}
-            <span data-testid="sng-blinds">{S.sng.blindsLine(g.sb, g.bb)}</span>
-            {' · '}
             <span data-testid="sng-left">{S.sng.leftLine(g.left, g.seats)}</span>
           </div>
-          <div class="sng-line" data-testid="sng-next">
-            {g.status === 'finished' ? S.sng.finishTitle : remaining != null && g.next ? S.sng.nextLevel(clock(remaining), g.next.sb, g.next.bb) : S.sng.lastLevel}
+          <div class="sng-line">
+            <span data-testid="sng-blinds">{S.sng.blindsLine(g.sb, g.bb)}</span>
+            {' · '}
+            <span data-testid="sng-next">
+              {g.status === 'finished' ? S.sng.finishTitle : remaining != null && g.next ? S.sng.nextLevel(clock(remaining), g.next.sb, g.next.bb) : S.sng.lastLevel}
+            </span>
           </div>
           {g.status === 'running' && g.me.place != null && (
             <div class="sng-line strong sng-out" data-testid="sng-out">

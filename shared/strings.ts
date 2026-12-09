@@ -339,7 +339,7 @@ export const S = {
     registering: (seated: number, seats: number) => `Waiting for players: ${seated} of ${seats} seated. It starts when the table is full.`,
     levelLine: (n: number, total: number) => `Level ${n} of ${total}`,
     blindsLine: (sb: number, bb: number) => `Blinds ${fmtChips(sb)}/${fmtChips(bb)}`,
-    nextLevel: (time: string, sb: number, bb: number) => `Next level in ${time}: ${fmtChips(sb)}/${fmtChips(bb)}`,
+    nextLevel: (time: string, sb: number, bb: number) => `Next ${fmtChips(sb)}/${fmtChips(bb)} in ${time}`,
     lastLevel: 'Last level. Blinds stay here.',
     leftLine: (n: number, total: number) => `${n} of ${total} left`,
     newBlindsNote: 'New blinds start with the next hand.',
