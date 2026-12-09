@@ -122,6 +122,9 @@ function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: bo
       x = 50;
       y = 66;
     }
+  } else if (k === 0) {
+    // iPad/landscape: your own bet sits in the gap between the board and your hole cards (at 70.5 it sat on top of your cards)
+    y = 62;
   }
   return (
     <div class="bet" style={{ left: x + '%', top: y + '%' }} data-testid={`bet-${s.seat}`}>
