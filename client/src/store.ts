@@ -47,6 +47,7 @@ export interface QuickChat {
   seat: number;
   id: string;
   at: number;
+  playerId: string;
 }
 
 export interface State {
@@ -275,7 +276,7 @@ function onMessage(m: any) {
       // mute/block apply to quick-chat phrases exactly as to emotes; unknown phrase ids are dropped (fail closed)
       if (state.muted.includes(m.playerId) || state.blocks.includes(m.playerId)) return;
       if (!isQuickChatId(m.id) || typeof m.seat !== 'number' || m.seat < 0) return;
-      const q = { uid: String(m.uid), seat: m.seat, id: m.id, at: Date.now() };
+      const q = { uid: String(m.uid), seat: m.seat, id: m.id, at: Date.now(), playerId: String(m.playerId) };
       set({ quickChats: [...state.quickChats.filter((x) => x.seat !== q.seat && Date.now() - x.at < QUICK_CHAT_SHOW_MS), q] });
       return;
     }

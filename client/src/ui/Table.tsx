@@ -4,7 +4,7 @@ import { ITEM } from '../../../shared/catalog.ts';
 import { send, useStore, navigate, set } from '../store.ts';
 import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
 import { art, lookVars } from './art.ts';
-import { QUICK_CHAT_IDS, QUICK_CHAT_SHOW_MS, isQuickChatId } from '../../../shared/quickchat.ts';
+import { QUICK_CHAT_IDS, isQuickChatId, quickChatRemainingMs, visibleQuickChat } from '../../../shared/quickchat.ts';
 import { ChatPanel } from './Chat.tsx';
 import { VerifyPanel } from './Verify.tsx';
 import { HostPanel, InvitePanel } from './Host.tsx';
@@ -33,10 +33,23 @@ function seatPos(k: number, n: number, portrait: boolean) {
   return { x: portrait ? Math.max(24, Math.min(76, x)) : x, y: 50 + ry * Math.sin(a) };
 }
 
-/** Quick-chat bubble near the sender's seat. Text comes only from shared/strings.ts; unknown ids render nothing. */
+/** Quick-chat bubble near the sender's seat. Text comes only from shared/strings.ts; unknown ids render nothing.
+ *  Each bubble hides on its own timeout of exactly 6 s (not on the 1 s render tick). Muted and blocked senders are
+ *  filtered here at render time, so a bubble already on screen goes away as soon as the viewer mutes or blocks. */
 function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero' }) {
   const st = useStore();
-  const q = st.quickChats.filter((x) => x.seat === seat && Date.now() - x.at < QUICK_CHAT_SHOW_MS).slice(-1)[0];
+  const [, setNow] = useState(() => Date.now());
+  const newest = st.quickChats.filter((x) => x.seat === seat).slice(-1)[0];
+  const newestUid = newest?.uid;
+  const newestAt = newest?.at;
+  useEffect(() => {
+    if (newestAt === undefined) return;
+    const left = quickChatRemainingMs(newestAt, Date.now());
+    if (left <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), left);
+    return () => clearTimeout(timer);
+  }, [newestUid, newestAt]);
+  const q = visibleQuickChat(st.quickChats, seat, Date.now(), st.muted, st.blocks);
   if (!q || !isQuickChatId(q.id)) return null;
   const text = S.quickChat[q.id];
   if (!text) return null;
