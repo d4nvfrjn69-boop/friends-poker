@@ -253,6 +253,7 @@ export const S = {
   support: 'Support the app',
   supportBody: 'Like playing? You can leave a one-time tip for the people who make this app. It never gives chips or any edge. Every tip gets the same thank-you badge, shown only in your own locker.',
   supportTip: (label: string) => `Tip ${label}`,
+  supportOffNote: 'Not available yet, nothing is charged.',
   supportBadge: 'Thank-you badge (look only)',
   supportOwnerOnly: 'Tips go to the app makers only, never to other players.',
   badges: 'Badges',

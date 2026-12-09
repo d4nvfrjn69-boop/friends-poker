@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
 import { send, useStore, confirmAge, navigate } from '../store.ts';
 import { Badge, Footer, Avatar, Modal } from './bits.tsx';
-import { TIP_CENTS, fmtPrice } from '../../../shared/prices.ts';
+import { TIP_CENTS, fmtPrice, CHECKOUT_ENABLED } from '../../../shared/prices.ts';
 import { DEFAULT_SETTINGS } from '../../../server/engine/settings.ts';
 
 export function AgeGate() {
@@ -59,11 +59,16 @@ export function SupportPanel({ onClose }: { onClose: () => void }) {
       <p class="dim small">{S.supportOwnerOnly}</p>
       <div class="row">
         {TIP_CENTS.map((c) => (
-          <button key={c} class="btn primary" data-testid={`tip-${c}`} onClick={() => send({ t: 'tip', cents: c })}>
+          <button key={c} class="btn primary" data-testid={`tip-${c}`} disabled={!CHECKOUT_ENABLED} aria-disabled={!CHECKOUT_ENABLED} onClick={() => send({ t: 'tip', cents: c })}>
             {S.supportTip(fmtPrice(c))}
           </button>
         ))}
       </div>
+      {!CHECKOUT_ENABLED && (
+        <p class="small" data-testid="tip-off-note">
+          {S.supportOffNote}
+        </p>
+      )}
       <p class="dim small">
         {S.draftPrices} · {S.supportBadge}
       </p>

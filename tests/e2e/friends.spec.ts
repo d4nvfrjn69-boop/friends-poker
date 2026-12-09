@@ -313,10 +313,10 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
   // tip jar from settings only
   await H.goto('/');
   await H.getByTestId('open-support').click();
+  // checkout is OFF: the Tip $3/$5/$10 buttons are disabled and a note says nothing is charged
+  for (const c of [300, 500, 1000]) await expect(H.getByTestId(`tip-${c}`)).toBeDisabled();
+  await expect(H.getByTestId('tip-off-note')).toHaveText('Not available yet, nothing is charged.');
   await shot(H, '21-support');
-  await H.getByTestId('tip-500').click();
-  await expect(H.getByTestId('checkout-sheet')).toContainText('Tips aren’t available yet');
-  await H.getByTestId('sheet-close').click();
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
 
   // daily refill (server day moves forward via test hook)

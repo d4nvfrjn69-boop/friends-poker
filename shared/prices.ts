@@ -34,3 +34,6 @@ export function fmtPrice(cents: number): string {
  *  look-only thank-you badge. */
 export const TIP_CENTS = [300, 500, 1000] as const;
 export const SUPPORT_BADGE = 'badge_support_thanks';
+
+/** One switch for checkout and tips (server/shop.ts re-exports it). While false, the shop and the tip jar are closed. */
+export const CHECKOUT_ENABLED = false as const;

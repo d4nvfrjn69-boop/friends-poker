@@ -4,9 +4,10 @@
 // Purchases only ever grant the cosmetic item: never chips, odds or any game edge.
 import { Store } from './db.ts';
 import { ITEM, STARTER_IDS, DEFAULT_EQUIP, Slot, priceOf } from '../shared/catalog.ts';
-import { BUNDLES, TIP_CENTS, SUPPORT_BADGE } from '../shared/prices.ts';
+import { BUNDLES, TIP_CENTS, SUPPORT_BADGE, CHECKOUT_ENABLED } from '../shared/prices.ts';
 
-export const CHECKOUT_ENABLED = false as const;
+export { CHECKOUT_ENABLED };
+
 
 export interface CheckoutSession {
   sessionId: string;

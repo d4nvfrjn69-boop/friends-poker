@@ -7,8 +7,8 @@ License texts: `licenses/`.
 ## Shipped in the app (runtime)
 | Package | Version | License | URL | Status |
 |---|---|---|---|---|
-| preact | 10.29.8 | MIT | https://github.com/preactjs/preact | awaiting Paul's license OK (not a RESOURCES.md row) |
-| ws | 8.23.1 | MIT | https://github.com/websockets/ws | awaiting Paul's license OK (not a RESOURCES.md row) |
+| preact | 10.29.8 | MIT | https://github.com/preactjs/preact | OK by Paul (r1) |
+| ws | 8.23.1 | MIT | https://github.com/websockets/ws | OK by Paul (r1) |
 
 ## Build and test tools (not shipped to players)
 | Package | Version | License | URL |
@@ -21,7 +21,11 @@ License texts: `licenses/`.
 | playwright, @playwright/test | 1.57.0 | Apache-2.0 | https://github.com/microsoft/playwright |
 | @types/node | 22.20.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | @types/ws | 8.18.2 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
-All are "awaiting Paul's license OK". Transitive tree (dev): 104 MIT, 7 ISC, 9 BSD, 6 Apache-2.0, and 1 CC-BY-4.0: `caniuse-lite` (browser data used by the build's Babel step, not shipped in the bundle; needs Paul's call since CC-BY is outside the MIT/Apache/BSD/ISC/CC0 list).
+Recount from the installed tree (`node_modules`, Dec 9, 2026): **121 packages = 98 MIT (2 shipped: preact, ws; 96 dev) + 7 ISC + 9 BSD (7 BSD-2-Clause, 2 BSD-3-Clause) + 6 Apache-2.0 + 1 CC-BY-4.0**. This replaces the earlier "104 MIT". The dev tools in the table above are "awaiting Paul's license OK" except where a ruling is given below.
+
+| Package | Version | License | Scope | Ruling |
+|---|---|---|---|---|
+| caniuse-lite | 1.0.30001832 | CC-BY-4.0 | dev-only, build time (via @preact/preset-vite → @babel/core → browserslist); not in the built www/ | OK by Paul (r1) as build-time data only; no attribution needed while it is not in www/. If it ever ships, add attribution here. |
 Install scripts: only `esbuild` declares one; it is blocked by `ignore-scripts` and esbuild still works through its prebuilt platform package.
 
 Not used: pokersolver (not shipped and not added as a devDependency in v1; the evaluator is cross-checked against Betty's independent eq.py instead).
