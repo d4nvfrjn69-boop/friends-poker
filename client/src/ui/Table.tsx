@@ -4,6 +4,7 @@ import { ITEM } from '../../../shared/catalog.ts';
 import { send, useStore, navigate, set } from '../store.ts';
 import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
 import { art, lookVars } from './art.ts';
+import { QUICK_CHAT_IDS, QUICK_CHAT_SHOW_MS, isQuickChatId } from '../../../shared/quickchat.ts';
 import { ChatPanel } from './Chat.tsx';
 import { VerifyPanel } from './Verify.tsx';
 import { HostPanel, InvitePanel } from './Host.tsx';
@@ -30,6 +31,20 @@ function seatPos(k: number, n: number, portrait: boolean) {
   const x = 50 + rx * Math.cos(a);
   // On a phone keep tags fully on screen.
   return { x: portrait ? Math.max(24, Math.min(76, x)) : x, y: 50 + ry * Math.sin(a) };
+}
+
+/** Quick-chat bubble near the sender's seat. Text comes only from shared/strings.ts; unknown ids render nothing. */
+function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero' }) {
+  const st = useStore();
+  const q = st.quickChats.filter((x) => x.seat === seat && Date.now() - x.at < QUICK_CHAT_SHOW_MS).slice(-1)[0];
+  if (!q || !isQuickChatId(q.id)) return null;
+  const text = S.quickChat[q.id];
+  if (!text) return null;
+  return (
+    <span key={q.uid} class={'qc-bubble qc-' + place} data-testid="qc-bubble" role="status">
+      {text}
+    </span>
+  );
 }
 
 function SeatTag({ s, t, me, hideWon }: { s: any; t: any; me: boolean; hideWon?: boolean }) {
@@ -99,6 +114,7 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
   const top = p.y < 50;
   return (
     <div class={'seat' + (top ? ' top' : ' low') + (p.x < 50 ? ' side-left' : ' side-right') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
+      <QuickChatBubble seat={s.seat} place="above" />
       <div class="bust" data-frame={s.frame}>
         {art(s.avatar) ? <img src={art(s.avatar)} alt="" draggable={false} /> : <span class="ava-glyph">{ITEM.get(s.avatar)?.glyph}</span>}
       </div>
@@ -260,6 +276,7 @@ function Hero({ t }: { t: any }) {
         {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} delay={i * 90} hi={!!s.bestCards?.includes(c)} />)}
       </div>
       <div class="hero-tag">
+        <QuickChatBubble seat={s.seat} place="hero" />
         <SeatTag s={s} t={t} me={true} />
       </div>
     </div>
@@ -288,6 +305,36 @@ function EmoteBar({ owned }: { owned: string[] }) {
               }}
             >
               <ItemArt id={id} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Quick-chat button: opens the fixed phrase list. Sends the phrase id only (no free text). */
+function QuickChatBar() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div class="qc-bar">
+      <button class="btn icon round" data-testid="qc-toggle" aria-label={S.quickChatTitle} aria-expanded={open} onClick={() => setOpen(!open)}>
+        ❝
+      </button>
+      {open && (
+        <div class="qc-pop" data-testid="qc-pop" role="menu" aria-label={S.quickChatTitle}>
+          {QUICK_CHAT_IDS.map((id) => (
+            <button
+              key={id}
+              class="btn qc-phrase"
+              role="menuitem"
+              data-testid={`qc-${id}`}
+              onClick={() => {
+                send({ t: 'quickChat', id });
+                setOpen(false);
+              }}
+            >
+              {S.quickChat[id]}
             </button>
           ))}
         </div>
@@ -422,6 +469,7 @@ export function TableScreen() {
       </div>
       <div class="bottom">
         {t.me.seat >= 0 && <EmoteBar owned={st.me?.locker?.owned ?? []} />}
+        {t.me.seat >= 0 && <QuickChatBar />}
         {t.me.seat >= 0 && <ActionBar t={t} />}
       </div>
       {panel === 'menu' && (

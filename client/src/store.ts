@@ -2,6 +2,7 @@
 // backgrounding: we reconnect on visibilitychange/pageshow/online).
 import { useEffect, useState } from 'preact/hooks';
 import { toHex } from '../../shared/fairness.ts';
+import { isQuickChatId, QUICK_CHAT_SHOW_MS } from '../../shared/quickchat.ts';
 
 export const TOKEN_KEY = 'fp.session';
 export const AGE_KEY = "fp.age18"; // value is only the string "yes" (one tap)
@@ -41,6 +42,13 @@ export interface Emote {
   at: number;
 }
 
+export interface QuickChat {
+  uid: string;
+  seat: number;
+  id: string;
+  at: number;
+}
+
 export interface State {
   conn: 'connecting' | 'open' | 'closed';
   route: Route;
@@ -56,6 +64,7 @@ export interface State {
   review: any | null;
   history: { name: string; text: string; count: number } | null;
   emotes: Emote[];
+  quickChats: QuickChat[];
   cart: string[];
   checkoutSheet: { items: string[]; cents: number; kind?: 'tip' } | null;
   previewFelt: string | null;
@@ -99,6 +108,7 @@ let state: State = {
   review: null,
   history: null,
   emotes: [],
+  quickChats: [],
   cart: [],
   checkoutSheet: null,
   previewFelt: null,
@@ -249,6 +259,14 @@ function onMessage(m: any) {
       if (state.muted.includes(m.playerId) || state.blocks.includes(m.playerId)) return; // mute/block apply to emotes
       const e = { id: m.id, seat: m.seat, item: m.item, at: Date.now() };
       set({ emotes: [...state.emotes.filter((x) => Date.now() - x.at < 2500), e] });
+      return;
+    }
+    case 'quickChat': {
+      // mute/block apply to quick-chat phrases exactly as to emotes; unknown phrase ids are dropped (fail closed)
+      if (state.muted.includes(m.playerId) || state.blocks.includes(m.playerId)) return;
+      if (!isQuickChatId(m.id) || typeof m.seat !== 'number' || m.seat < 0) return;
+      const q = { uid: String(m.uid), seat: m.seat, id: m.id, at: Date.now() };
+      set({ quickChats: [...state.quickChats.filter((x) => x.seat !== q.seat && Date.now() - x.at < QUICK_CHAT_SHOW_MS), q] });
       return;
     }
     case 'stats':

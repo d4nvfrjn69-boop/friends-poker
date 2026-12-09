@@ -398,3 +398,15 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .invite-fields { flex: 1 1 230px; min-width: 0; }
 .invite-qr { flex: none; margin: 0 auto; width: 220px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
 .invite-qr svg { display: block; width: 220px; height: 220px; background: #fff; border-radius: 8px; }
+
+/* Quick-chat: phrase bubble near the sender's seat, and the phrase picker next to the emote button. */
+.qc-bubble { position: absolute; z-index: 5; pointer-events: none; white-space: nowrap; padding: 5px 12px; border-radius: 14px; background: #fff; color: #1d0b33; font-weight: 800; font-size: 15px; line-height: 1.2; box-shadow: 0 4px 14px rgba(0,0,0,.45); border: 2px solid #ff8fd2; }
+.seat > .qc-bubble.qc-above { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.hero-tag > .qc-bubble.qc-hero { bottom: calc(100% + 34px); right: 0; }
+.table-screen.portrait .qc-bubble { font-size: 14px; padding: 4px 10px; }
+.qc-bar { position: relative; flex: none; }
+.qc-pop { position: absolute; bottom: 52px; left: 0; display: flex; flex-direction: column; gap: 6px; background: var(--panel-solid); padding: 8px; border-radius: 16px; border: 1px solid var(--panel-line); width: max-content; z-index: 7; }
+.qc-phrase { font-size: 15px; padding: 8px 12px; white-space: nowrap; }
+.qc-pop { position: fixed; top: calc(70px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); }
+.table-screen.portrait .qc-pop { position: fixed; top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); }
+.table-screen.portrait .qc-phrase { font-size: 14px; padding: 6px 8px; min-height: 40px; }
