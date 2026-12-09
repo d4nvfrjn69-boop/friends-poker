@@ -8,6 +8,8 @@ export interface Equity {
   seat: number;
   win: number; // 0..100 (percent, outright wins)
   tie: number; // 0..100 (percent of boards that end in a split for this player)
+  /** Displayed equity: win + sum over splits of 1/(players sharing). All players sum to 100. */
+  equity: number;
 }
 
 export interface OddsResult {
@@ -50,6 +52,7 @@ export function allInOdds(hands: { seat: number; hole: Card[] }[], board: Card[]
   const need = 5 - board.length;
   const wins = new Array(hands.length).fill(0);
   const ties = new Array(hands.length).fill(0);
+  const share = new Array(hands.length).fill(0);
   let n = 0;
   const scoreBoard = (full: Card[]) => {
     let best = -1;
@@ -65,6 +68,7 @@ export function allInOdds(hands: { seat: number; hole: Card[] }[], board: Card[]
       if (s === best) {
         if (cnt === 1) wins[i]++;
         else ties[i]++;
+        share[i] += 1 / cnt;
       }
     });
     n++;
@@ -102,6 +106,6 @@ export function allInOdds(hands: { seat: number; hole: Card[] }[], board: Card[]
     method,
     samples: n,
     precision,
-    players: hands.map((h, i) => ({ seat: h.seat, win: (wins[i] / n) * 100, tie: (ties[i] / n) * 100 })),
+    players: hands.map((h, i) => ({ seat: h.seat, win: (wins[i] / n) * 100, tie: (ties[i] / n) * 100, equity: (share[i] / n) * 100 })),
   };
 }

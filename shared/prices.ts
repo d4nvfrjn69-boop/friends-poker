@@ -8,7 +8,7 @@ export const PRICE_CURRENCY = 'USD' as const;
 
 /** Single items: price in cents. Items not listed here are free defaults or not for sale. */
 export const ITEM_PRICES: Record<string, number> = {
-  char_diego: 199,
+  char_jade: 199,
   frame_neon: 99,
   frame_crown: 199,
   emote_laugh: 99,
@@ -21,7 +21,7 @@ export const ITEM_PRICES: Record<string, number> = {
 
 /** Direct-purchase bundles: you see exactly which items you get (never random). */
 export const BUNDLES: { id: string; items: string[]; cents: number }[] = [
-  { id: 'bundle_neon5', items: ['char_diego', 'frame_neon', 'cardback_star', 'emote_laugh', 'moves_spin'], cents: 299 },
+  { id: 'bundle_neon5', items: ['char_jade', 'frame_neon', 'cardback_star', 'emote_laugh', 'moves_spin'], cents: 299 },
   { id: 'bundle_lux3', items: ['felt_galaxy', 'frame_crown', 'cardback_gold'], cents: 299 },
 ];
 

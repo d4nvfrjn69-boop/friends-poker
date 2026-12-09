@@ -1,7 +1,7 @@
 // Free daily chips, enforced server-side by calendar date. The date always comes from the
 // server clock; the guard refuses missing or invalid input (fail closed).
 import { Store } from './db.ts';
-import { Wallet, DAILY_CHIPS, walletId } from './wallet.ts';
+import { Wallet, walletId } from './wallet.ts';
 
 export const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -35,8 +35,9 @@ export function claimDaily(store: Store, wallet: Wallet, playerId: unknown, toda
     const last = store.lastDaily(playerId);
     if (!canClaim(last, today)) return { ok: false as const, error: 'alreadyClaimed' };
     if (store.dailyClaimsFromIp(ip, today) >= maxPerIpPerDay) return { ok: false as const, error: 'dailyIpLimit' };
+    if (wallet.balance(walletId(playerId)) >= wallet.maxChipBalance) return { ok: false as const, error: 'atCap' };
     store.recordDaily(playerId, today, ip);
-    wallet.daily(playerId, today);
-    return { ok: true as const, chips: wallet.balance(walletId(playerId)), amount: DAILY_CHIPS };
+    const amount = wallet.daily(playerId, today);
+    return { ok: true as const, chips: wallet.balance(walletId(playerId)), amount };
   });
 }

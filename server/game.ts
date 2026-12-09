@@ -15,7 +15,7 @@ import { deckFor, newServerSeed, commitOf } from './fair.ts';
 import { HandRecord, historyText } from './history.ts';
 import { fairPlayFlags } from './collusion.ts';
 import { Shop, isTipAmount } from './shop.ts';
-import { ITEM } from '../shared/catalog.ts';
+import { ITEM, CATALOG } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
 import { currencyAllowed } from './realmoney.ts';
 
@@ -70,8 +70,12 @@ export class Room {
   odds: OddsResult | null = null;
   oddsBoard = -1;
   invite: { token: string; code: string; expiresAt: number } | null = null;
+  session = 1; // room-chip session number (SESSION ledger accounts are per session)
   constructor(public row: TableRow, private gs: GameServer) {
     this.table = new Table(row.settings);
+  }
+  seatAcct(playerId: string) {
+    return seatId(this.id, this.session, playerId);
   }
   get id() {
     return this.row.id;
@@ -249,6 +253,9 @@ export class GameServer {
         this.store.createPlayer(id, name, hashToken(token), c.ip);
         this.wallet.openPlayer(id);
         this.shop.grantStarters(id);
+        // Varied tables: each new player starts with one of the free characters (they can change it).
+        const free = CATALOG.filter((i) => i.slot === 'avatar' && i.starter);
+        this.shop.equip(id, free[randomInt(free.length)].id);
       });
       this.markOnline(c, id);
       c.send({ t: 'session', token });
@@ -385,13 +392,11 @@ export class GameServer {
         const max = Math.min(t.settings.maxSeats, t.pending?.maxSeats ?? 9);
         if (m.seat >= max) return this.err(c, 'badSeat');
         if (t.seats[m.seat]) return this.err(c, 'seatTaken');
-        const wallet = walletId(pid, room.row.currency);
-        const buyIn = Math.min(t.settings.startingStack, this.wallet.balance(wallet));
-        if (buyIn < t.settings.bigBlind) return this.err(c, 'notEnoughChips');
-        const seatAcct = seatId(room.id, pid);
+        // Room chips: the host-set starting stack, from this room session. Daily chips untouched.
+        const buyIn = t.settings.startingStack;
+        const seatAcct = room.seatAcct(pid);
         this.store.tx(() => {
-          this.wallet.ensureAccount(seatAcct, pid, 'seat', room.row.currency);
-          this.wallet.transfer('buyin', 'sit down', pid, room.id, wallet, seatAcct, buyIn);
+          this.wallet.grantRoomChips(room.id, room.session, pid, buyIn, 'sit');
           this.store.addSeat(room.id, m.seat, pid);
         });
         const r = t.sit(pid, me.name, m.seat, this.wallet.balance(seatAcct));
@@ -416,10 +421,8 @@ export class GameServer {
         const s = t.seats[i]!;
         if (s.stack > 0) return this.err(c, 'notBusted');
         if (t.hand && !t.hand.isComplete && t.hand.get(i)) return this.err(c, 'inHand');
-        const wallet = walletId(pid, room.row.currency);
-        const amt = Math.min(t.settings.startingStack, this.wallet.balance(wallet));
-        if (amt < t.settings.bigBlind) return this.err(c, 'notEnoughChips');
-        this.wallet.transfer('rebuy', 'rebuy', pid, room.id, wallet, seatId(room.id, pid), amt);
+        const amt = t.settings.startingStack;
+        this.wallet.grantRoomChips(room.id, room.session, pid, amt, 'rebuy');
         const r = t.addChips(pid, amt);
         if (!r.ok) return this.err(c, r.error);
         this.sendMe(pid);
@@ -482,7 +485,9 @@ export class GameServer {
         if (!this.shop.owns(pid, m.item)) return this.err(c, 'notOwned');
         if (!this.emoteLimiter.take(pid)) return this.err(c, 'slowDown');
         const seat = t.seatOf(pid);
-        for (const rc of room.conns) rc.send({ t: 'emote', playerId: pid, seat, item: m.item, id: randomUUID() });
+        // Host chat-mute also mutes emotes; players who blocked the sender don't get them.
+        if (this.store.member(room.id, pid)?.chat_muted) return this.err(c, 'chatMuted');
+        for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'emote', playerId: pid, seat, item: m.item, id: randomUUID() });
         return;
       }
       case 'history': {
@@ -502,6 +507,13 @@ export class GameServer {
         if (!r.ok) return this.err(c, r.error);
         this.store.saveSettings(room.id, v.value);
         c.send({ t: 'notice', code: t.pending ? 'settingsNextHand' : 'settingsSaved' });
+        return this.broadcast(room);
+      }
+      case 'endSession': {
+        if (!hostOnly()) return;
+        if (t.hand && !t.hand.isComplete) return this.err(c, 'inHand');
+        this.endSession(room);
+        for (const pc of room.conns) if (pc.playerId) this.sendMe(pc.playerId);
         return this.broadcast(room);
       }
       case 'run': {
@@ -580,15 +592,27 @@ export class GameServer {
     room.invite = { token, code, expiresAt };
   }
 
-  /** Move a player's whole seat balance back to their wallet and free the seat. */
+  /** Leaving a seat resets that player's room chips (they are never carried out). */
   private cashOut(room: Room, playerId: string) {
-    const seatAcct = seatId(room.id, playerId);
-    const bal = this.wallet.balance(seatAcct);
     this.store.tx(() => {
-      if (bal > 0) this.wallet.transfer('cashback', 'stand up', playerId, room.id, seatAcct, walletId(playerId, room.row.currency), bal);
+      this.wallet.resetRoomChips(room.id, room.session, playerId);
       this.store.deleteSeat(room.id, playerId);
     });
     this.sendMe(playerId);
+  }
+
+  /** End the room session: every seat's room chips reset, seats cleared, a new session starts. */
+  endSession(room: Room) {
+    const t = room.table;
+    this.store.tx(() => {
+      for (const a of this.store.all<{ owner: string }>("SELECT owner FROM accounts WHERE kind = 'seat' AND id LIKE ?", `seat:${room.id}:${room.session}:%`))
+        this.wallet.resetRoomChips(room.id, room.session, a.owner);
+      this.store.clearSeats(room.id);
+      room.session += 1;
+      this.store.setSession(room.id, room.session);
+    });
+    for (let i = 0; i < t.seats.length; i++) t.seats[i] = null;
+    room.running = false;
   }
 
   loadRoom(id: string): Room | null {
@@ -597,9 +621,9 @@ export class GameServer {
     const row = this.store.table(id);
     if (!row) return null;
     const room = new Room(row, this);
-    for (const s of this.store.seats(id)) {
-      room.table.seats[s.seat] = { playerId: s.player_id, name: s.name, stack: this.wallet.balance(seatId(id, s.player_id)), sittingOut: false, leaving: false };
-    }
+    room.session = row.session ?? 1;
+    // Server restart mid-session: the old session ends (room chips reset, nothing to daily).
+    this.endSession(room);
     room.table.handNo = this.store.lastHandNo(id);
     const last = this.store.hands(id, 1)[0] as HandRecord | undefined;
     if (last) room.lastRecord = last;
@@ -679,7 +703,7 @@ export class GameServer {
     const entries = [...t.handIds].map(([seat, pid]) => {
       const p = rec.players.find((x) => x.seat === seat)!;
       p.end = h.get(seat)!.stack;
-      return { account: seatId(room.id, pid), delta: p.end - p.start };
+      return { account: room.seatAcct(pid), delta: p.end - p.start };
     });
     const refunds = t.finishHand();
     rec.endedAt = this.now();
@@ -689,7 +713,7 @@ export class GameServer {
     rec.pots = h.result!.pots.map((p) => ({ amount: p.amount, winners: p.winners, handKey: p.handKey, uncalled: p.uncalled }));
     this.store.tx(() => {
       const moved = entries.filter((e) => e.delta !== 0);
-      if (moved.length) this.wallet.post('hand', `hand #${rec.handNo}`, 'system', `${room.id}#${rec.handNo}`, moved);
+      if (moved.length) this.wallet.settleHand(room.id, `${room.id}#${rec.handNo}`, [...room.lastHandIds.values()], moved);
       this.store.saveHand(room.id, rec.handNo, rec);
     });
     room.lastRecord = rec;

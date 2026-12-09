@@ -3,7 +3,9 @@ import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TableSettings } from './engine/settings.ts';
 
-export type Currency = 'PLAY' | 'REAL';
+/** PLAY = daily chips (player wallets). SESSION = room chips (one ledger per room session,
+ *  never mixes with PLAY). REAL = refused in this build. */
+export type Currency = 'PLAY' | 'REAL' | 'SESSION';
 
 export interface PlayerRow {
   id: string;
@@ -17,6 +19,7 @@ export interface TableRow {
   host_id: string;
   settings: TableSettings;
   currency: Currency;
+  session?: number;
   locked: boolean;
 }
 
@@ -42,7 +45,7 @@ export class Store {
         id TEXT PRIMARY KEY,
         owner TEXT NOT NULL,           -- player id, table id, or 'system'
         kind TEXT NOT NULL,            -- wallet | seat | issuer
-        currency TEXT NOT NULL CHECK (currency IN ('PLAY','REAL')),
+        currency TEXT NOT NULL CHECK (currency IN ('PLAY','REAL','SESSION')),
         allow_negative INTEGER NOT NULL DEFAULT 0,
         balance INTEGER NOT NULL DEFAULT 0,
         CHECK (allow_negative = 1 OR balance >= 0)
@@ -69,6 +72,7 @@ export class Store {
         settings TEXT NOT NULL,
         currency TEXT NOT NULL CHECK (currency IN ('PLAY','REAL')),
         locked INTEGER NOT NULL DEFAULT 0,
+        session INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS invites (
@@ -197,7 +201,13 @@ export class Store {
   }
   table(id: string): TableRow | undefined {
     const r = this.get<any>('SELECT * FROM tables WHERE id = ?', id);
-    return r ? { id: r.id, name: r.name, host_id: r.host_id, settings: JSON.parse(r.settings), currency: r.currency, locked: !!r.locked } : undefined;
+    return r ? { id: r.id, name: r.name, host_id: r.host_id, settings: JSON.parse(r.settings), currency: r.currency, locked: !!r.locked, session: Number(r.session) } : undefined;
+  }
+  setSession(id: string, session: number) {
+    this.run('UPDATE tables SET session = ? WHERE id = ?', session, id);
+  }
+  clearSeats(id: string) {
+    this.run('DELETE FROM seats WHERE table_id = ?', id);
   }
   saveSettings(id: string, s: TableSettings) {
     this.run('UPDATE tables SET settings = ? WHERE id = ?', JSON.stringify(s), id);

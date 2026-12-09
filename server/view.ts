@@ -27,7 +27,7 @@ export interface SeatView {
   bestCards: string[] | null;
   avatar: string;
   frame: string;
-  odds: { win: number; tie: number } | null;
+  odds: { win: number; tie: number; equity: number } | null;
 }
 
 export function buildView(room: Room, viewerId: string | null, now: number) {
@@ -79,7 +79,7 @@ export function buildView(room: Room, viewerId: string | null, now: number) {
       bestCards: best ? best.cards.map(cardToString) : null,
       avatar: cos.avatar,
       frame: cos.frame,
-      odds: eq ? { win: eq.win, tie: eq.tie } : null,
+      odds: eq ? { win: eq.win, tie: eq.tie, equity: eq.equity } : null,
     });
   }
   const meSeat = viewerId ? t.seatOf(viewerId) : -1;

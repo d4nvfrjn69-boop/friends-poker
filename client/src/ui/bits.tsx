@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { S } from '../../../shared/strings.ts';
-import { ITEM } from '../../../shared/catalog.ts';
+import { ITEM, artKey } from '../../../shared/catalog.ts';
 import { art } from './art.ts';
 
 const SUIT: Record<string, string> = { c: '♣', d: '♦', h: '♥', s: '♠' };
@@ -23,7 +23,7 @@ export function Card({ c, size = 'md', delay = 0, hi = false, dim = false }: { c
 }
 
 export function Avatar({ id, size = 40, frame }: { id: string; size?: number; frame?: string }) {
-  const url = art(id);
+  const url = art(artKey(id));
   const item = ITEM.get(id);
   return (
     <span class="ava" data-frame={frame} style={{ width: size + 'px', height: size + 'px' }}>
@@ -33,7 +33,7 @@ export function Avatar({ id, size = 40, frame }: { id: string; size?: number; fr
 }
 
 export function ItemArt({ id, cls = '' }: { id: string; cls?: string }) {
-  const url = art(id);
+  const url = art(artKey(id));
   const item = ITEM.get(id);
   return url ? <img class={'item-art ' + cls} src={url} alt="" draggable={false} /> : <span class={'item-glyph ' + cls}>{item?.glyph ?? '?'}</span>;
 }

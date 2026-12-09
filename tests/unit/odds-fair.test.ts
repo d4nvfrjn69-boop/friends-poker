@@ -143,3 +143,40 @@ describe('commit-reveal shuffle', () => {
     expect(v.ok).toBe(false);
   });
 });
+
+describe('displayed equity (win + split shares) always sums to 100', () => {
+  const cards = (s: string) => parseCards(s.match(/../g)!.join(' '));
+  const sum = (r: ReturnType<typeof allInOdds>) => r.players.reduce((a, p) => a + p.equity, 0);
+  it('3-way full split on a royal board: 33.3% each, sum 100', () => {
+    const r = allInOdds(
+      [
+        { seat: 0, hole: cards('2c3d') },
+        { seat: 1, hole: cards('4h5c') },
+        { seat: 2, hole: cards('6d7h') },
+      ],
+      cards('AsKsQsJsTs'),
+    );
+    for (const p of r.players) expect(p.equity).toBeCloseTo(100 / 3, 9);
+    expect(sum(r)).toBeCloseTo(100, 9);
+    for (const p of r.players) expect(p.win).toBe(0);
+  });
+  it('3-way partial splits (exact on the flop and turn, MC preflop) sum to 100', () => {
+    const hands = [
+      { seat: 0, hole: cards('AhKd') },
+      { seat: 2, hole: cards('AcKs') },
+      { seat: 5, hole: cards('7c7d') },
+    ];
+    const flop = allInOdds(hands, cards('Qh5s2d'));
+    expect(flop.method).toBe('exact');
+    expect(sum(flop)).toBeCloseTo(100, 9);
+    expect(flop.players[0].tie).toBeGreaterThan(0); // AK vs AK split often
+    expect(flop.players[0].equity).toBeCloseTo(flop.players[1].equity, 9);
+    expect(sum(allInOdds(hands, cards('Qh5s2dTc')))).toBeCloseTo(100, 9);
+    expect(sum(allInOdds(hands, [], 7, 5000))).toBeCloseTo(100, 6);
+  });
+  it('matches the independent cross-check: AhKh vs QsJs on Th7h2c = 86.566 / 13.434', () => {
+    const r = allInOdds([{ seat: 0, hole: cards('AhKh') }, { seat: 1, hole: cards('QsJs') }], cards('Th7h2c'));
+    expect(r.players[0].equity).toBeCloseTo(86.566, 2);
+    expect(r.players[1].equity).toBeCloseTo(13.434, 2);
+  });
+});

@@ -1,14 +1,22 @@
 // The ONLY module that moves chips. Double-entry ledger: each transaction's entries sum to
 // zero, all in one currency. Cached balances are checked against the ledger by audit().
+//
+// Two chip ledgers that NEVER mix:
+//   PLAY  = daily chips (player wallets). Cap = ECONOMY.maxChipBalance (100,000, FINAL).
+//   SESSION = room chips (one issuer + seat accounts per room session). Reset on leave /
+//             endSession / server restart. Never touch daily balances.
 import { Store, Currency } from './db.ts';
 import { currencyAllowed } from './realmoney.ts';
+import { ECONOMY } from './economy.ts';
 
 export const STARTING_CHIPS = 10000;
 export const DAILY_CHIPS = 5000;
 
 export const walletId = (playerId: string, c: Currency = 'PLAY') => `wallet:${c}:${playerId}`;
-export const seatId = (tableId: string, playerId: string) => `seat:${tableId}:${playerId}`;
-export const issuerId = (what: 'grant' | 'daily', c: Currency = 'PLAY') => `issuer:${what}:${c}`;
+/** Room-chip seat account for one room session (SESSION currency). */
+export const seatId = (tableId: string, session: number, playerId: string) => `seat:${tableId}:${session}:${playerId}`;
+export const roomIssuerId = (tableId: string, session: number) => `issuer:room:${tableId}:${session}`;
+export const issuerId = (what: 'grant' | 'daily' | 'prize', c: Currency = 'PLAY') => `issuer:${what}:${c}`;
 
 export class WalletError extends Error {
   constructor(public code: string) {
@@ -22,7 +30,9 @@ export interface Entry {
 }
 
 export class Wallet {
-  constructor(private store: Store, private now: () => number = Date.now) {}
+  /** Set only inside settleHand(): the one way chips can move between two players. */
+  private settling: string | null = null;
+  constructor(private store: Store, private now: () => number = Date.now, public maxChipBalance = ECONOMY.maxChipBalance) {}
 
   ensureAccount(id: string, owner: string, kind: 'wallet' | 'seat' | 'issuer', currency: Currency, allowNegative = false) {
     if (!currencyAllowed(currency)) throw new WalletError('realMoneyOff');
@@ -35,7 +45,7 @@ export class Wallet {
   }
 
   account(id: string) {
-    return this.store.get<{ id: string; currency: Currency; balance: number; allow_negative: number; kind: string }>('SELECT id, currency, balance, allow_negative, kind FROM accounts WHERE id = ?', id);
+    return this.store.get<{ id: string; owner: string; currency: Currency; balance: number; allow_negative: number; kind: string }>('SELECT id, owner, currency, balance, allow_negative, kind FROM accounts WHERE id = ?', id);
   }
 
   balance(id: string): number {
@@ -60,6 +70,12 @@ export class Wallet {
       const currency = accts[0].currency;
       if (accts.some((a) => a.currency !== currency)) throw new WalletError('currencyMismatch');
       if (!currencyAllowed(currency)) throw new WalletError('realMoneyOff');
+      // Room chips (SESSION) and daily chips (PLAY) never meet: the one-currency rule above
+      // refuses any posting that touches both ledgers.
+      // NO CHIP TRANSFERS BETWEEN PLAYERS outside a hand: a transaction touching accounts of
+      // two or more different players is refused unless it is the live hand's pot settlement.
+      const owners = new Set(accts.filter((a) => a.kind === 'wallet' || a.kind === 'seat').map((a) => a.owner));
+      if (owners.size > 1 && !(kind === 'hand' && this.settling !== null && this.settling === ref)) throw new WalletError('noPlayerTransfers');
       const txId = Number(this.store.run('INSERT INTO ledger_tx (kind, reason, actor, currency, ref, ts) VALUES (?, ?, ?, ?, ?, ?)', kind, reason, actor, currency, ref, this.now()).lastInsertRowid);
       for (const e of entries) {
         if (e.delta === 0) continue;
@@ -79,6 +95,56 @@ export class Wallet {
     ]);
   }
 
+  /** Room chips for a seat (host-set stack) from this room session's issuer. SESSION only. */
+  grantRoomChips(tableId: string, session: number, playerId: string, amount: number, kind: 'sit' | 'rebuy') {
+    this.ensureAccount(roomIssuerId(tableId, session), 'system', 'issuer', 'SESSION', true);
+    this.ensureAccount(seatId(tableId, session, playerId), playerId, 'seat', 'SESSION');
+    return this.transfer(kind === 'sit' ? 'roomChips' : 'roomRebuy', 'room chips', 'system', tableId, roomIssuerId(tableId, session), seatId(tableId, session, playerId), amount);
+  }
+
+  /** Reset a seat's room chips back to the room issuer (leave / session end / restart). */
+  resetRoomChips(tableId: string, session: number, playerId: string): number {
+    const acct = seatId(tableId, session, playerId);
+    const bal = this.balance(acct);
+    if (bal > 0) this.transfer('roomReset', 'room chips reset', 'system', tableId, acct, roomIssuerId(tableId, session), bal);
+    return bal;
+  }
+
+  /** Credit daily chips (PLAY) to a wallet, clipped at the cap; the clipped amount is logged. */
+  creditCapped(kind: 'daily' | 'sngPrize' | 'grant', issuer: string, playerId: string, amount: number, reason: string, ref: string | null): { credited: number; clipped: number } {
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new WalletError('badAmount');
+    const room = this.maxChipBalance - this.balance(walletId(playerId));
+    const credited = Math.max(0, Math.min(amount, room));
+    const clipped = amount - credited;
+    if (credited <= 0) throw new WalletError('atCap');
+    this.transfer(kind, clipped > 0 ? `${reason} (clipped ${clipped} at cap ${this.maxChipBalance})` : reason, 'system', ref, issuer, walletId(playerId), credited);
+    return { credited, clipped };
+  }
+
+  /** Sit & Go prize payout (play chips into the daily wallet, capped). Prizes are chips only. */
+  payPrize(tournamentRef: string, playerId: string, amount: number) {
+    this.ensureAccount(issuerId('prize'), 'system', 'issuer', 'PLAY', true);
+    return this.creditCapped('sngPrize', issuerId('prize'), playerId, amount, 'Sit & Go prize', tournamentRef);
+  }
+
+  /** Pot settlement for one finished hand: only seat accounts at that table, only players
+   *  dealt into that hand, each hand reference settled at most once. */
+  settleHand(tableId: string, handRef: string, participants: string[], entries: Entry[]): number {
+    if (!handRef.startsWith(tableId + '#')) throw new WalletError('badSettlement');
+    const who = new Set(participants);
+    for (const e of entries) {
+      const a = this.account(e.account);
+      if (!a || a.kind !== 'seat' || a.currency !== 'SESSION' || !e.account.startsWith(`seat:${tableId}:`) || !who.has(a.owner)) throw new WalletError('badSettlement');
+    }
+    if (this.store.get('SELECT id FROM ledger_tx WHERE kind = ? AND ref = ?', 'hand', handRef)) throw new WalletError('alreadySettled');
+    this.settling = handRef;
+    try {
+      return this.post('hand', 'hand ' + handRef.split('#')[1], 'system', handRef, entries);
+    } finally {
+      this.settling = null;
+    }
+  }
+
   /** New player: wallet + starting chips from the PLAY issuer. */
   openPlayer(playerId: string) {
     this.store.tx(() => {
@@ -88,9 +154,10 @@ export class Wallet {
     });
   }
 
-  daily(playerId: string, day: string) {
+  /** Free daily chips, clipped at the cap. Returns the amount credited. */
+  daily(playerId: string, day: string): number {
     this.ensureAccount(issuerId('daily'), 'system', 'issuer', 'PLAY', true);
-    this.transfer('daily', 'free daily chips ' + day, 'system', day, issuerId('daily'), walletId(playerId), DAILY_CHIPS);
+    return this.creditCapped('daily', issuerId('daily'), playerId, DAILY_CHIPS, 'free daily chips ' + day, day).credited;
   }
 
   ledgerFor(accountId: string, limit = 50) {

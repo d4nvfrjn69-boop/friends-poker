@@ -44,7 +44,7 @@ export const hooks = Object.freeze({
 
 /** Gate used by the wallet and table creation. REAL is refused while off. */
 export function currencyAllowed(c: Currency): boolean {
-  if (c === 'PLAY') return true;
+  if (c === 'PLAY' || c === 'SESSION') return true;
   return false; // REAL: always refused in this build (REAL_MONEY.enabled is the literal false)
 }
 

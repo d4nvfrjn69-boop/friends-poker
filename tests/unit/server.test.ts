@@ -324,9 +324,9 @@ describe('server-authoritative play and privacy', () => {
     const hands = store.hands(tableId);
     expect(hands.length).toBeGreaterThanOrEqual(6);
     // sum of all seat + wallet balances for PLAY players is constant (issuers net zero)
-    const players = all.map((c) => gs.wallet.balance(walletId(c.id)) + gs.wallet.balance(seatId(tableId, c.id)));
-    const issued = all.length * STARTING_CHIPS;
-    expect(players.reduce((a, b) => a + b, 0)).toBe(issued);
+    // ROOM: daily balances are untouched by play; room chips stay in the SESSION ledger.
+    for (const c of all) expect(gs.wallet.balance(walletId(c.id))).toBe(STARTING_CHIPS);
+    expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
     void sawSide;
   });
   it('commit shown before the hand, device seeds mixed in, verification passes after reveal', async () => {

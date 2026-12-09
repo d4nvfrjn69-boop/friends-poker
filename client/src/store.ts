@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { toHex } from '../../shared/fairness.ts';
 
 export const TOKEN_KEY = 'fp.session';
-export const AGE_KEY = 'fp.age18'; // stores only "yes"; never a birth date
+export const AGE_KEY = "fp.age18"; // value is only the string "yes" (one tap)
 export const MUTE_KEY = 'fp.muted';
 
 export type Route =
@@ -57,7 +57,7 @@ export interface State {
   history: { name: string; text: string; count: number } | null;
   emotes: Emote[];
   cart: string[];
-  checkoutSheet: { items: string[]; cents: number } | null;
+  checkoutSheet: { items: string[]; cents: number; kind?: 'tip' } | null;
   previewFelt: string | null;
   ageOk: boolean;
   needSignup: boolean;
@@ -234,12 +234,13 @@ function onMessage(m: any) {
       set({ history: { name: m.name, text: m.text, count: m.count } });
       return;
     case 'emote': {
+      if (state.muted.includes(m.playerId) || state.blocks.includes(m.playerId)) return; // mute/block apply to emotes
       const e = { id: m.id, seat: m.seat, item: m.item, at: Date.now() };
       set({ emotes: [...state.emotes.filter((x) => Date.now() - x.at < 2500), e] });
       return;
     }
     case 'checkoutClosed':
-      set({ checkoutSheet: { items: m.items, cents: m.cents } });
+      set({ checkoutSheet: { items: m.items, cents: m.cents, kind: m.kind === 'tip' ? 'tip' : undefined } });
       return;
   }
 }

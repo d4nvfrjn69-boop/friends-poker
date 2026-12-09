@@ -31,6 +31,8 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
   '.webmanifest': 'application/manifest+json',
   '.json': 'application/json',
   '.ico': 'image/x-icon',
@@ -92,8 +94,8 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
     const st = await stat(file);
     if (st.isFile()) return await serveFile(res, file, rel.startsWith('assets/'));
   } catch {}
-  // SPA routes: / and /t/CODE
-  if (url.pathname === '/' || /^\/t\/[A-Z0-9]{16}\/?$/.test(url.pathname) || /^\/j\/[A-Za-z0-9_-]{22}\/?$/.test(url.pathname)) {
+  // SPA routes
+  if (/^\/(shop|avatar|privacy|terms|refunds)\/?$/.test(url.pathname) || url.pathname === '/' || /^\/t\/[A-Z0-9]{16}\/?$/.test(url.pathname) || /^\/j\/[A-Za-z0-9_-]{22}\/?$/.test(url.pathname)) {
     try {
       return await serveFile(res, join(ROOT, 'index.html'), false);
     } catch {

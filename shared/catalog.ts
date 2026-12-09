@@ -20,15 +20,16 @@ export interface Item {
 const I = (id: string, slot: Slot, glyph: string, starter: boolean): Item => ({ id, slot, glyph, starter });
 
 export const CATALOG: Item[] = [
+  // Yuri's 8 adult characters (free). Style A (semi-realistic, 30-50) redo will reuse these ids.
   I('char_maya', 'avatar', 'M', true),
   I('char_kenji', 'avatar', 'K', true),
-  I('char_sofia', 'avatar', 'S', true),
-  I('char_omar', 'avatar', 'O', true),
-  I('char_ruby', 'avatar', 'R', true),
+  I('char_arthur', 'avatar', 'A', true),
+  I('char_priya', 'avatar', 'P', true),
+  I('char_diego', 'avatar', 'D', true),
+  I('char_elena', 'avatar', 'E', true),
   I('char_marcus', 'avatar', 'M', true),
-  I('char_walter', 'avatar', 'W', true),
-  I('char_jade', 'avatar', 'J', true),
-  I('char_diego', 'avatar', 'D', false),
+  I('char_hana', 'avatar', 'H', true),
+  I('char_jade', 'avatar', 'J', false), // shop-only (placeholder art until Yuri draws it)
   I('frame_simple', 'frame', '○', true),
   I('frame_neon', 'frame', '◎', false),
   I('frame_star', 'frame', '☆', true),

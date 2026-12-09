@@ -8,8 +8,9 @@ import { ChatPanel } from './Chat.tsx';
 import { VerifyPanel } from './Verify.tsx';
 import { HostPanel, InvitePanel } from './Host.tsx';
 import { HistoryPanel } from './History.tsx';
+import { SupportPanel } from './Screens.tsx';
 
-type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history';
+type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history' | 'support';
 
 function usePortrait() {
   const q = () => window.innerHeight > window.innerWidth;
@@ -51,7 +52,7 @@ function SeatTag({ s, t, me }: { s: any; t: any; me: boolean }) {
       {s.isTurn && turnLeft > 0 && <span key={`${t.handNo}-${t.hand?.toAct}-${t.hand?.street}`} class="timer" style={{ animationDuration: `${turnLeft}ms`, width: `${(100 * turnLeft) / t.hand.turnMs}%` }} />}
       {s.odds && (
         <span class="odds" data-testid={`odds-${s.seat}`}>
-          {S.oddsLine(s.odds.win, s.odds.tie)}
+          {S.oddsLine(s.odds.equity)}
         </span>
       )}
       {s.won > 0 && <span class="won-pill">+{fmtChips(s.won)}</span>}
@@ -347,7 +348,6 @@ export function TableScreen() {
               {S.deal}
             </button>
           )}
-          {t.running && !t.isHost ? null : null}
         </div>
         {t.seats.map((s: any, i: number) => {
           const k = (i - base + n) % n;
@@ -371,9 +371,11 @@ export function TableScreen() {
             <button class="btn ghost wide" onClick={() => navigate('/')}>
               {S.back}
             </button>
-            <button class="btn ghost wide" data-testid="invite-open" onClick={() => setPanel('invite')}>
-              {S.invite}
-            </button>
+            {t.isHost && (
+              <button class="btn ghost wide" data-testid="invite-open" onClick={() => setPanel('invite')}>
+                {S.invite}
+              </button>
+            )}
             {t.isHost && (
               <button class="btn ghost wide" data-testid="host-open" onClick={() => setPanel('host')}>
                 {S.hostTools}
@@ -387,6 +389,9 @@ export function TableScreen() {
             </button>
             <button class="btn ghost wide" onClick={() => navigate('/shop')}>
               {S.shopTitle}
+            </button>
+            <button class="btn ghost wide" data-testid="support-open" onClick={() => setPanel('support')}>
+              {S.support}
             </button>
             {t.isHost && t.running && (
               <button class="btn ghost wide" onClick={() => send({ t: 'run', on: false })}>
@@ -413,6 +418,7 @@ export function TableScreen() {
       {panel === 'verify' && <VerifyPanel t={t} onClose={() => setPanel(null)} />}
       {panel === 'host' && <HostPanel t={t} onClose={() => setPanel(null)} />}
       {panel === 'invite' && <InvitePanel t={t} onClose={() => setPanel(null)} />}
+      {panel === 'support' && <SupportPanel onClose={() => setPanel(null)} />}
       {panel === 'history' && <HistoryPanel onClose={() => (set({ history: null }), setPanel(null))} />}
     </div>
   );
