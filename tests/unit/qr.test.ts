@@ -280,3 +280,33 @@ describe('QR-SVG: rendering', () => {
     }
   });
 });
+
+describe('QR-PROV: provenance and license of the adapted parts', () => {
+  it('shared/qr.ts says what is adapted from qrcode-generator 1.4.4 (MIT, Arase), not just "written for this app"', () => {
+    const src = read('shared/qr.ts');
+    const head = src.slice(0, src.indexOf('export const QR_MIN_VERSION'));
+    expect(head).toMatch(/qrcode-generator 1\.4\.4 \(MIT\)/);
+    expect(head).toMatch(/Kazuhiko Arase/);
+    expect(head).toMatch(/ADAPTED/);
+    expect(head).toMatch(/licenses\/qrcode-generator-1\.4\.4-MIT\.txt/);
+    expect(head).not.toMatch(/written for this app, no dependency|independent|clean-room/i);
+    // the attribution sits at each adapted place
+    expect(src).toMatch(/ADAPTED from qrcode-generator 1\.4\.4[\s\S]{0,300}\nfunction place\(/);
+    expect(src).toMatch(/version information[^\n]*ADAPTED from qrcode-generator 1\.4\.4 setupTypeNumber/);
+  });
+  it('the full MIT text with the copyright line is in licenses/ and THIRD-PARTY.md has the row and the dev-only tools', () => {
+    const lic = read('licenses/qrcode-generator-1.4.4-MIT.txt');
+    expect(lic).toMatch(/Copyright \(c\) 2009 Kazuhiko Arase/);
+    expect(lic).toMatch(/Permission is hereby granted, free of charge/);
+    expect(lic).toMatch(/The above copyright notice and this permission notice shall be included in all\s+copies or substantial portions of the Software\./);
+    expect(lic).toMatch(/THE SOFTWARE IS PROVIDED "AS IS"/);
+    const tp = read('THIRD-PARTY.md');
+    expect(tp).toMatch(/\| qrcode-generator [^\n]*\| 1\.4\.4 \| MIT/);
+    expect(tp).toMatch(/zbar-tools/);
+    expect(tp).toMatch(/qrencode/);
+    expect(tp).toMatch(/libqrencode 4\.1\.1/);
+    expect(tp).toMatch(/tests\/vectors\/qr-golden\.json/);
+    expect(tp).toMatch(/tools\/gen-qr-golden\.py/);
+    expect(tp).toMatch(/not shipped/i);
+  });
+});

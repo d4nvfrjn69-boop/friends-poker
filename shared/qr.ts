@@ -1,7 +1,37 @@
-// QR Code generator (ISO/IEC 18004), written for this app: no dependency, no network, no canvas.
-// Byte mode only, error-correction level M, versions 1-10 (up to 213 bytes). The smallest version that fits is
-// chosen automatically. Input that does not fit returns null (fail closed: callers show no QR at all).
-// Render with qrPath()/qrSvg(): dark modules on white with the 4-module quiet zone the standard asks for.
+/*! QR Code generator (ISO/IEC 18004) for this app: no dependency, no network, no canvas.
+ *  Byte mode only, error-correction level M, versions 1-10 (up to 213 bytes). The smallest version that fits is
+ *  chosen automatically. Input that does not fit returns null (fail closed: callers show no QR at all).
+ *  Render with qrPath()/qrSvg(): dark modules on white with the 4-module quiet zone the standard asks for.
+ *
+ *  Provenance (be exact about it): this file was written for this app, with these parts ADAPTED from
+ *  qrcode-generator 1.4.4 (MIT), Copyright (c) 2009 Kazuhiko Arase, https://github.com/kazuhikoarase/qrcode-generator
+ *  (qrcode.js): (1) the zig-zag data placement in place() (mapData, qrcode.js:216-265), (2) the format-information
+ *  module placement in place() (setupTypeInfo, qrcode.js:179-212) and (3) the version-information module placement in
+ *  baseMatrix() (setupTypeNumber, qrcode.js:164-177). The MIT license text is in licenses/qrcode-generator-1.4.4-MIT.txt
+ *  and must stay with this file. Everything else (GF(256) and Reed-Solomon, bitstream, block interleaving, penalty
+ *  scoring, version pick, SVG output) is our own code written from ISO/IEC 18004; the block, alignment and BCH tables
+ *  and the eight mask formulas are standard published constants of that specification.
+ *
+ *  qrcode-generator 1.4.4 license (kept here because parts of this file are adapted from it):
+ *  Copyright (c) 2009 Kazuhiko Arase
+ *
+ *  Permission is hereby granted, free of charge, to any person obtaining a copy of
+ *  this software and associated documentation files (the "Software"), to deal in
+ *  the Software without restriction, including without limitation the rights to
+ *  use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+ *  the Software, and to permit persons to whom the Software is furnished to do so,
+ *  subject to the following conditions:
+ *
+ *  The above copyright notice and this permission notice shall be included in all
+ *  copies or substantial portions of the Software.
+ *
+ *  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ *  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+ *  FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+ *  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+ *  IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+ *  CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
 
 export const QR_MIN_VERSION = 1;
 export const QR_MAX_VERSION = 10;
@@ -170,7 +200,7 @@ function baseMatrix(version: number): Cell[][] {
     set(n - 1 - i, 8, false);
   }
   set(n - 8, 8, true);
-  // version information (versions 7+), two 6x3 blocks
+  // version information (versions 7+), two 6x3 blocks; placement ADAPTED from qrcode-generator 1.4.4 setupTypeNumber (MIT, (c) 2009 Kazuhiko Arase)
   if (version >= 7) {
     const vb = versionBits(version);
     for (let i = 0; i < 18; i++) {
@@ -193,6 +223,9 @@ const MASKS: ((r: number, c: number) => boolean)[] = [
   (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
 ];
 
+// ADAPTED from qrcode-generator 1.4.4 (MIT, Copyright (c) 2009 Kazuhiko Arase): the data placement loop below follows
+// mapData (qrcode.js:216-265) and the format-information placement follows setupTypeInfo (qrcode.js:179-212),
+// including its index arithmetic. See the header and licenses/qrcode-generator-1.4.4-MIT.txt.
 function place(base: Cell[][], codewords: number[], mask: number, version: number): boolean[][] {
   const n = base.length;
   const m = base.map((row) => row.slice());

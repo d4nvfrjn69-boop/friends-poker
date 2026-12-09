@@ -9,6 +9,22 @@ License texts: `licenses/`.
 |---|---|---|---|---|
 | preact | 10.29.8 | MIT | https://github.com/preactjs/preact | OK by Paul (r1) |
 | ws | 8.23.1 | MIT | https://github.com/websockets/ws | OK by Paul (r1) |
+| qrcode-generator (adapted code in shared/qr.ts; not installed as a package) | 1.4.4 | MIT, Copyright (c) 2009 Kazuhiko Arase | https://github.com/kazuhikoarase/qrcode-generator | Attribution and notice kept: licenses/qrcode-generator-1.4.4-MIT.txt; details in the QR provenance section below. Not a dependency in package.json. |
+
+### QR generator provenance (`shared/qr.ts`, shipped in the client bundle)
+`shared/qr.ts` was written for this app (no npm dependency), but three parts are **adapted from qrcode-generator 1.4.4** (MIT, Copyright (c) 2009 Kazuhiko Arase, `qrcode.js`) and are attributed in the file header and at each place:
+- the zig-zag data placement in `place()` (qrcode.js `mapData`, lines 216-265),
+- the format-information module placement in `place()` (qrcode.js `setupTypeInfo`, lines 179-212, including its index arithmetic),
+- the version-information module placement in `baseMatrix()` (qrcode.js `setupTypeNumber`, lines 164-177).
+
+Everything else in `shared/qr.ts` (GF(256) and Reed-Solomon, byte-mode bitstream, block interleaving, penalty scoring and mask choice, version pick, SVG output) is our own code written from ISO/IEC 18004. The error-correction block table, the alignment-pattern table, the BCH generator constants and the eight mask formulas are published constants of that standard, not anyone's code. The MIT copyright and permission notice is kept in `licenses/qrcode-generator-1.4.4-MIT.txt`. I compared the rest of the file against qrcode.js 1.4.4 for other close copying and found none beyond standard geometry (timing-pattern range, the always-dark module position) and the standard constants above; the penalty scoring, Reed-Solomon, bitstream, interleaving and alignment-pattern code are structured differently there.
+
+### Dev-only system tools and test data for the QR code (not shipped, not dependencies)
+| Item | Version | License | Use |
+|---|---|---|---|
+| zbar-tools (`zbarimg`) | 0.23.93-8 (apt) | LGPL-2.1 (per its Debian copyright file) | decodes rendered QR images in `tools/qr-roundtrip.ts` and in the e2e. A system tool installed with apt; never in package.json, the pack's node_modules or www/. If it is missing, the round-trip script exits 2 and the e2e records the decode as skipped. |
+| qrencode / libqrencode | 4.1.1-2 (apt) | LGPL-2.1+ (per its Debian copyright file) | system tool used only by `tools/gen-qr-golden.py` to create the golden test vectors. Not shipped, not linked, not run by the app. |
+| `tests/vectors/qr-golden.json` | generated with libqrencode 4.1.1 | generated data | 24 reference QR symbols (module matrices) for fixed test inputs, used by `tests/unit/qr.test.ts`; regenerate with `tools/gen-qr-golden.py`. |
 
 ## Build and test tools (not shipped to players)
 | Package | Version | License | URL |
