@@ -157,6 +157,11 @@ function onRoute() {
 }
 window.addEventListener('popstate', onRoute);
 
+// Set when a socket reopens while we are already signed in. The server only puts a socket in a
+// table's connections on openTable, so after a reconnect the first `me` reply to our hello must
+// re-open the current table, or the player sits in a stale view and receives no updates.
+let rejoinOnMe = false;
+
 function afterSignedIn() {
   const r = state.route;
   if (r.name === 'table') send({ t: 'openTable', id: r.id });
@@ -181,8 +186,10 @@ function onMessage(m: any) {
       return;
     case 'me': {
       const first = !state.me;
+      const rejoin = rejoinOnMe;
+      rejoinOnMe = false;
       set({ me: m.me, needSignup: false });
-      if (first) afterSignedIn();
+      if (first || rejoin) afterSignedIn();
       return;
     }
     case 'table': {
@@ -266,6 +273,7 @@ export function connect() {
     lastSeedCommit = '';
     set({ conn: 'open' });
     const token = ls.get(TOKEN_KEY);
+    rejoinOnMe = !!(token && state.me);
     if (token) send({ t: 'hello', token });
     else set({ needSignup: true });
   };
