@@ -18,6 +18,10 @@ const gs = new GameServer(store, {
   timeZone: process.env.POKER_TZ ?? 'America/Los_Angeles',
   resultMs: Number(process.env.POKER_RESULT_MS ?? 4500),
   startMs: Number(process.env.POKER_START_MS ?? 1500),
+  runoutMs: Number(process.env.POKER_RUNOUT_MS ?? 1600),
+  graceMs: Number(process.env.POKER_GRACE_MS ?? 45000),
+  signupsPerIpPerDay: Number(process.env.POKER_SIGNUPS_PER_IP ?? 8),
+  dailyPerIpPerDay: Number(process.env.POKER_DAILY_PER_IP ?? 5),
   log: (...a) => console.error(...a),
 });
 
@@ -62,11 +66,11 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
     }
     if (url.pathname === '/__test/expire') {
       const room = gs.rooms.get(url.searchParams.get('code') ?? '');
-      res.writeHead(200).end(JSON.stringify({ expired: room ? gs.expireTurn(room) : false }));
+      res.writeHead(200).end(JSON.stringify({ expired: room ? gs.expireTurn(room, url.searchParams.get('force') === '1') : false }));
       return;
     }
     if (url.pathname === '/__test/chips') {
-      res.writeHead(200).end(JSON.stringify({ total: store.totalChips() }));
+      res.writeHead(200).end(JSON.stringify(gs.wallet.audit()));
       return;
     }
   }
@@ -89,7 +93,7 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
     if (st.isFile()) return await serveFile(res, file, rel.startsWith('assets/'));
   } catch {}
   // SPA routes: / and /t/CODE
-  if (url.pathname === '/' || /^\/t\/[A-Za-z0-9]{6}\/?$/.test(url.pathname)) {
+  if (url.pathname === '/' || /^\/t\/[A-Z0-9]{16}\/?$/.test(url.pathname) || /^\/j\/[A-Za-z0-9_-]{22}\/?$/.test(url.pathname)) {
     try {
       return await serveFile(res, join(ROOT, 'index.html'), false);
     } catch {
@@ -147,6 +151,18 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('error', () => {});
   });
 });
+
+// Daily backups (one copy per day in data/backups/, never deleted automatically).
+const doBackup = () => {
+  try {
+    const f = store.backup(gs.today());
+    if (f) console.log('backup written', f);
+  } catch (e) {
+    console.error('backup failed', e);
+  }
+};
+doBackup();
+setInterval(doBackup, 3600000).unref();
 
 server.listen(PORT, HOST, () => {
   console.log(`Play-money poker running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (play money only, no cash value)`);

@@ -1,21 +1,30 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { TableSettings } from './engine/settings.ts';
 
-export const STARTING_CHIPS = 10000;
-export const DAILY_CHIPS = 5000;
+export type Currency = 'PLAY' | 'REAL';
 
 export interface PlayerRow {
   id: string;
   name: string;
-  chips: number;
-  last_daily: string | null;
+  created_at: number;
 }
+
+export interface TableRow {
+  id: string;
+  name: string;
+  host_id: string;
+  settings: TableSettings;
+  currency: Currency;
+  locked: boolean;
+}
+
+export type MemberStatus = 'approved' | 'pending' | 'banned';
 
 export class Store {
   db: DatabaseSync;
-  constructor(file: string) {
+  constructor(public file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec(`
@@ -25,123 +34,298 @@ export class Store {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         token_hash TEXT NOT NULL UNIQUE,
-        chips INTEGER NOT NULL CHECK (chips >= 0),
-        last_daily TEXT,
+        created_ip TEXT NOT NULL,
         created_at INTEGER NOT NULL
+      );
+      -- Double-entry ledger. Every chip movement is one ledger_tx whose entries sum to zero.
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,           -- player id, table id, or 'system'
+        kind TEXT NOT NULL,            -- wallet | seat | issuer
+        currency TEXT NOT NULL CHECK (currency IN ('PLAY','REAL')),
+        allow_negative INTEGER NOT NULL DEFAULT 0,
+        balance INTEGER NOT NULL DEFAULT 0,
+        CHECK (allow_negative = 1 OR balance >= 0)
+      );
+      CREATE TABLE IF NOT EXISTS ledger_tx (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,            -- what: grant | daily | buyin | cashback | hand | rebuy
+        reason TEXT NOT NULL,          -- why (human readable)
+        actor TEXT NOT NULL,           -- who caused it
+        currency TEXT NOT NULL,
+        ref TEXT,                      -- table id / hand number
+        ts INTEGER NOT NULL            -- when
+      );
+      CREATE TABLE IF NOT EXISTS ledger_entries (
+        tx_id INTEGER NOT NULL REFERENCES ledger_tx(id),
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        delta INTEGER NOT NULL,
+        currency TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS tables (
-        code TEXT PRIMARY KEY,
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
         host_id TEXT NOT NULL REFERENCES players(id),
         settings TEXT NOT NULL,
+        currency TEXT NOT NULL CHECK (currency IN ('PLAY','REAL')),
+        locked INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS invites (
+        token_hash TEXT PRIMARY KEY,
+        code_hash TEXT NOT NULL UNIQUE,
+        table_id TEXT NOT NULL REFERENCES tables(id),
+        expires_at INTEGER NOT NULL,
+        revoked INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS members (
+        table_id TEXT NOT NULL REFERENCES tables(id),
+        player_id TEXT NOT NULL REFERENCES players(id),
+        status TEXT NOT NULL,
+        chat_muted INTEGER NOT NULL DEFAULT 0,
+        requested_at INTEGER NOT NULL,
+        PRIMARY KEY (table_id, player_id)
+      );
       CREATE TABLE IF NOT EXISTS seats (
-        table_code TEXT NOT NULL REFERENCES tables(code),
+        table_id TEXT NOT NULL REFERENCES tables(id),
         seat INTEGER NOT NULL,
         player_id TEXT NOT NULL REFERENCES players(id),
-        stack INTEGER NOT NULL CHECK (stack >= 0),
-        PRIMARY KEY (table_code, seat),
-        UNIQUE (table_code, player_id)
+        PRIMARY KEY (table_id, seat),
+        UNIQUE (table_id, player_id)
       );
       CREATE TABLE IF NOT EXISTS chat (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        table_code TEXT NOT NULL REFERENCES tables(code),
+        table_id TEXT NOT NULL REFERENCES tables(id),
         player_id TEXT NOT NULL,
         name TEXT NOT NULL,
         text TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        removed INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        table_id TEXT NOT NULL,
+        reporter TEXT NOT NULL,
+        target TEXT NOT NULL,
+        chat_id INTEGER,
         ts INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS blocks (
+        player_id TEXT NOT NULL,
+        blocked_id TEXT NOT NULL,
+        PRIMARY KEY (player_id, blocked_id)
+      );
+      CREATE TABLE IF NOT EXISTS hands (
+        table_id TEXT NOT NULL,
+        hand_no INTEGER NOT NULL,
+        ended_at INTEGER NOT NULL,
+        log TEXT NOT NULL,
+        PRIMARY KEY (table_id, hand_no)
+      );
+      CREATE TABLE IF NOT EXISTS daily_claims (
+        player_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        ip TEXT NOT NULL,
+        PRIMARY KEY (player_id, day)
+      );
+      CREATE TABLE IF NOT EXISTS items (
+        player_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        acquired_at INTEGER NOT NULL,
+        PRIMARY KEY (player_id, item_id)
+      );
+      CREATE TABLE IF NOT EXISTS equipped (
+        player_id TEXT NOT NULL,
+        slot TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        PRIMARY KEY (player_id, slot)
+      );
+      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     `);
   }
 
+  private depth = 0;
+  /** Nested-safe transaction (savepoints). */
   tx<T>(fn: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
+    const sp = 'sp' + this.depth;
+    this.db.exec(this.depth === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${sp}`);
+    this.depth++;
     try {
       const r = fn();
-      this.db.exec('COMMIT');
+      this.depth--;
+      this.db.exec(this.depth === 0 ? 'COMMIT' : `RELEASE ${sp}`);
       return r;
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      this.depth--;
+      this.db.exec(this.depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
       throw e;
     }
   }
 
-  createPlayer(id: string, name: string, tokenHash: string): PlayerRow {
-    this.db.prepare('INSERT INTO players (id, name, token_hash, chips, last_daily, created_at) VALUES (?, ?, ?, ?, NULL, ?)')
-      .run(id, name, tokenHash, STARTING_CHIPS, Date.now());
+  get<T>(sql: string, ...a: any[]): T | undefined {
+    return this.db.prepare(sql).get(...a) as T | undefined;
+  }
+  all<T>(sql: string, ...a: any[]): T[] {
+    return this.db.prepare(sql).all(...a) as T[];
+  }
+  run(sql: string, ...a: any[]) {
+    return this.db.prepare(sql).run(...a);
+  }
+
+  // ---- players ----
+  createPlayer(id: string, name: string, tokenHash: string, ip: string): PlayerRow {
+    this.run('INSERT INTO players (id, name, token_hash, created_ip, created_at) VALUES (?, ?, ?, ?, ?)', id, name, tokenHash, ip, Date.now());
     return this.player(id)!;
   }
-
-  player(id: string): PlayerRow | undefined {
-    return this.db.prepare('SELECT id, name, chips, last_daily FROM players WHERE id = ?').get(id) as PlayerRow | undefined;
+  player(id: string) {
+    return this.get<PlayerRow>('SELECT id, name, created_at FROM players WHERE id = ?', id);
   }
-
-  playerByTokenHash(h: string): PlayerRow | undefined {
-    return this.db.prepare('SELECT id, name, chips, last_daily FROM players WHERE token_hash = ?').get(h) as PlayerRow | undefined;
+  playerByTokenHash(h: string) {
+    return this.get<PlayerRow>('SELECT id, name, created_at FROM players WHERE token_hash = ?', h);
   }
-
+  signupsFromIpSince(ip: string, since: number): number {
+    return Number(this.get<any>('SELECT COUNT(*) AS n FROM players WHERE created_ip = ? AND created_at >= ?', ip, since)!.n);
+  }
   rename(id: string, name: string) {
-    this.db.prepare('UPDATE players SET name = ? WHERE id = ?').run(name, id);
+    this.run('UPDATE players SET name = ? WHERE id = ?', name, id);
   }
 
-  /** Adjust wallet; refuses to go negative. */
-  addChips(id: string, delta: number) {
-    if (!Number.isSafeInteger(delta)) throw new Error('bad delta');
-    const r = this.db.prepare('UPDATE players SET chips = chips + ? WHERE id = ? AND chips + ? >= 0').run(delta, id, delta);
-    if (r.changes !== 1) throw new Error('wallet update refused');
+  // ---- tables ----
+  createTable(id: string, name: string, hostId: string, settings: TableSettings, currency: Currency) {
+    this.run('INSERT INTO tables (id, name, host_id, settings, currency, locked, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)', id, name, hostId, JSON.stringify(settings), currency, Date.now());
+  }
+  table(id: string): TableRow | undefined {
+    const r = this.get<any>('SELECT * FROM tables WHERE id = ?', id);
+    return r ? { id: r.id, name: r.name, host_id: r.host_id, settings: JSON.parse(r.settings), currency: r.currency, locked: !!r.locked } : undefined;
+  }
+  saveSettings(id: string, s: TableSettings) {
+    this.run('UPDATE tables SET settings = ? WHERE id = ?', JSON.stringify(s), id);
+  }
+  setLocked(id: string, locked: boolean) {
+    this.run('UPDATE tables SET locked = ? WHERE id = ?', locked ? 1 : 0, id);
+  }
+  tablesFor(playerId: string) {
+    return this.all<any>(`SELECT t.id, t.name, t.host_id = ? AS host, m.status FROM tables t JOIN members m ON m.table_id = t.id AND m.player_id = ?
+      WHERE m.status IN ('approved','pending') ORDER BY t.created_at DESC LIMIT 12`, playerId, playerId)
+      .map((r) => ({ id: r.id as string, name: r.name as string, host: !!r.host, status: r.status as MemberStatus }));
   }
 
-  setLastDaily(id: string, day: string) {
-    this.db.prepare('UPDATE players SET last_daily = ? WHERE id = ?').run(day, id);
+  // ---- invites ----
+  addInvite(tokenHash: string, codeHash: string, tableId: string, expiresAt: number) {
+    this.run('UPDATE invites SET revoked = 1 WHERE table_id = ?', tableId);
+    this.run('INSERT INTO invites (token_hash, code_hash, table_id, expires_at) VALUES (?, ?, ?, ?)', tokenHash, codeHash, tableId, expiresAt);
+  }
+  inviteBy(field: 'token_hash' | 'code_hash', h: string) {
+    return this.get<{ table_id: string; expires_at: number; revoked: number }>(`SELECT table_id, expires_at, revoked FROM invites WHERE ${field} = ?`, h);
   }
 
-  createTable(code: string, hostId: string, settings: TableSettings) {
-    this.db.prepare('INSERT INTO tables (code, host_id, settings, created_at) VALUES (?, ?, ?, ?)').run(code, hostId, JSON.stringify(settings), Date.now());
+  // ---- members ----
+  member(tableId: string, playerId: string) {
+    return this.get<{ status: MemberStatus; chat_muted: number }>('SELECT status, chat_muted FROM members WHERE table_id = ? AND player_id = ?', tableId, playerId);
+  }
+  setMember(tableId: string, playerId: string, status: MemberStatus) {
+    this.run(`INSERT INTO members (table_id, player_id, status, requested_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(table_id, player_id) DO UPDATE SET status = excluded.status`, tableId, playerId, status, Date.now());
+  }
+  removeMember(tableId: string, playerId: string) {
+    this.run('DELETE FROM members WHERE table_id = ? AND player_id = ?', tableId, playerId);
+  }
+  setChatMuted(tableId: string, playerId: string, muted: boolean) {
+    this.run('UPDATE members SET chat_muted = ? WHERE table_id = ? AND player_id = ?', muted ? 1 : 0, tableId, playerId);
+  }
+  members(tableId: string) {
+    return this.all<{ player_id: string; name: string; status: MemberStatus; chat_muted: number }>(
+      'SELECT m.player_id, p.name, m.status, m.chat_muted FROM members m JOIN players p ON p.id = m.player_id WHERE m.table_id = ? ORDER BY m.requested_at', tableId);
   }
 
-  table(code: string): { code: string; host_id: string; settings: TableSettings } | undefined {
-    const r = this.db.prepare('SELECT code, host_id, settings FROM tables WHERE code = ?').get(code) as any;
-    return r ? { code: r.code, host_id: r.host_id, settings: JSON.parse(r.settings) } : undefined;
+  // ---- seats ----
+  seats(tableId: string) {
+    return this.all<{ seat: number; player_id: string; name: string }>('SELECT s.seat, s.player_id, p.name FROM seats s JOIN players p ON p.id = s.player_id WHERE s.table_id = ?', tableId);
+  }
+  addSeat(tableId: string, seat: number, playerId: string) {
+    this.run('INSERT INTO seats (table_id, seat, player_id) VALUES (?, ?, ?)', tableId, seat, playerId);
+  }
+  deleteSeat(tableId: string, playerId: string) {
+    this.run('DELETE FROM seats WHERE table_id = ? AND player_id = ?', tableId, playerId);
   }
 
-  saveSettings(code: string, s: TableSettings) {
-    this.db.prepare('UPDATE tables SET settings = ? WHERE code = ?').run(JSON.stringify(s), code);
+  // ---- chat / moderation ----
+  addChat(tableId: string, playerId: string, name: string, text: string, ts: number): number {
+    return Number(this.run('INSERT INTO chat (table_id, player_id, name, text, ts) VALUES (?, ?, ?, ?, ?)', tableId, playerId, name, text, ts).lastInsertRowid);
   }
-
-  seats(code: string): { seat: number; player_id: string; stack: number; name: string }[] {
-    return this.db.prepare('SELECT s.seat, s.player_id, s.stack, p.name FROM seats s JOIN players p ON p.id = s.player_id WHERE s.table_code = ?').all(code) as any;
+  chatById(id: number) {
+    return this.get<{ id: number; table_id: string; player_id: string }>('SELECT id, table_id, player_id FROM chat WHERE id = ?', id);
   }
-
-  upsertSeat(code: string, seat: number, playerId: string, stack: number) {
-    this.db.prepare('INSERT INTO seats (table_code, seat, player_id, stack) VALUES (?, ?, ?, ?) ON CONFLICT(table_code, seat) DO UPDATE SET player_id = excluded.player_id, stack = excluded.stack')
-      .run(code, seat, playerId, stack);
+  removeChat(id: number) {
+    this.run('UPDATE chat SET removed = 1 WHERE id = ?', id);
   }
-
-  deleteSeat(code: string, playerId: string) {
-    this.db.prepare('DELETE FROM seats WHERE table_code = ? AND player_id = ?').run(code, playerId);
-  }
-
-  tablesFor(playerId: string): { code: string; host: boolean; seated: boolean }[] {
-    return this.db.prepare(`
-      SELECT t.code, t.host_id = ? AS host, EXISTS(SELECT 1 FROM seats s WHERE s.table_code = t.code AND s.player_id = ?) AS seated
-      FROM tables t WHERE t.host_id = ? OR EXISTS(SELECT 1 FROM seats s WHERE s.table_code = t.code AND s.player_id = ?)
-      ORDER BY t.created_at DESC LIMIT 10`).all(playerId, playerId, playerId, playerId).map((r: any) => ({ code: r.code, host: !!r.host, seated: !!r.seated }));
-  }
-
-  addChat(code: string, playerId: string, name: string, text: string, ts: number): number {
-    const r = this.db.prepare('INSERT INTO chat (table_code, player_id, name, text, ts) VALUES (?, ?, ?, ?, ?)').run(code, playerId, name, text, ts);
-    return Number(r.lastInsertRowid);
-  }
-
-  recentChat(code: string, n = 50): { id: number; player_id: string; name: string; text: string; ts: number }[] {
-    const rows = this.db.prepare('SELECT id, player_id, name, text, ts FROM chat WHERE table_code = ? ORDER BY id DESC LIMIT ?').all(code, n) as any[];
+  recentChat(tableId: string, n = 60) {
+    const rows = this.all<{ id: number; player_id: string; name: string; text: string; ts: number }>(
+      'SELECT id, player_id, name, text, ts FROM chat WHERE table_id = ? AND removed = 0 ORDER BY id DESC LIMIT ?', tableId, n);
     return rows.reverse();
   }
+  addReport(tableId: string, reporter: string, target: string, chatId: number | null) {
+    this.run('INSERT INTO reports (table_id, reporter, target, chat_id, ts) VALUES (?, ?, ?, ?, ?)', tableId, reporter, target, chatId, Date.now());
+  }
+  reports(tableId: string) {
+    return this.all<{ id: number; reporter: string; target: string; chat_id: number | null; ts: number; text: string | null }>(
+      `SELECT r.id, r.reporter, r.target, r.chat_id, r.ts, c.text FROM reports r LEFT JOIN chat c ON c.id = r.chat_id WHERE r.table_id = ? ORDER BY r.id DESC LIMIT 30`, tableId);
+  }
+  setBlock(playerId: string, blocked: string, on: boolean) {
+    if (on) this.run('INSERT OR IGNORE INTO blocks (player_id, blocked_id) VALUES (?, ?)', playerId, blocked);
+    else this.run('DELETE FROM blocks WHERE player_id = ? AND blocked_id = ?', playerId, blocked);
+  }
+  blockedBy(playerId: string): Set<string> {
+    return new Set(this.all<{ blocked_id: string }>('SELECT blocked_id FROM blocks WHERE player_id = ?', playerId).map((r) => r.blocked_id));
+  }
 
-  /** Sum of all chips in wallets and seats (for conservation checks). */
-  totalChips(): number {
-    const a = (this.db.prepare('SELECT COALESCE(SUM(chips),0) AS c FROM players').get() as any).c;
-    const b = (this.db.prepare('SELECT COALESCE(SUM(stack),0) AS c FROM seats').get() as any).c;
-    return Number(a) + Number(b);
+  // ---- hand history ----
+  saveHand(tableId: string, handNo: number, log: object) {
+    this.run('INSERT OR REPLACE INTO hands (table_id, hand_no, ended_at, log) VALUES (?, ?, ?, ?)', tableId, handNo, Date.now(), JSON.stringify(log));
+  }
+  hands(tableId: string, limit = 500): any[] {
+    return this.all<{ log: string }>('SELECT log FROM hands WHERE table_id = ? ORDER BY hand_no DESC LIMIT ?', tableId, limit).map((r) => JSON.parse(r.log)).reverse();
+  }
+  lastHandNo(tableId: string): number {
+    return Number(this.get<any>('SELECT COALESCE(MAX(hand_no), 0) AS n FROM hands WHERE table_id = ?', tableId)!.n);
+  }
+
+  // ---- daily ----
+  dailyClaimsFromIp(ip: string, day: string): number {
+    return Number(this.get<any>('SELECT COUNT(*) AS n FROM daily_claims WHERE ip = ? AND day = ?', ip, day)!.n);
+  }
+  lastDaily(playerId: string): string | null {
+    return (this.get<any>('SELECT MAX(day) AS d FROM daily_claims WHERE player_id = ?', playerId)?.d as string | null) ?? null;
+  }
+  recordDaily(playerId: string, day: string, ip: string) {
+    this.run('INSERT INTO daily_claims (player_id, day, ip) VALUES (?, ?, ?)', playerId, day, ip);
+  }
+
+  // ---- cosmetics ----
+  grantItem(playerId: string, itemId: string, source: string) {
+    this.run('INSERT OR IGNORE INTO items (player_id, item_id, source, acquired_at) VALUES (?, ?, ?, ?)', playerId, itemId, source, Date.now());
+  }
+  ownedItems(playerId: string): string[] {
+    return this.all<{ item_id: string }>('SELECT item_id FROM items WHERE player_id = ? ORDER BY acquired_at', playerId).map((r) => r.item_id);
+  }
+  equip(playerId: string, slot: string, itemId: string) {
+    this.run('INSERT INTO equipped (player_id, slot, item_id) VALUES (?, ?, ?) ON CONFLICT(player_id, slot) DO UPDATE SET item_id = excluded.item_id', playerId, slot, itemId);
+  }
+  equipped(playerId: string): Record<string, string> {
+    const o: Record<string, string> = {};
+    for (const r of this.all<{ slot: string; item_id: string }>('SELECT slot, item_id FROM equipped WHERE player_id = ?', playerId)) o[r.slot] = r.item_id;
+    return o;
+  }
+
+  /** Daily backup: copies the database once per day into data/backups/. Never deletes. */
+  backup(day: string): string | null {
+    if (this.file === ':memory:') return null;
+    const dir = join(dirname(this.file), 'backups');
+    mkdirSync(dir, { recursive: true });
+    const target = join(dir, `poker-${day}.db`);
+    if (existsSync(target)) return null;
+    this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+    return target;
   }
 }

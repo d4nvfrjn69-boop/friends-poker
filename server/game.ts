@@ -1,13 +1,23 @@
-// Authoritative game server: rooms, sessions, timers. Transport-agnostic (see main.ts).
+// Authoritative game server: rooms, sessions, invites, moderation, timers, fairness.
+// Transport-agnostic (see main.ts). The server decides everything; clients only ask.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Table } from './engine/table.ts';
-import { shuffledDeck } from './engine/cards.ts';
-import { validateSettings, DEFAULT_SETTINGS, TableSettings } from './engine/settings.ts';
-import { Store, PlayerRow } from './db.ts';
+import { cardToString } from './engine/cards.ts';
+import { validateSettings, DEFAULT_SETTINGS } from './engine/settings.ts';
+import { allInOdds, OddsResult } from './engine/odds.ts';
+import { Store, Currency, TableRow } from './db.ts';
+import { Wallet, WalletError, walletId, seatId } from './wallet.ts';
 import { claimDaily, canClaim, dayKey } from './daily.ts';
-import { parseClientMsg, cleanName, cleanChat, ClientMsg } from './validate.ts';
+import { parseClientMsg, cleanName, cleanTableName, cleanChat, ClientMsg, ID_ALPHABET } from './validate.ts';
 import { Bucket, KeyedLimiter } from './ratelimit.ts';
 import { buildView } from './view.ts';
+import { deckFor, newServerSeed, commitOf } from './fair.ts';
+import { HandRecord, historyText } from './history.ts';
+import { fairPlayFlags } from './collusion.ts';
+import { Shop } from './shop.ts';
+import { ITEM } from '../shared/catalog.ts';
+import { maskBadWords } from '../shared/filter.ts';
+import { currencyAllowed } from './realmoney.ts';
 
 export interface Conn {
   id: string;
@@ -25,11 +35,20 @@ export interface GameOptions {
   timeZone?: string;
   resultMs?: number;
   startMs?: number;
+  runoutMs?: number;
+  graceMs?: number; // reconnect grace before a disconnected player's turn is auto-played
+  inviteHours?: number;
+  signupsPerIpPerDay?: number;
+  dailyPerIpPerDay?: number;
   log?: (...a: unknown[]) => void;
 }
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
+const randomId = (n: number) => Array.from({ length: n }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
+
+interface CurrentHand {
+  record: HandRecord;
+}
 
 export class Room {
   table: Table;
@@ -39,10 +58,26 @@ export class Room {
   turnTimer: NodeJS.Timeout | null = null;
   timerKey = '';
   nextTimer: NodeJS.Timeout | null = null;
+  runoutTimer: NodeJS.Timeout | null = null;
   lastHandIds = new Map<number, string>();
   timeouts = new Map<string, number>();
-  constructor(public code: string, public hostId: string, settings: TableSettings, private gs: GameServer) {
-    this.table = new Table(settings);
+  awayReason = new Map<string, 'disconnect' | 'timeouts'>();
+  nextSeed = newServerSeed();
+  nextCommit = commitOf(this.nextSeed);
+  clientSeeds = new Map<string, { commit: string; seed: string }>();
+  current: CurrentHand | null = null;
+  lastRecord: HandRecord | null = null;
+  odds: OddsResult | null = null;
+  oddsBoard = -1;
+  invite: { token: string; code: string; expiresAt: number } | null = null;
+  constructor(public row: TableRow, private gs: GameServer) {
+    this.table = new Table(row.settings);
+  }
+  get id() {
+    return this.row.id;
+  }
+  get hostId() {
+    return this.row.host_id;
   }
   isConnected(playerId: string): boolean {
     return this.gs.isOnline(playerId);
@@ -52,17 +87,32 @@ export class Room {
     for (const s of this.table.seats) if (s) ids.delete(s.playerId);
     return ids.size;
   }
+  cosmetics(playerId: string) {
+    return this.gs.shop.locker(playerId).equipped;
+  }
+  pendingRequests() {
+    return this.gs.store.members(this.id).filter((m) => m.status === 'pending').map((m) => ({ playerId: m.player_id, name: m.name }));
+  }
+  memberList() {
+    return this.gs.store.members(this.id).filter((m) => m.status !== 'pending').map((m) => ({ playerId: m.player_id, name: m.name, status: m.status, chatMuted: !!m.chat_muted }));
+  }
 }
 
 export class GameServer {
   rooms = new Map<string, Room>();
   conns = new Set<Conn>();
+  wallet: Wallet;
+  shop: Shop;
+  offlineSince = new Map<string, number>();
+  lastIp = new Map<string, string>();
   private now: () => number;
-  private opts: Required<Omit<GameOptions, 'dayOffset'>> & { dayOffset: () => number };
-  private signupLimiter = new KeyedLimiter(10, 10 / 600);
-  private helloLimiter = new KeyedLimiter(20, 20 / 60);
+  private opts: Required<GameOptions>;
+  private helloLimiter: KeyedLimiter;
+  private inviteLimiter: KeyedLimiter;
   private chatLimiter: KeyedLimiter;
-  private createLimiter = new KeyedLimiter(10, 10 / 600);
+  private emoteLimiter: KeyedLimiter;
+  private createLimiter: KeyedLimiter;
+  private blockCache = new Map<string, Set<string>>();
 
   constructor(public store: Store, opts: GameOptions = {}) {
     this.now = opts.now ?? Date.now;
@@ -72,9 +122,20 @@ export class GameServer {
       timeZone: opts.timeZone ?? 'America/Los_Angeles',
       resultMs: opts.resultMs ?? 4500,
       startMs: opts.startMs ?? 1500,
+      runoutMs: opts.runoutMs ?? 1600,
+      graceMs: opts.graceMs ?? 45000,
+      inviteHours: opts.inviteHours ?? 24,
+      signupsPerIpPerDay: opts.signupsPerIpPerDay ?? 8,
+      dailyPerIpPerDay: opts.dailyPerIpPerDay ?? 5,
       log: opts.log ?? (() => {}),
     };
+    this.wallet = new Wallet(store, this.now);
+    this.shop = new Shop(store);
+    this.helloLimiter = new KeyedLimiter(30, 0.5, this.now);
+    this.inviteLimiter = new KeyedLimiter(20, 20 / 600, this.now);
     this.chatLimiter = new KeyedLimiter(5, 0.5, this.now);
+    this.emoteLimiter = new KeyedLimiter(3, 0.5, this.now);
+    this.createLimiter = new KeyedLimiter(10, 10 / 600, this.now);
   }
 
   today(): string {
@@ -88,13 +149,14 @@ export class GameServer {
 
   // ---------- connection lifecycle ----------
   connect(ip: string, send: (m: object) => void, close: () => void): Conn {
-    const c: Conn = { id: randomUUID(), ip, send, close, playerId: null, room: null, bucket: new Bucket(30, 15, this.now) };
+    const c: Conn = { id: randomUUID(), ip, send, close, playerId: null, room: null, bucket: new Bucket(40, 20, this.now) };
     this.conns.add(c);
     return c;
   }
 
   disconnect(c: Conn) {
     this.conns.delete(c);
+    if (c.playerId && !this.isOnline(c.playerId)) this.offlineSince.set(c.playerId, this.now());
     const room = c.room;
     if (room) {
       room.conns.delete(c);
@@ -109,6 +171,7 @@ export class GameServer {
     try {
       this.handle(c, m);
     } catch (e) {
+      if (e instanceof WalletError) return this.err(c, e.code === 'insufficientChips' ? 'notEnoughChips' : e.code);
       this.opts.log('handler error', e);
       this.err(c, 'serverError');
     }
@@ -118,18 +181,51 @@ export class GameServer {
     c.send({ t: 'error', code });
   }
 
-  private meMsg(p: PlayerRow) {
+  private meMsg(playerId: string) {
+    const p = this.store.player(playerId)!;
     return {
       t: 'me',
-      me: { id: p.id, name: p.name, chips: p.chips, canClaim: canClaim(p.last_daily, this.today()), tables: this.store.tablesFor(p.id) },
+      me: {
+        id: p.id,
+        name: p.name,
+        chips: this.wallet.balance(walletId(p.id)),
+        canClaim: canClaim(this.store.lastDaily(p.id), this.today()),
+        tables: this.store.tablesFor(p.id),
+        locker: this.shop.locker(p.id),
+      },
     };
   }
 
   sendMe(playerId: string) {
-    const p = this.store.player(playerId);
-    if (!p) return;
-    const msg = this.meMsg(p);
+    if (!this.store.player(playerId)) return;
+    const msg = this.meMsg(playerId);
     for (const c of this.conns) if (c.playerId === playerId) c.send(msg);
+  }
+
+  private blocks(playerId: string): Set<string> {
+    let b = this.blockCache.get(playerId);
+    if (!b) {
+      b = this.store.blockedBy(playerId);
+      this.blockCache.set(playerId, b);
+    }
+    return b;
+  }
+
+  private markOnline(c: Conn, playerId: string) {
+    c.playerId = playerId;
+    this.offlineSince.delete(playerId);
+    this.lastIp.set(playerId, c.ip);
+    // Back from a disconnect: clear "away" that the disconnect caused.
+    for (const r of this.rooms.values()) {
+      const i = r.table.seatOf(playerId);
+      if (i >= 0 && r.awayReason.get(playerId) === 'disconnect') {
+        r.table.seats[i]!.sittingOut = false;
+        r.awayReason.delete(playerId);
+        r.timeouts.set(playerId, 0);
+        this.broadcast(r);
+        this.maybeStart(r);
+      }
+    }
   }
 
   private handle(c: Conn, m: ClientMsg) {
@@ -138,19 +234,25 @@ export class GameServer {
       if (!this.helloLimiter.take(c.ip)) return this.err(c, 'slowDown');
       const p = this.store.playerByTokenHash(hashToken(m.token));
       if (!p) return this.err(c, 'badSession');
-      c.playerId = p.id;
-      c.send(this.meMsg(p));
+      this.markOnline(c, p.id);
+      c.send(this.meMsg(p.id));
       return;
     }
     if (m.t === 'signup') {
       const name = cleanName(m.name);
       if (!name) return this.err(c, 'badName');
-      if (!this.signupLimiter.take(c.ip)) return this.err(c, 'slowDown');
+      // Anti chip-farming: limit new accounts per network per day.
+      if (this.store.signupsFromIpSince(c.ip, this.now() - 86400000) >= this.opts.signupsPerIpPerDay) return this.err(c, 'signupLimit');
       const token = randomBytes(32).toString('base64url');
-      const p = this.store.createPlayer(randomUUID(), name, hashToken(token));
-      c.playerId = p.id;
+      const id = randomUUID();
+      this.store.tx(() => {
+        this.store.createPlayer(id, name, hashToken(token), c.ip);
+        this.wallet.openPlayer(id);
+        this.shop.grantStarters(id);
+      });
+      this.markOnline(c, id);
       c.send({ t: 'session', token });
-      c.send(this.meMsg(p));
+      c.send(this.meMsg(id));
       return;
     }
     if (!c.playerId) return this.err(c, 'signInFirst');
@@ -173,29 +275,76 @@ export class GameServer {
         return this.sendMe(pid);
       }
       case 'claimDaily': {
-        const r = claimDaily(this.store, pid, this.today());
+        const r = claimDaily(this.store, this.wallet, pid, this.today(), c.ip, this.opts.dailyPerIpPerDay);
         if (!r.ok) return this.err(c, r.error);
         c.send({ t: 'notice', code: 'dailyClaimed', amount: r.amount });
         return this.sendMe(pid);
       }
+      case 'equip': {
+        const r = this.shop.equip(pid, m.item);
+        if (!r.ok) return this.err(c, r.error);
+        this.sendMe(pid);
+        for (const room of this.rooms.values()) if (room.table.seatOf(pid) >= 0) this.broadcast(room);
+        return;
+      }
+      case 'checkout': {
+        // Checkout adapter is OFF in this build: always refused, nothing is charged.
+        const r = this.shop.startCheckout(pid, m.item);
+        if (!r.ok) return this.err(c, r.error);
+        return this.err(c, 'shopClosed');
+      }
+      case 'block': {
+        if (m.playerId === pid) return this.err(c, 'badRequest');
+        this.store.setBlock(pid, m.playerId, m.on);
+        this.blockCache.delete(pid);
+        c.send({ t: 'blocks', ids: [...this.blocks(pid)] });
+        if (c.room) this.sendChatHistory(c, c.room);
+        return;
+      }
       case 'createTable': {
+        const name = cleanTableName(m.name);
+        if (!name) return this.err(c, 'badTableName');
         const v = validateSettings(m.settings ?? DEFAULT_SETTINGS);
         if (!v.ok) return this.err(c, v.error);
+        const currency: Currency = 'PLAY';
+        if (!currencyAllowed(currency)) return this.err(c, 'realMoneyOff');
         if (!this.createLimiter.take(pid)) return this.err(c, 'slowDown');
-        let code = '';
-        for (let tries = 0; tries < 20; tries++) {
-          code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
-          if (!this.store.table(code)) break;
-        }
-        this.store.createTable(code, pid, v.value);
-        const room = this.loadRoom(code)!;
+        let id = randomId(16);
+        while (this.store.table(id)) id = randomId(16);
+        this.store.tx(() => {
+          this.store.createTable(id, name, pid, v.value, currency);
+          this.store.setMember(id, pid, 'approved');
+        });
+        const room = this.loadRoom(id)!;
+        this.makeInvite(room);
         this.joinRoom(c, room);
         return this.sendMe(pid);
       }
-      case 'joinTable': {
-        const room = this.loadRoom(m.code);
+      case 'openTable': {
+        const room = this.loadRoom(m.id);
         if (!room) return this.err(c, 'noTable');
+        const mem = this.store.member(room.id, pid);
+        if (!mem) return this.err(c, 'notMember');
+        if (mem.status === 'banned') return this.err(c, 'banned');
+        if (mem.status === 'pending') return c.send({ t: 'pending', table: { id: room.id, name: room.row.name } });
         return this.joinRoom(c, room);
+      }
+      case 'useInvite': {
+        if (!this.inviteLimiter.take(c.ip)) return this.err(c, 'slowDown');
+        const inv = m.token ? this.store.inviteBy('token_hash', hashToken(m.token)) : this.store.inviteBy('code_hash', hashToken(m.code!));
+        if (!inv || inv.revoked) return this.err(c, 'badInvite');
+        if (inv.expires_at < this.now()) return this.err(c, 'inviteExpired');
+        const room = this.loadRoom(inv.table_id);
+        if (!room) return this.err(c, 'badInvite');
+        const mem = this.store.member(room.id, pid);
+        if (mem?.status === 'banned') return this.err(c, 'banned');
+        if (mem?.status === 'approved') return this.joinRoom(c, room);
+        if (room.row.locked) return this.err(c, 'tableLocked');
+        this.store.setMember(room.id, pid, 'pending');
+        c.send({ t: 'pending', table: { id: room.id, name: room.row.name } });
+        this.sendMe(pid);
+        this.broadcast(room); // host sees the request
+        return;
       }
       case 'leaveTable': {
         const room = c.room;
@@ -209,22 +358,37 @@ export class GameServer {
 
     const room = c.room;
     if (!room) return this.err(c, 'noTable');
+    const mem = this.store.member(room.id, pid);
+    if (!mem || mem.status !== 'approved') {
+      room.conns.delete(c);
+      c.room = null;
+      return this.err(c, 'notMember');
+    }
     const t = room.table;
+    const isHost = pid === room.hostId;
+    const hostOnly = () => {
+      if (!isHost) this.err(c, 'hostOnly');
+      return isHost;
+    };
     switch (m.t) {
       case 'sit': {
-        const buyIn = Math.min(t.settings.startingStack, me.chips);
-        if (buyIn < t.settings.bigBlind) return this.err(c, 'notEnoughChips');
         if (t.seatOf(pid) >= 0) return this.err(c, 'alreadySeated');
-        const r = t.sit(pid, me.name, m.seat, buyIn);
-        if (!r.ok) return this.err(c, r.error);
-        try {
-          this.store.tx(() => {
-            this.store.addChips(pid, -buyIn);
-            this.store.upsertSeat(room.code, m.seat, pid, buyIn);
-          });
-        } catch {
-          t.seats[m.seat] = null;
-          return this.err(c, 'notEnoughChips');
+        const max = Math.min(t.settings.maxSeats, t.pending?.maxSeats ?? 9);
+        if (m.seat >= max) return this.err(c, 'badSeat');
+        if (t.seats[m.seat]) return this.err(c, 'seatTaken');
+        const wallet = walletId(pid, room.row.currency);
+        const buyIn = Math.min(t.settings.startingStack, this.wallet.balance(wallet));
+        if (buyIn < t.settings.bigBlind) return this.err(c, 'notEnoughChips');
+        const seatAcct = seatId(room.id, pid);
+        this.store.tx(() => {
+          this.wallet.ensureAccount(seatAcct, pid, 'seat', room.row.currency);
+          this.wallet.transfer('buyin', 'sit down', pid, room.id, wallet, seatAcct, buyIn);
+          this.store.addSeat(room.id, m.seat, pid);
+        });
+        const r = t.sit(pid, me.name, m.seat, this.wallet.balance(seatAcct));
+        if (!r.ok) {
+          this.cashOut(room, pid);
+          return this.err(c, r.error);
         }
         room.timeouts.set(pid, 0);
         this.sendMe(pid);
@@ -233,7 +397,7 @@ export class GameServer {
       }
       case 'stand': {
         const refund = t.stand(pid);
-        if (refund) this.refund(room, refund.playerId, refund.chips);
+        if (refund) this.cashOut(room, pid);
         this.afterChange(room);
         return;
       }
@@ -242,14 +406,13 @@ export class GameServer {
         if (i < 0) return this.err(c, 'notSeated');
         const s = t.seats[i]!;
         if (s.stack > 0) return this.err(c, 'notBusted');
-        const amt = Math.min(t.settings.startingStack, me.chips);
+        if (t.hand && !t.hand.isComplete && t.hand.get(i)) return this.err(c, 'inHand');
+        const wallet = walletId(pid, room.row.currency);
+        const amt = Math.min(t.settings.startingStack, this.wallet.balance(wallet));
         if (amt < t.settings.bigBlind) return this.err(c, 'notEnoughChips');
+        this.wallet.transfer('rebuy', 'rebuy', pid, room.id, wallet, seatId(room.id, pid), amt);
         const r = t.addChips(pid, amt);
         if (!r.ok) return this.err(c, r.error);
-        this.store.tx(() => {
-          this.store.addChips(pid, -amt);
-          this.store.upsertSeat(room.code, i, pid, s.stack);
-        });
         this.sendMe(pid);
         this.broadcast(room);
         return this.maybeStart(room);
@@ -258,6 +421,7 @@ export class GameServer {
         const i = t.seatOf(pid);
         if (i < 0) return this.err(c, 'notSeated');
         t.seats[i]!.sittingOut = m.out;
+        room.awayReason.delete(pid);
         room.timeouts.set(pid, 0);
         this.broadcast(room);
         return this.maybeStart(room);
@@ -269,55 +433,177 @@ export class GameServer {
         room.timeouts.set(pid, 0);
         return this.afterChange(room);
       }
-      case 'chat': {
-        const text = cleanChat(m.text);
-        if (!text) return this.err(c, 'badChat');
-        if (!this.chatLimiter.take(pid)) return this.err(c, 'slowDown');
-        const ts = this.now();
-        const id = this.store.addChat(room.code, pid, me.name, text, ts);
-        const item = { id, playerId: pid, name: me.name, text, ts };
-        for (const rc of room.conns) rc.send({ t: 'chat', item });
+      case 'seed': {
+        if (t.seatOf(pid) < 0 || m.commit !== room.nextCommit) return this.err(c, 'badSeed');
+        room.clientSeeds.set(pid, { commit: m.commit, seed: m.seed });
+        c.send({ t: 'seedOk', commit: m.commit });
         return;
       }
+      case 'chat': {
+        if (mem.chat_muted) return this.err(c, 'chatMuted');
+        const raw = cleanChat(m.text);
+        if (!raw) return this.err(c, 'badChat');
+        if (!this.chatLimiter.take(pid)) return this.err(c, 'slowDown');
+        const text = maskBadWords(raw);
+        const ts = this.now();
+        const id = this.store.addChat(room.id, pid, me.name, text, ts);
+        const item = { id, playerId: pid, name: me.name, text, ts };
+        for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'chat', item });
+        return;
+      }
+      case 'chatRemove': {
+        if (!hostOnly()) return;
+        const msg = this.store.chatById(m.id);
+        if (!msg || msg.table_id !== room.id) return this.err(c, 'badRequest');
+        this.store.removeChat(m.id);
+        for (const rc of room.conns) rc.send({ t: 'chatRemoved', id: m.id });
+        return;
+      }
+      case 'report': {
+        const msg = this.store.chatById(m.chatId);
+        if (!msg || msg.table_id !== room.id) return this.err(c, 'badRequest');
+        this.store.addReport(room.id, pid, msg.player_id, msg.id);
+        c.send({ t: 'notice', code: 'reported' });
+        for (const hc of room.conns) if (hc.playerId === room.hostId) this.sendReview(hc, room);
+        return;
+      }
+      case 'emote': {
+        const item = ITEM.get(m.item);
+        if (!item || item.slot !== 'emote') return this.err(c, 'badItem');
+        if (!this.shop.owns(pid, m.item)) return this.err(c, 'notOwned');
+        if (!this.emoteLimiter.take(pid)) return this.err(c, 'slowDown');
+        const seat = t.seatOf(pid);
+        for (const rc of room.conns) rc.send({ t: 'emote', playerId: pid, seat, item: m.item, id: randomUUID() });
+        return;
+      }
+      case 'history': {
+        const recs = this.store.hands(room.id) as HandRecord[];
+        c.send({ t: 'historyText', name: `hands-${room.row.name.replace(/[^A-Za-z0-9]+/g, '-')}.txt`, text: historyText(recs, pid), count: recs.length });
+        return;
+      }
+      case 'review': {
+        if (!hostOnly()) return;
+        return this.sendReview(c, room);
+      }
       case 'settings': {
-        if (pid !== room.hostId) return this.err(c, 'hostOnly');
+        if (!hostOnly()) return;
         const v = validateSettings(m.settings);
         if (!v.ok) return this.err(c, v.error);
         const r = t.changeSettings(v.value);
         if (!r.ok) return this.err(c, r.error);
-        this.store.saveSettings(room.code, v.value);
+        this.store.saveSettings(room.id, v.value);
         c.send({ t: 'notice', code: t.pending ? 'settingsNextHand' : 'settingsSaved' });
-        this.broadcast(room);
-        return;
+        return this.broadcast(room);
       }
       case 'run': {
-        if (pid !== room.hostId) return this.err(c, 'hostOnly');
+        if (!hostOnly()) return;
         room.running = m.on;
         this.broadcast(room);
         return this.maybeStart(room);
       }
+      case 'lock': {
+        if (!hostOnly()) return;
+        this.store.setLocked(room.id, m.on);
+        room.row.locked = m.on;
+        return this.broadcast(room);
+      }
+      case 'newInvite': {
+        if (!hostOnly()) return;
+        this.makeInvite(room);
+        return this.broadcast(room);
+      }
+      case 'approve': {
+        if (!hostOnly()) return;
+        const target = this.store.member(room.id, m.playerId);
+        if (!target || target.status !== 'pending') return this.err(c, 'badRequest');
+        if (m.ok) this.store.setMember(room.id, m.playerId, 'approved');
+        else this.store.removeMember(room.id, m.playerId);
+        for (const tc of this.conns)
+          if (tc.playerId === m.playerId) tc.send(m.ok ? { t: 'approved', table: { id: room.id, name: room.row.name } } : { t: 'error', code: 'notMember' });
+        this.sendMe(m.playerId);
+        return this.broadcast(room);
+      }
+      case 'kick':
+      case 'ban': {
+        if (!hostOnly()) return;
+        if (m.playerId === pid) return this.err(c, 'badRequest');
+        const refund = t.stand(m.playerId);
+        if (refund) this.cashOut(room, m.playerId);
+        if (m.t === 'ban') this.store.setMember(room.id, m.playerId, 'banned');
+        else this.store.removeMember(room.id, m.playerId);
+        for (const tc of [...room.conns])
+          if (tc.playerId === m.playerId) {
+            room.conns.delete(tc);
+            tc.room = null;
+            tc.send({ t: 'kicked', table: { id: room.id, name: room.row.name } });
+          }
+        this.sendMe(m.playerId);
+        this.afterChange(room);
+        return;
+      }
+      case 'chatMute': {
+        if (!hostOnly()) return;
+        if (!this.store.member(room.id, m.playerId)) return this.err(c, 'badRequest');
+        this.store.setChatMuted(room.id, m.playerId, m.on);
+        return this.broadcast(room);
+      }
     }
   }
 
-  private refund(room: Room, playerId: string, chips: number) {
+  private sendReview(c: Conn, room: Room) {
+    const recs = (this.store.hands(room.id, 200) as HandRecord[]).map((r) => ({
+      players: r.players.map((p) => ({ id: p.id, ip: p.ip, delta: p.end - p.start })),
+    }));
+    const seated = room.table.seats.filter(Boolean).map((s) => ({ id: s!.playerId, ip: this.lastIp.get(s!.playerId) ?? null }));
+    const names = new Map(this.store.members(room.id).map((m) => [m.player_id, m.name]));
+    const flags = fairPlayFlags(recs, seated, room.table.settings.startingStack * 2).map((f) =>
+      f.kind === 'sameNetwork' ? { kind: f.kind, a: names.get(f.a) ?? '?', b: names.get(f.b) ?? '?' } : { kind: f.kind, a: names.get(f.from) ?? '?', b: names.get(f.to) ?? '?', chips: f.chips },
+    );
+    const reports = this.store.reports(room.id).map((r) => ({ id: r.id, reporter: names.get(r.reporter) ?? '?', target: names.get(r.target) ?? '?', text: r.text, ts: r.ts }));
+    c.send({ t: 'review', flags, reports });
+  }
+
+  private makeInvite(room: Room) {
+    const token = randomBytes(16).toString('base64url');
+    const code = randomId(8);
+    const expiresAt = this.now() + this.opts.inviteHours * 3600000;
+    this.store.addInvite(hashToken(token), hashToken(code), room.id, expiresAt);
+    room.invite = { token, code, expiresAt };
+  }
+
+  /** Move a player's whole seat balance back to their wallet and free the seat. */
+  private cashOut(room: Room, playerId: string) {
+    const seatAcct = seatId(room.id, playerId);
+    const bal = this.wallet.balance(seatAcct);
     this.store.tx(() => {
-      if (chips > 0) this.store.addChips(playerId, chips);
-      this.store.deleteSeat(room.code, playerId);
+      if (bal > 0) this.wallet.transfer('cashback', 'stand up', playerId, room.id, seatAcct, walletId(playerId, room.row.currency), bal);
+      this.store.deleteSeat(room.id, playerId);
     });
     this.sendMe(playerId);
   }
 
-  loadRoom(code: string): Room | null {
-    const existing = this.rooms.get(code);
+  loadRoom(id: string): Room | null {
+    const existing = this.rooms.get(id);
     if (existing) return existing;
-    const row = this.store.table(code);
+    const row = this.store.table(id);
     if (!row) return null;
-    const room = new Room(code, row.host_id, row.settings, this);
-    for (const s of this.store.seats(code)) {
-      room.table.seats[s.seat] = { playerId: s.player_id, name: s.name, stack: s.stack, sittingOut: false, leaving: false };
+    const room = new Room(row, this);
+    for (const s of this.store.seats(id)) {
+      room.table.seats[s.seat] = { playerId: s.player_id, name: s.name, stack: this.wallet.balance(seatId(id, s.player_id)), sittingOut: false, leaving: false };
     }
-    this.rooms.set(code, room);
+    room.table.handNo = this.store.lastHandNo(id);
+    const last = this.store.hands(id, 1)[0] as HandRecord | undefined;
+    if (last) room.lastRecord = last;
+    this.rooms.set(id, room);
     return room;
+  }
+
+  private sendChatHistory(c: Conn, room: Room) {
+    const blocked = c.playerId ? this.blocks(c.playerId) : new Set<string>();
+    c.send({
+      t: 'chatHistory',
+      items: this.store.recentChat(room.id).filter((r) => !blocked.has(r.player_id)).map((r) => ({ id: r.id, playerId: r.player_id, name: r.name, text: r.text, ts: r.ts })),
+    });
   }
 
   private joinRoom(c: Conn, room: Room) {
@@ -328,7 +614,8 @@ export class GameServer {
     }
     c.room = room;
     room.conns.add(c);
-    c.send({ t: 'chatHistory', items: this.store.recentChat(room.code).map((r) => ({ id: r.id, playerId: r.player_id, name: r.name, text: r.text, ts: r.ts })) });
+    this.sendChatHistory(c, room);
+    if (c.playerId) c.send({ t: 'blocks', ids: [...this.blocks(c.playerId)] });
     this.broadcast(room);
   }
 
@@ -341,26 +628,66 @@ export class GameServer {
   private afterChange(room: Room) {
     const t = room.table;
     const h = t.hand;
+    if (h && !h.isComplete) {
+      if (h.pendingRunout) {
+        if (room.turnTimer) clearTimeout(room.turnTimer);
+        room.turnTimer = null;
+        room.turnDeadline = 0;
+        this.updateOdds(room);
+        if (!room.runoutTimer)
+          room.runoutTimer = setTimeout(() => {
+            room.runoutTimer = null;
+            if (t.hand && t.hand.pendingRunout) t.hand.stepRunout();
+            this.afterChange(room);
+          }, this.opts.runoutMs);
+      } else this.armTurnTimer(room);
+    }
     if (h && h.isComplete && t.handIds.size > 0) this.onHandComplete(room);
-    else if (h && !h.isComplete) this.armTurnTimer(room);
     this.broadcast(room);
     if (!h || h.isComplete) this.maybeStart(room);
   }
 
+  private updateOdds(room: Room) {
+    const h = room.table.hand!;
+    if (room.oddsBoard === h.board.length) return;
+    room.oddsBoard = h.board.length;
+    try {
+      room.odds = allInOdds(h.alive.map((p) => ({ seat: p.seat, hole: p.hole })), h.board, room.table.handNo * 7919 + h.board.length);
+    } catch (e) {
+      room.odds = null;
+      this.opts.log('odds error', e);
+    }
+  }
+
   private onHandComplete(room: Room) {
     const t = room.table;
+    const h = t.hand!;
     if (room.turnTimer) clearTimeout(room.turnTimer);
     room.turnTimer = null;
     room.turnDeadline = 0;
     room.lastHandIds = new Map(t.handIds);
-    const refunds = t.finishHand();
-    this.store.tx(() => {
-      t.seats.forEach((s, i) => {
-        if (s) this.store.upsertSeat(room.code, i, s.playerId, s.stack);
-      });
+    const rec = room.current!.record;
+    const entries = [...t.handIds].map(([seat, pid]) => {
+      const p = rec.players.find((x) => x.seat === seat)!;
+      p.end = h.get(seat)!.stack;
+      return { account: seatId(room.id, pid), delta: p.end - p.start };
     });
-    for (const r of refunds) this.refund(room, r.playerId, r.chips);
-    // Players who left during the hand already have their seats freed.
+    const refunds = t.finishHand();
+    rec.endedAt = this.now();
+    rec.board = h.board.map(cardToString);
+    rec.actions = h.actions.map((a) => ({ ...a }));
+    rec.shown = Object.keys(h.result!.shown).map(Number);
+    rec.pots = h.result!.pots.map((p) => ({ amount: p.amount, winners: p.winners, handKey: p.handKey, uncalled: p.uncalled }));
+    this.store.tx(() => {
+      const moved = entries.filter((e) => e.delta !== 0);
+      if (moved.length) this.wallet.post('hand', `hand #${rec.handNo}`, 'system', `${room.id}#${rec.handNo}`, moved);
+      this.store.saveHand(room.id, rec.handNo, rec);
+    });
+    room.lastRecord = rec;
+    room.current = null;
+    room.odds = null;
+    room.oddsBoard = -1;
+    for (const r of refunds) this.cashOut(room, r.playerId);
     if (room.nextTimer) clearTimeout(room.nextTimer);
     room.nextTimer = setTimeout(() => {
       room.nextTimer = null;
@@ -370,8 +697,17 @@ export class GameServer {
 
   private maybeStart(room: Room, now = false) {
     const t = room.table;
+    // Players who have been offline past the grace period are marked away and not dealt in.
+    for (const s of t.seats)
+      if (s && !s.sittingOut) {
+        const since = this.offlineSince.get(s.playerId);
+        if (since !== undefined && this.now() - since >= this.opts.graceMs) {
+          s.sittingOut = true;
+          room.awayReason.set(s.playerId, 'disconnect');
+        }
+      }
     if (!room.running || !t.canStart()) return;
-    if (room.nextTimer && !now) return; // result still on screen or start already scheduled
+    if (room.nextTimer && !now) return;
     if (!now) {
       room.nextTimer = setTimeout(() => {
         room.nextTimer = null;
@@ -379,8 +715,48 @@ export class GameServer {
       }, this.opts.startMs);
       return;
     }
-    const r = t.startHand(shuffledDeck());
+    const handNo = t.handNo + 1;
+    const seed = room.nextSeed;
+    const commit = room.nextCommit;
+    const el = t.eligibleSeats();
+    const clientSeeds = el
+      .map((seat) => ({ seat, cs: room.clientSeeds.get(t.seats[seat]!.playerId) }))
+      .filter((x) => x.cs && x.cs.commit === commit)
+      .map((x) => ({ seat: x.seat, seed: x.cs!.seed }));
+    const deck = deckFor(seed, room.id, handNo, clientSeeds);
+    const startStacks = new Map(el.map((i) => [i, t.seats[i]!.stack]));
+    const r = t.startHand(deck);
     if (!r.ok) return;
+    if (t.handNo !== handNo) throw new Error('hand number drift');
+    const h = t.hand!;
+    room.nextSeed = newServerSeed();
+    room.nextCommit = commitOf(room.nextSeed);
+    room.clientSeeds.clear();
+    const holes: Record<number, string[]> = {};
+    for (const p of h.players) holes[p.seat] = p.hole.map(cardToString);
+    room.current = {
+      record: {
+        table: room.id,
+        tableName: room.row.name,
+        handNo,
+        startedAt: this.now(),
+        endedAt: 0,
+        smallBlind: h.smallBlind,
+        bigBlind: h.bigBlind,
+        button: h.button,
+        players: h.players.map((p) => {
+          const s = t.seats[p.seat]!;
+          return { seat: p.seat, id: s.playerId, name: s.name, ip: this.lastIp.get(s.playerId) ?? '', start: startStacks.get(p.seat)!, end: 0 };
+        }),
+        dealOrder: h.orderFrom(h.button).map((p) => p.seat),
+        holes,
+        shown: [],
+        board: [],
+        actions: [],
+        pots: [],
+        fairness: { commit, serverSeed: seed, clientSeeds },
+      },
+    };
     this.afterChange(room);
   }
 
@@ -388,7 +764,7 @@ export class GameServer {
     const t = room.table;
     const h = t.hand!;
     const key = `${t.handNo}|${h.street}|${h.toAct}|${h.currentBet}|${h.potTotal}`;
-    if (room.turnTimer && room.timerKey === key) return; // same turn, keep the clock running
+    if (room.turnTimer && room.timerKey === key) return;
     if (room.turnTimer) clearTimeout(room.turnTimer);
     room.timerKey = key;
     const ms = t.settings.turnSeconds * 1000;
@@ -396,26 +772,50 @@ export class GameServer {
     room.turnTimer = setTimeout(() => this.fireTimeout(room, key), ms);
   }
 
-  private fireTimeout(room: Room, key: string) {
+  private fireTimeout(room: Room, key: string, force = false) {
     room.turnTimer = null;
     const t = room.table;
     const h = t.hand;
-    if (!h || h.isComplete || room.timerKey !== key) return;
+    if (!h || h.isComplete || h.pendingRunout || room.timerKey !== key) return;
     const s = t.seats[h.toAct!];
+    if (s && !force) {
+      // Reconnect grace: a disconnected player gets extra time before we act for them.
+      const since = this.offlineSince.get(s.playerId);
+      if (since !== undefined) {
+        const graceEnd = since + this.opts.graceMs;
+        if (this.now() < graceEnd) {
+          room.turnDeadline = graceEnd;
+          room.turnTimer = setTimeout(() => this.fireTimeout(room, key), graceEnd - this.now());
+          this.broadcast(room);
+          return;
+        }
+      }
+    }
     h.timeout();
+    const last = h.actions[h.actions.length - 1] as any;
+    if (last) last.timeout = true;
+    if (room.current) room.current.record.actions = h.actions.map((a) => ({ ...a }));
     if (s) {
-      const n = (room.timeouts.get(s.playerId) ?? 0) + 1;
-      room.timeouts.set(s.playerId, n);
-      if (n >= 2) s.sittingOut = true; // missed two turns in a row: sit out until back
+      if (this.offlineSince.has(s.playerId)) {
+        s.sittingOut = true;
+        room.awayReason.set(s.playerId, 'disconnect');
+      } else {
+        const n = (room.timeouts.get(s.playerId) ?? 0) + 1;
+        room.timeouts.set(s.playerId, n);
+        if (n >= 2) {
+          s.sittingOut = true; // missed two turns in a row: sit out until "I'm back"
+          room.awayReason.set(s.playerId, 'timeouts');
+        }
+      }
     }
     this.afterChange(room);
   }
 
-  /** Test hook: make the current turn timer expire now. */
-  expireTurn(room: Room) {
+  /** Test hook: make the current turn timer expire now (skips grace when force). */
+  expireTurn(room: Room, force = false) {
     if (!room.turnTimer) return false;
     clearTimeout(room.turnTimer);
-    this.fireTimeout(room, room.timerKey);
+    this.fireTimeout(room, room.timerKey, force);
     return true;
   }
 
@@ -423,6 +823,7 @@ export class GameServer {
     for (const r of this.rooms.values()) {
       if (r.turnTimer) clearTimeout(r.turnTimer);
       if (r.nextTimer) clearTimeout(r.nextTimer);
+      if (r.runoutTimer) clearTimeout(r.runoutTimer);
     }
   }
 }

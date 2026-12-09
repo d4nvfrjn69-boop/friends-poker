@@ -74,6 +74,7 @@ export class Hand {
   result: HandResult | null = null;
   runout = false; // board dealt without betting because players were all-in
   pendingRunout = false; // waiting for stepRunout() calls
+  actions: { street: Street; seat: number; type: string; amount: number; to: number; allIn: boolean }[] = [];
   private deck: Card[];
   private deckPos = 0;
 
@@ -156,6 +157,7 @@ export class Hand {
     p.total += a;
     if (p.stack === 0) p.allIn = true;
     p.lastAction = label;
+    this.actions.push({ street: this.street, seat: p.seat, type: label, amount: a, to: p.committed, allIn: p.allIn });
   }
 
   get alive(): HandPlayer[] {
@@ -202,10 +204,12 @@ export class Hand {
       case 'fold':
         p.folded = true;
         p.lastAction = 'fold';
+        this.actions.push({ street: this.street, seat, type: 'fold', amount: 0, to: p.committed, allIn: false });
         break;
       case 'check':
         if (!L.canCheck) return { ok: false, error: 'cannotCheck' };
         p.lastAction = 'check';
+        this.actions.push({ street: this.street, seat, type: 'check', amount: 0, to: p.committed, allIn: false });
         break;
       case 'call': {
         if (!L.canCall) return { ok: false, error: 'cannotCall' };
@@ -266,6 +270,7 @@ export class Hand {
     }
     p.folded = true;
     p.lastAction = 'fold';
+    this.actions.push({ street: this.street, seat, type: 'fold', amount: 0, to: p.committed, allIn: false });
     if (this.alive.length === 1) this.finishByFold();
   }
 
