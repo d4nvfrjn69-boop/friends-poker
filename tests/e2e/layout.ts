@@ -362,3 +362,114 @@ export async function checkHeroWonPill(page: Page, state: string, wideText?: str
   expect(problems, 'hero won pill vs ALL-IN badge').toEqual([]);
   return r;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Crowded-table check (DPSE-37). STRICT: no pixel slack, any shared area is a problem. Measured at the page's CURRENT viewport and
+// resting animations (no resize). Elements: name tags, their badges (dealer D = circle, odds, ALL-IN / status, won pill), bet pills
+// (also the chip-slide ghosts at their start), the pot pill, board cards and slots, opponent hole cards, opponent portraits (circles),
+// opponent won pills, your hole cards and portrait, the action buttons. The win-flash ring is part of a winner's tag / card (6 px
+// around it). Two elements of the SAME seat may touch (a tag with its own D, a portrait with its own cards). Every element must also be
+// fully on screen and not under the top bar.
+// ---------------------------------------------------------------------------------------------------------------------------------
+type CBox = { name: string; kind: string; seat: string; x: number; y: number; r: number; b: number; circle?: boolean };
+
+async function collectCrowded(page: Page): Promise<CBox[]> {
+  return page.evaluate(() => {
+    const out: CBox[] = [];
+    const vis = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0 && r.height > 0;
+    };
+    const seatOf = (el: Element) => {
+      const s = el.closest('.seat');
+      if (s) return s.querySelector('[data-testid^="seat-"][data-name]')?.getAttribute('data-testid') ?? 'seat?';
+      return el.closest('.hero, .hero-tag') ? 'hero' : '';
+    };
+    const add = (kind: string, el: Element, i: number, opt: { grow?: number; circle?: boolean; seat?: string; label?: string } = {}) => {
+      const q = el.getBoundingClientRect();
+      const g = opt.grow ?? 0;
+      const label = opt.label ?? (el.getAttribute('data-testid') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24);
+      out.push({ name: `${kind}[${i}]${label ? ' "' + label + '"' : ''}`, kind, seat: opt.seat ?? seatOf(el), x: q.left - g, y: q.top - g, r: q.right + g, b: q.bottom + g, circle: opt.circle });
+    };
+    // the win-flash ring: inset -1 px + a 2 px white + 3 px pink ring = 6 px around the winner's tag / card
+    const ring = (el: Element) => (el.classList.contains('neon') ? 6 : 0);
+    document.querySelectorAll('.tag').forEach((el, i) => {
+      if (!vis(el)) return;
+      const seat = seatOf(el);
+      add('tag', el, i, { grow: ring(el), seat, label: el.getAttribute('data-testid') ?? '' });
+      el.querySelectorAll('.dealer-btn, .odds, .tag-status, .won-pill').forEach((c, j) => {
+        if (!vis(c)) return;
+        const k = c.classList.contains('dealer-btn') ? 'dealer' : c.classList.contains('odds') ? 'odds' : c.classList.contains('won-pill') ? 'won' : 'status';
+        add(k, c, i * 10 + j, { seat, circle: k === 'dealer', label: el.getAttribute('data-testid') ?? '' });
+      });
+    });
+    document.querySelectorAll('.bet').forEach((el, i) => vis(el) && add('bet', el, i, { seat: '', label: el.getAttribute('data-testid') ?? 'ghost' }));
+    document.querySelectorAll('.pill.pot').forEach((el, i) => vis(el) && add('pot', el, i, { seat: '' }));
+    document.querySelectorAll('.board > .card').forEach((el, i) => vis(el) && add('board', el, i, { grow: ring(el), seat: '' }));
+    document.querySelectorAll('.seat-cards').forEach((el, i) => {
+      if (!el.children.length || !vis(el)) return;
+      add('opp-cards', el, i);
+      Array.from(el.children).forEach((c, j) => ring(c) && add('opp-card-ring', c, i * 10 + j, { grow: ring(c), seat: seatOf(el) }));
+    });
+    document.querySelectorAll('.seat .bust').forEach((el, i) => vis(el) && add('opp-avatar', el, i, { circle: true }));
+    document.querySelectorAll('.seat > .seat-won').forEach((el, i) => vis(el) && add('opp-won', el, i));
+    document.querySelectorAll('.hero-cards').forEach((el, i) => {
+      if (!el.children.length || !vis(el)) return;
+      add('my-cards', el, i, { seat: 'hero' });
+      Array.from(el.children).forEach((c, j) => ring(c) && add('my-card-ring', c, i * 10 + j, { grow: ring(c), seat: 'hero' }));
+    });
+    document.querySelectorAll('.hero-back').forEach((el, i) => vis(el) && add('my-portrait', el, i, { seat: 'hero' }));
+    document.querySelectorAll('.bottom button:not([data-testid="emote-toggle"]):not([data-testid="qc-toggle"])').forEach((el, i) => vis(el) && add('action', el, i, { seat: '' }));
+    ['emote-toggle', 'qc-toggle'].forEach((id) => document.querySelectorAll(`[data-testid="${id}"]`).forEach((el, i) => vis(el) && add('chat-button', el, i, { seat: '' })));
+    return out;
+  });
+}
+
+function hitCrowded(a: CBox, b: CBox) {
+  const circ = (c: CBox, o: CBox) => {
+    const cx = (c.x + c.r) / 2, cy = (c.y + c.b) / 2, rad = Math.min(c.r - c.x, c.b - c.y) / 2;
+    if (o.circle) {
+      const ox = (o.x + o.r) / 2, oy = (o.y + o.b) / 2, orad = Math.min(o.r - o.x, o.b - o.y) / 2;
+      return Math.hypot(cx - ox, cy - oy) < rad + orad;
+    }
+    const nx = Math.max(o.x, Math.min(cx, o.r)), ny = Math.max(o.y, Math.min(cy, o.b));
+    return Math.hypot(cx - nx, cy - ny) < rad;
+  };
+  if (a.circle) return circ(a, b);
+  if (b.circle) return circ(b, a);
+  return a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+}
+
+/** Strict crowded-table check at the CURRENT viewport. Returns the list of problems (and records them in layoutReport). */
+export async function crowdedProblems(page: Page, state: string): Promise<string[]> {
+  await waitForFiniteAnimations(page);
+  const boxes = await collectCrowded(page);
+  const vp = page.viewportSize()!;
+  const top = await page.evaluate(() => document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
+  const bottom = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.bottom button')].map((e) => e.getBoundingClientRect().top).concat([1e9])));
+  const tag = `${state} ${vp.width}x${vp.height}`;
+  const problems: string[] = [];
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (a.seat && a.seat === b.seat) continue; // parts of one seat may touch
+      if (a.kind === 'board' && b.kind === 'board') continue;
+      if (a.kind === 'action' && b.kind === 'action') continue;
+      // your portrait is only judged against the bet pills, the pot, the board and the opponents' portraits / tags (your own cards and tag sit on it by design)
+      if ((a.kind === 'my-portrait') !== (b.kind === 'my-portrait')) {
+        const o = a.kind === 'my-portrait' ? b : a;
+        if (!['bet', 'pot', 'board', 'opp-avatar', 'tag', 'opp-cards'].includes(o.kind) || (o.kind === 'tag' && o.seat === 'hero')) continue;
+      }
+      if (a.kind === 'my-portrait' && b.kind === 'my-portrait') continue;
+      if (hitCrowded(a, b)) problems.push(`${tag}: ${a.name} <-> ${b.name}`);
+    }
+  for (const a of boxes) {
+    if (a.kind === 'my-portrait') continue;
+    if (a.x < 0 || a.r > vp.width || a.b > vp.height) problems.push(`${tag}: ${a.name} is off screen`);
+    else if (a.kind !== 'action' && a.kind !== 'chat-button' && a.y < top) problems.push(`${tag}: ${a.name} is under the top bar`);
+    else if (['bet', 'tag', 'opp-avatar', 'opp-cards', 'dealer', 'status', 'odds', 'won', 'opp-won'].includes(a.kind) && a.b > bottom) problems.push(`${tag}: ${a.name} is under the action bar`);
+  }
+  layoutReport.push({ state: `${state} crowded`, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ name: b.name, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  return problems;
+}

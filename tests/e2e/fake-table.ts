@@ -75,7 +75,7 @@ export function customTable(committed: number[], folded: number[], settled: fals
  *        'fold' = every opponent folded, the hero wins: no cards are shown, no best cards. */
 export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold', button?: number) {
   const v = fakeTable(n, 0, false, false) as any;
-  const opp = n === 2 ? 1 : 3;
+  const opp = n <= 3 ? 1 : 3;
   const pot = 2400;
   v.seats.forEach((s: any, i: number) => {
     s.committed = 0;
