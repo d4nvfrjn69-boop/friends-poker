@@ -121,12 +121,19 @@ async function heroCommits(p: Page) {
  *  - other to act           -> if p has a bet and the other can raise, the other re-raises so the action comes back to p;
  *                              otherwise the other calls/checks.
  */
-async function waitHeroBetWithActionBar(p: Page, all: Page[], ms: number) {
+async function waitHeroBetWithActionBar(p: Page, all: Page[], ms: number, diag: string[] = []) {
   const end = performance.now() + ms;
+  const t0 = performance.now();
+  let polls = 0, barSeen = 0, betSeen = 0;
+  let last = '';
   while (performance.now() < end) {
     await keepGoing(all);
     const m = await measure(p);
     const mine = await p.getByTestId('action-bar').isVisible().catch(() => false);
+    polls++;
+    if (mine) barSeen++;
+    if (m.hero) betSeen++;
+    last = `action bar on the measured page: ${mine ? 'visible' : 'NOT visible'}; hero bet pill: ${m.hero ? 'shown' : 'NOT shown'}`;
     if (mine && m.hero) return true;
     if (mine) {
       await heroCommits(p);
@@ -142,6 +149,12 @@ async function waitHeroBetWithActionBar(p: Page, all: Page[], ms: number) {
     }
     await p.waitForTimeout(150);
   }
+  const missing = [barSeen === 0 ? 'the action bar never showed on the measured page' : null, betSeen === 0 ? 'the hero bet pill never showed' : null].filter(Boolean);
+  diag.push(
+    `waited ${Math.round(performance.now() - t0)} ms (limit ${ms} ms, ${polls} polls) for BOTH the action bar on the measured page AND its own committed bet pill; ` +
+      `last view: ${last || 'nothing measured'}; polls with the action bar: ${barSeen}, with the hero bet pill: ${betSeen}` +
+      (missing.length ? `; ${missing.join('; ')}` : '; both were seen, but never at the same time'),
+  );
   return false;
 }
 
@@ -151,8 +164,9 @@ for (const players of [2, 3]) {
     const problems: string[] = [];
     // every page is a hero of its own; check each page at its own size and at the other size (resize only between checks, before the measurement)
     for (const p of all) {
-      const ok = await waitHeroBetWithActionBar(p, all, 60_000);
-      expect(ok, 'the measured page has its action bar and its own bet').toBe(true);
+      const diag: string[] = [];
+      const ok = await waitHeroBetWithActionBar(p, all, 60_000, diag);
+      expect(ok, `the measured page has its action bar and its own bet. ${diag.join(' ')}`).toBe(true);
       const orig = p.viewportSize()!;
       for (const vp of [IPAD, PHONE]) {
         await p.setViewportSize(vp);
