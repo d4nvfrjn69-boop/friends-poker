@@ -418,3 +418,84 @@ describe('Paul r1 minor: stats label', () => {
     expect(allStrings(S).some((v) => /chips won/i.test(v))).toBe(false);
   });
 });
+
+describe('Paul r1 hardening (non-blocking): payout guard and paused notice', () => {
+  it('(a) sngPayState: a finish entry for a player who is not an entrant fails closed: nothing paid, escrow untouched', async () => {
+    const { gs, store } = setup();
+    const { all, room, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22'], { entry: 500 });
+    seatAll(all);
+    await until(() => all[0].view?.hand?.live);
+    const r = room();
+    const cur = r.sng;
+    const outsider = new Client(gs, '10.0.9.99').signup('Outsider9');
+    const before = all.map((c) => bal(gs, c));
+    const outsiderBefore = bal(gs, outsider);
+    r.sng = {
+      ...structuredClone(cur),
+      status: 'finished',
+      // three places 1..3 for three entrants, unique ids, but place 1 is someone who never entered
+      finish: [
+        { playerId: outsider.id, name: 'Outsider9', place: 1, prize: 0, clipped: 0 },
+        { playerId: all[1].id, name: 'Ann22', place: 2, prize: 0, clipped: 0 },
+        { playerId: all[2].id, name: 'Ben22', place: 3, prize: 0, clipped: 0 },
+      ],
+    };
+    expect(() => gs.sngPayout(r)).toThrow(/badPlaces/);
+    expect(escrowBal(gs, tableId)).toBe(1500);
+    expect(store.all<any>("SELECT 1 FROM ledger_tx WHERE kind IN ('sngPrize','sngClip')").length).toBe(0);
+    expect(bal(gs, outsider)).toBe(outsiderBefore);
+    expect(all.map((c) => bal(gs, c))).toEqual(before);
+    // the same finish with only entrants passes the guard (and pays once)
+    r.sng.finish[0] = { playerId: all[0].id, name: 'Hosty', place: 1, prize: 0, clipped: 0 };
+    gs.sngPayout(r);
+    expect(escrowBal(gs, tableId)).toBe(0);
+    expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
+  });
+
+  it('(b) a payout that throws: tournament paused, escrow intact, logged, every entrant gets the paused notice and sees it in the bar', async () => {
+    const logs: any[][] = [];
+    const { gs, store } = setup({ log: (...a: any[]) => logs.push(a) });
+    const { all, room, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22', 'Cal22'], { entry: 500 });
+    seatAll(all);
+    const real = gs.wallet.payFromEscrow.bind(gs.wallet);
+    let calls = 0;
+    (gs.wallet as any).payFromEscrow = (...args: [string, string, string, number]) => {
+      if (++calls === 2) throw new Error('simulated payout failure');
+      return real(...args);
+    };
+    const end = Date.now() + 60000;
+    while (calls < 2 && Date.now() < end) {
+      for (const c of all) {
+        const v = c.view;
+        const L = v?.me?.legal;
+        if (!L || v.hand?.toAct !== v.me.seat) continue;
+        if (L.canRaise) c.send({ t: 'act', action: 'raise', amount: L.maxRaiseTo, hand: v.handNo });
+        else if (L.canCall) c.send({ t: 'act', action: 'call', hand: v.handNo });
+        else c.send({ t: 'act', action: 'check', hand: v.handNo });
+      }
+      await sleep(4);
+    }
+    expect(calls).toBe(2);
+    expect(room().sngPaused).toBe(true);
+    expect(room().running).toBe(false);
+    // escrow intact, nothing paid, still 'running' in the DB (the restart returns the entries)
+    expect(escrowBal(gs, tableId)).toBe(2000);
+    expect(store.all<any>("SELECT 1 FROM ledger_tx WHERE kind IN ('sngPrize','sngClip')").length).toBe(0);
+    expect(sngRow(store, tableId).status).toBe('running');
+    // logged with the escrow balance
+    const paused = logs.find((l) => l[0] === 'sit and go paused');
+    expect(paused, 'paused log line').toBeTruthy();
+    expect(paused![1]).toBe(tableId);
+    expect(paused![2]).toMatchObject({ what: 'payout', escrow: 2000, entrants: 4 });
+    // every entrant: a notice now and the paused line in the table view
+    for (const c of all) {
+      expect(c.inbox.some((m) => m.t === 'notice' && m.code === 'sngPaused'), `notice to ${c.id}`).toBe(true);
+      expect(c.view.sng.paused).toBe(true);
+    }
+    expect(S.sng.paused).toMatch(/paused/i);
+    expect(S.sng.paused).toMatch(/safe/);
+    expect(S.sng.paused).toMatch(/restart/);
+    expect(S.sng.paused).not.toMatch(/\$|jackpot|big win|\bvip\b/i);
+    expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
+  }, 70000);
+});

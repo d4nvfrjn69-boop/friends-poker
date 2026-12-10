@@ -55,6 +55,7 @@ function sngView(room: Room, viewerId: string | null, now: number) {
     nextInMs: running && nextL ? Math.max(0, g.levelEndsAt - now) : null,
     endInMs: running && !nextL && typeof g.endsAt === 'number' ? Math.max(0, g.endsAt - now) : null,
     endReason: g.endReason ?? null,
+    paused: room.sngPaused,
     left,
     pool: g.seats * g.entry,
     prizes: prizeAmounts(g.seats, g.entry).map((amount, i) => ({ place: i + 1, amount })),

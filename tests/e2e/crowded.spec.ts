@@ -136,3 +136,38 @@ for (const how of ['small-bet hand', 'resize to iPad'] as const) {
     await fresh.page.close();
   });
 }
+
+// Paul r1: an all-in-only raise (minRaiseTo === maxRaiseTo, e.g. a short stack facing a call) used to print the same wide number three
+// times under the slider. Now one label (the amount), centred, on one line, inside the bar; a real range keeps all three.
+test('slider labels: all-in only shows one label; a real range shows min, amount and max', async ({ browser }) => {
+  const { page, show } = await openMocked(browser, false);
+  const only = WIDE * 2;
+  for (const vp of SIZES) {
+    await page.setViewportSize(vp);
+    show(wideBets(9, true));
+    await expect(page.getByTestId('raise-amount')).toHaveText(`${only.toLocaleString('en-US')} chips`);
+    await expect(page.getByTestId('slider-min')).toHaveCount(0);
+    await expect(page.getByTestId('slider-max')).toHaveCount(0);
+    expect(await page.getByTestId('slider-labels').locator('span').count()).toBe(1);
+    await expect(page.getByTestId('raise-slider')).toBeDisabled();
+    const r = await page.getByTestId('raise-amount').evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const bar = document.querySelector('[data-testid="action-bar"]')!.getBoundingClientRect();
+      return { lines: new Set([...el.getClientRects()].map((x) => Math.round(x.top))).size, l: b.left, r: b.right, bl: bar.left, br: bar.right };
+    });
+    expect(r.lines, `one line at ${vp.width}`).toBe(1);
+    expect(r.l).toBeGreaterThanOrEqual(r.bl);
+    expect(r.r).toBeLessThanOrEqual(r.br);
+    await page.waitForTimeout(800); // let the bet layout settle after the new view, as the other crowded cases do
+    expect(await crowdedProblems(page, `slider single`)).toEqual([]);
+    await page.screenshot({ path: join(SHOTS, `39-slider-allin-only-${vp.width}x${vp.height}.png`) });
+    // a real range: all three labels
+    const ranged = wideBets(9, true);
+    ranged.me.legal = { ...ranged.me.legal, minRaiseTo: 2000, maxRaiseTo: 50_000 };
+    show(ranged);
+    await expect(page.getByTestId('slider-min')).toHaveText('2,000 chips');
+    await expect(page.getByTestId('slider-max')).toHaveText('50,000 chips');
+    await expect(page.getByTestId('raise-slider')).toBeEnabled();
+  }
+  await page.close();
+});

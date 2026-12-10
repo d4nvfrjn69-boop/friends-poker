@@ -90,7 +90,7 @@ export function SitGoBar({ t }: { t: any }) {
             <span data-testid="sng-blinds">{S.sng.blindsLine(g.sb, g.bb)}</span>
             {' · '}
             <span data-testid="sng-next">
-              {g.status === 'finished' ? S.sng.finishTitle : remaining != null && g.next ? S.sng.nextLevel(clock(remaining), g.next.sb, g.next.bb) : endIn != null ? S.sng.lastLevelEnds(clock(endIn)) : S.sng.lastLevel}
+              {g.status === 'finished' ? S.sng.finishTitle : g.paused ? S.sng.pausedShort : remaining != null && g.next ? S.sng.nextLevel(clock(remaining), g.next.sb, g.next.bb) : endIn != null ? S.sng.lastLevelEnds(clock(endIn)) : S.sng.lastLevel}
             </span>
           </div>
           {g.status === 'running' && g.me.place != null && (
@@ -107,7 +107,16 @@ export function SitGoBar({ t }: { t: any }) {
 /** Finish (or cancelled) screen. Final places and prize chips; nothing else is awarded. */
 export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
   const g = t.sng;
-  if (!g || (g.status !== 'finished' && g.status !== 'cancelled')) return null;
+  if (!g || (g.status !== 'finished' && g.status !== 'cancelled' && !g.paused)) return null;
+  if (g.paused && g.status === 'running')
+    return (
+      <Modal title={S.sng.pausedTitle} onClose={onClose} testid="sng-paused-box">
+        <p data-testid="sng-paused">{S.sng.paused}</p>
+        <button class="btn primary" onClick={() => navigate('/')}>
+          {S.sng.backToLobby}
+        </button>
+      </Modal>
+    );
   if (g.status === 'cancelled')
     return (
       <Modal title={S.sng.tag} onClose={onClose} testid="sng-finish">

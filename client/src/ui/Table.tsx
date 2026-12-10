@@ -14,6 +14,7 @@ import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, compactSeats, denseSeats, ringFor } from './betpos.ts';
 import { measureTable, placeBets, placedBets, betTight, tightClass, MAX_TIGHT, type Pos } from './betlayout.ts';
+import { sliderLabels } from './slider.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
 import { winnersOf, winCards, usePulse } from './winflash.ts';
 
@@ -261,6 +262,7 @@ function ActionBar({ t }: { t: any }) {
   const clamp = (v: number) => Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, Math.round(v)));
   const step = t.settings.bigBlind;
   const isBet = t.hand.currentBet === 0;
+  const labels = sliderLabels(L.minRaiseTo, amt, L.maxRaiseTo);
   return (
     <div class="action-bar" data-testid="action-bar">
       {L.canRaise && (
@@ -281,13 +283,13 @@ function ActionBar({ t }: { t: any }) {
               −
             </button>
             <div class="slider-wrap">
-              <input type="range" min={L.minRaiseTo} max={L.maxRaiseTo} step={1} value={amt} data-testid="raise-slider" aria-label={S.raise} onInput={(e) => setAmt(clamp(Number((e.target as HTMLInputElement).value)))} />
-              <div class="slider-labels">
-                <span>{S.minMax(L.minRaiseTo)}</span>
+              <input type="range" min={L.minRaiseTo} max={L.maxRaiseTo} step={1} value={amt} data-testid="raise-slider" aria-label={S.raise} disabled={labels.single} onInput={(e) => setAmt(clamp(Number((e.target as HTMLInputElement).value)))} />
+              <div class={'slider-labels' + (labels.single ? ' single' : '')} data-testid="slider-labels">
+                {labels.min != null && <span data-testid="slider-min">{S.minMax(labels.min)}</span>}
                 <span class="amt" data-testid="raise-amount">
-                  {S.minMax(amt)}
+                  {S.minMax(labels.amt)}
                 </span>
-                <span>{S.minMax(L.maxRaiseTo)}</span>
+                {labels.max != null && <span data-testid="slider-max">{S.minMax(labels.max)}</span>}
               </div>
             </div>
             <button class="btn icon" aria-label={S.plus} onClick={() => setAmt(clamp(amt + step))}>
@@ -616,7 +618,7 @@ export function TableScreen() {
           </nav>
         </div>
       )}
-      {t.sng && (t.sng.status === 'finished' || t.sng.status === 'cancelled') && sngClosed !== t.sng.status && <SitGoFinish t={t} onClose={() => setSngClosed(t.sng.status)} />}
+      {t.sng && (t.sng.status === 'finished' || t.sng.status === 'cancelled' || t.sng.paused) && sngClosed !== (t.sng.paused ? 'paused' : t.sng.status) && <SitGoFinish t={t} onClose={() => setSngClosed(t.sng.paused ? 'paused' : t.sng.status)} />}
       {panel === 'chat' && <ChatPanel t={t} onClose={() => setPanel(null)} />}
       {panel === 'verify' && <VerifyPanel t={t} onClose={() => setPanel(null)} />}
       {panel === 'host' && <HostPanel t={t} onClose={() => setPanel(null)} />}

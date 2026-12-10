@@ -23,7 +23,7 @@ function Toasts() {
       )}
       {st.notice && (
         <div class="toast ok" data-testid="toast-notice">
-          {st.notice.code === 'dailyClaimed' ? S.dailyClaimed(st.notice.amount ?? 0) : st.notice.code === 'capped' ? S.capped(st.notice.amount ?? 0) : st.notice.code === 'reported' ? S.reported : st.notice.code === 'settingsSaved' ? S.settingsSaved : ''}
+          {st.notice.code === 'dailyClaimed' ? S.dailyClaimed(st.notice.amount ?? 0) : st.notice.code === 'capped' ? S.capped(st.notice.amount ?? 0) : st.notice.code === 'reported' ? S.reported : st.notice.code === 'settingsSaved' ? S.settingsSaved : st.notice.code === 'sngPaused' ? S.sng.pausedToast : ''}
         </div>
       )}
     </div>

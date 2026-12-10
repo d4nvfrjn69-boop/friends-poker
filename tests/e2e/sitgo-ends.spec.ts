@@ -163,6 +163,50 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   expect(errors, 'console errors / HTTP >= 400').toEqual([]);
 });
 
+// Paul r1 hardening: the end of a Sit & Go failed on the server (rolled back). The bar says the tournament is paused and the entry
+// chips are safe; the toast says the same once. Strict crowded-table + ownership check with the long paused line at both sizes.
+test('Sit & Go paused after a failed payout: paused line + notice, strict layout at 1194x834 and 390x844', async ({ browser }) => {
+  const errors: string[] = [];
+  const ctx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
+  const page = await ctx.newPage();
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+  const t: any = table('running', null);
+  t.running = false;
+  t.hand = null;
+  t.sng = { ...t.sng, paused: true, endInMs: null };
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    ws.onMessage((raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.t === 'hello') {
+        ws.send(JSON.stringify({ t: 'me', me: { id: 'p0', name: 'Ace', chips: 10000, canClaim: false, tables: [], locker: { owned: [], equipped: {} } } }));
+        ws.send(JSON.stringify({ t: 'table', table: t }));
+        ws.send(JSON.stringify({ t: 'notice', code: 'sngPaused' }));
+      } else if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong' }));
+    });
+  });
+  await page.goto('/t/ABCDEFGHIJKLMNOP');
+  await expect(page.getByTestId('sng-paused')).toHaveText(S.sng.paused);
+  await expect(page.getByTestId('sng-paused-box')).toContainText(S.sng.pausedTitle);
+  await expect(page.getByText(S.sng.pausedToast)).toBeVisible(); // the one-off notice (toast)
+  await expect(page.getByTestId('sng-next')).toHaveText(S.sng.pausedShort);
+  for (const vp of [IPAD, PHONE]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('sng-paused-box')).toBeVisible();
+    const b = await page.getByTestId('sng-paused').boundingBox();
+    expect(b!.x).toBeGreaterThanOrEqual(0);
+    expect(b!.x + b!.width).toBeLessThanOrEqual(vp.width);
+    expect(await crowdedProblems(page, 'sitgo-paused'), `crowded check, paused ${vp.width}x${vp.height}`).toEqual([]);
+  }
+  await checkLayout(page, 'sitgo-paused');
+  await shots(page, '38b-sitgo-paused');
+  expect(await page.content()).not.toMatch(/\$|jackpot|big win|\bvip\b|rebuy/i);
+  expect(errors, 'console errors / HTTP >= 400').toEqual([]);
+});
+
 // The fullest Sit & Go table: SNG_MAX_SEATS players in the last level (countdown in the status bar), every player all-in with the
 // biggest bet a Sit & Go allows (all the chips in play: SNG_MAX_SEATS x SNG_STACK, no rebuys), with and without the action bar.
 // Strict crowded-table + bet-ownership check at both sizes: nothing under the status bar, every pill by its own seat.

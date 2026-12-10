@@ -369,6 +369,10 @@ export const S = {
     awayNote: 'Away players are folded automatically while the blinds keep running.',
     myTables: 'Sit & Go',
     infoLabel: 'Sit & Go status',
+    pausedShort: 'Paused',
+    pausedTitle: 'Sit & Go paused',
+    pausedToast: 'Sit & Go paused. Your entry chips are safe.',
+    paused: 'This Sit & Go is paused because of a server problem. Your entry chips are safe in the tournament pool and will be returned when the server restarts (up to the chip limit).',
   },
 
   errors: {

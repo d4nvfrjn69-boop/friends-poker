@@ -73,6 +73,9 @@ export class Room {
   sng: SngState | null = null;
   /** Sit & Go: a seated player acted themselves (an accepted 'act' message) in the current hand. Reset at each deal. */
   sngActed = false;
+  /** Sit & Go: the end (payout or idle cancel) failed and was rolled back. The tournament is stopped, the entries stay in the escrow
+   *  (the saved state is still 'running') and the next server start returns them. Players see a notice. Memory only. */
+  sngPaused = false;
   /** Normal (full) deadline of the current turn; the turn timer may be shorter while the player is away. */
   turnFullDeadline = 0;
   runoutTimer: NodeJS.Timeout | null = null;
@@ -922,7 +925,7 @@ export class GameServer {
       // Nothing was saved or paid (one transaction). Stop dealing; the saved state is still 'running', so the next server
       // start returns every entry from the escrow (SNG-E6). Fail closed: no chips move twice.
       this.opts.log('sit and go payout failed', room.id, e);
-      this.sngStop(room);
+      this.sngPause(room, 'payout');
       return;
     }
     room.sng = sng;
@@ -946,12 +949,24 @@ export class GameServer {
       });
     } catch (e) {
       this.opts.log('sit and go idle cancel failed', room.id, e);
-      this.sngStop(room);
+      this.sngPause(room, 'cancel');
       return;
     }
     room.sng = sng;
     this.sngStop(room);
     for (const e of sng.entrants) this.sendMe(e.playerId);
+  }
+
+  /** The end of a Sit & Go failed (rolled back, nothing paid or refunded): stop dealing, keep the escrow as it is, log it, and tell
+   *  every entrant (and anyone watching) that the tournament is paused and their entry chips are safe until the restart. */
+  private sngPause(room: Room, what: 'payout' | 'cancel') {
+    this.sngStop(room);
+    room.sngPaused = true;
+    const escrow = escrowId(room.id);
+    this.opts.log('sit and go paused', room.id, { what, escrow: this.wallet.balance(escrow), entrants: room.sng?.entrants.length ?? 0, note: 'entries stay in the escrow; the next server start returns them' });
+    const ids = new Set((room.sng?.entrants ?? []).map((e) => e.playerId));
+    for (const c of this.conns) if (c.playerId && (ids.has(c.playerId) || room.conns.has(c))) c.send({ t: 'notice', code: 'sngPaused' });
+    this.broadcast(room);
   }
 
   private sngStop(room: Room) {
@@ -979,6 +994,9 @@ export class GameServer {
     if (sng.paid) throw new WalletError('alreadyPaid');
     const places = sng.finish.map((f) => f.place).sort((x, y) => x - y);
     if (places.some((p, i) => p !== i + 1) || new Set(sng.finish.map((f) => f.playerId)).size !== sng.finish.length) throw new WalletError('badPlaces');
+    // every finisher must be an entrant of THIS tournament (Paul r1 hardening): a place for anyone else fails closed, nothing is paid
+    const entrantIds = new Set(sng.entrants.map((e) => e.playerId));
+    if (entrantIds.size !== sng.entrants.length || sng.finish.some((f) => typeof f.playerId !== 'string' || !entrantIds.has(f.playerId))) throw new WalletError('badPlaces');
     const escrow = escrowId(tableId);
     const ref = sngPayRef(tableId);
     const already = this.store.get<{ n: number }>("SELECT COUNT(*) AS n FROM ledger_tx WHERE ref = ? AND kind IN ('sngPrize','sngClip')", ref);
