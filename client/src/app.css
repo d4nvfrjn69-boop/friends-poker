@@ -96,6 +96,12 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .felt-logo { position: absolute; bottom: 18%; width: 100%; text-align: center; color: rgba(255,255,255,.07); font-weight: 800; font-size: 28px; letter-spacing: 2px; }
 .center { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 3; width: min(560px, 70%); }
 .pill.pot { font-size: 18px; padding: 8px 20px; border: 1px solid rgba(255, 63, 174, .7); box-shadow: 0 0 16px rgba(255,63,174,.45); }
+/* Phone: the pot pill shares its row with the side bet pills (left and right, up to 91 px each for a 5-digit bet), so it is capped:
+   16 px text, smaller chip stack; from 1,000 chips up (5+ characters) the chip stack is dropped. Width at most about 170 px for "Pot 450,000 chips". */
+.table-screen.portrait .pill.pot { font-size: 16px; padding: 6px 14px; }
+.table-screen.portrait .pill.pot .chip-img { height: 20px; }
+.table-screen.portrait .pill.pot.pot-long { padding: 6px 12px; }
+.table-screen.portrait .pill.pot.pot-long .chip-img { display: none; }
 .chip-img { height: 26px; width: auto; }
 .board { display: flex; gap: 8px; min-height: 92px; }
 .status, .result { background: var(--pill); padding: 8px 14px; border-radius: 14px; text-align: center; font-weight: 600; }

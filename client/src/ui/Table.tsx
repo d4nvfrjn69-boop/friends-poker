@@ -127,8 +127,15 @@ function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: bo
     // iPad/landscape: your own bet sits in the gap between the board and your hole cards (at 70.5 it sat on top of your cards)
     y = 62;
   }
+  // Wide pot pill vs side/top bet pills: bets are anchored by their top-left corner (the deal animation's final `transform: none`
+  // replaces the translate in .bet), so a 5-digit bet at x=84% ran off a 390 px screen. Right-hand bets on the phone are anchored
+  // by their RIGHT edge instead, so they always end 2% from the screen edge whatever the amount.
+  const rightEdge = portrait && x === 84;
+  // Landscape: bets of the seats at the top (y < 35%) stay above the pot pill (its top edge is at about 33.5% of the stage,
+  // higher while the odds / result lines are showing), whatever the width of the pot.
+  if (!portrait && y < 35) y = Math.min(y, 26);
   return (
-    <div class="bet" style={{ left: x + '%', top: y + '%' }} data-testid={`bet-${s.seat}`}>
+    <div class="bet" style={rightEdge ? { right: '2%', top: y + '%' } : { left: x + '%', top: y + '%' }} data-testid={`bet-${s.seat}`}>
       <img class="chip-img" src={art('chip_pink')} alt="" />
       <span>{fmtChips(s.committed)}</span>
     </div>
@@ -469,7 +476,7 @@ export function TableScreen() {
         </div>
         <div class="center">
           {h && (h.potTotal > 0 || h.pot > 0) && (
-            <div class="pill pot" data-testid="pot">
+            <div class={'pill pot' + (fmtChips(h.potTotal).length >= 5 ? ' pot-long' : '')} data-testid="pot">
               <img class="chip-img" src={art('chips_stack')} alt="" />
               {S.potN(h.live ? h.potTotal : h.potTotal)}
             </div>
