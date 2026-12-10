@@ -6,7 +6,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { resultTable } from './fake-table.ts';
+import { resultTable, fakeTable } from './fake-table.ts';
 import { openMocked } from './mock-ws.ts';
 import { checkLayout, checkShowdownBadges, checkHeroWonPill } from './layout.ts';
 
@@ -63,6 +63,9 @@ for (const vp of [IPAD, PHONE]) {
     test(`neon win flash: ${c.label}, ${vp.width}x${vp.height}: the winners glow once (1.5 s, under 3 Hz), nothing else, nothing moves`, async ({ browser }) => {
       const { page, show } = await openMocked(browser, false);
       await page.setViewportSize(vp);
+      show(fakeTable(c.n, 0, false)); // the hand is being played: this is a live change when the result comes next
+      await expect(page.locator('.table-screen')).toBeVisible();
+      await page.waitForTimeout(300);
       await arm(page);
       show(resultTable(c.n, c.kind));
       const want = expected(c.n, c.kind);
@@ -87,7 +90,7 @@ for (const vp of [IPAD, PHONE]) {
       expect(info.duration, 'pulse length in ms').toBeGreaterThanOrEqual(1200);
       expect(info.duration).toBeLessThanOrEqual(1800);
       expect(info.iterations, 'plays once, not an endless loop').toBe(1);
-      const peaks = info.frames.filter((f) => f.op >= 0.9).map((f) => f.off * info.duration);
+      const peaks = info.frames.filter((f) => f.op >= 0.99).map((f) => f.off * info.duration);
       expect(peaks.length, 'the pulse peaks twice').toBe(2);
       for (let i = 1; i < peaks.length; i++) expect(peaks[i] - peaks[i - 1], 'peak to peak, ms (3 Hz = 333 ms)').toBeGreaterThanOrEqual(500);
 
@@ -103,7 +106,8 @@ for (const vp of [IPAD, PHONE]) {
       await page.evaluate(() => { for (const a of (window as unknown as { __neon: Animation[] }).__neon) a.finish(); });
       expect(await layoutBoxes(page), 'boxes unchanged after the pulse').toEqual(b0);
       const rest = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.tag.neon')!, '::after').opacity));
-      expect(rest, 'after the pulse a static ring stays').toBeCloseTo(0.6, 1);
+      expect(rest, 'after the pulse a static ring stays').toBeCloseTo(0.9, 1);
+      if (c.kind === 'hero') await expectDistinctRing(page);
 
       // the strict layout checks still pass on the finished hand with the glow in place
       await checkLayout(page, `neon ${c.label}`, vp);
@@ -116,9 +120,13 @@ for (const vp of [IPAD, PHONE]) {
     const { page, show } = await openMocked(browser, true);
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
     await page.setViewportSize(vp);
+    show(fakeTable(6, 0, false)); // a live change, so the pulse WOULD play without reduced motion
+    await expect(page.locator('.table-screen')).toBeVisible();
+    await page.waitForTimeout(300);
     await arm(page);
     show(resultTable(6, 'hero'));
     await expect(page.locator('.tag.neon')).toHaveCount(1);
+    expect(await page.locator('.table-screen.flash-pulse').count(), 'the table is flagged as a live result').toBe(1);
     const got = await shown(page);
     expect(got.seats).toEqual([0]);
     expect(got.cards).toEqual(sorted(expected(6, 'hero').cards));
@@ -130,9 +138,66 @@ for (const vp of [IPAD, PHONE]) {
       return { name: cs.animationName, opacity: Number(cs.opacity), shadow: cs.boxShadow };
     });
     expect(st.name, 'no animation').toBe('none');
-    expect(st.opacity, 'static ring is visible').toBeCloseTo(0.6, 1);
+    expect(st.opacity, 'static ring is visible').toBeCloseTo(0.9, 1);
     expect(st.shadow, 'static ring has a glow').not.toBe('none');
+    await expectDistinctRing(page);
     await page.screenshot({ path: join(SHOTS, `37-neon-win-reduced-motion-${vp.width}x${vp.height}.png`) });
     await checkLayout(page, 'neon reduced motion', vp);
   });
+
+  // the first view after a connect is already the finished hand: the static ring only, no pulse
+  test(`neon win flash: result already showing on connect, ${vp.width}x${vp.height}: static ring only, no pulse`, async ({ browser }) => {
+    const { page, show } = await openMocked(browser, false);
+    await page.setViewportSize(vp);
+    await arm(page);
+    show(resultTable(6, 'hero'));
+    await expect(page.locator('.tag.neon')).toHaveCount(1);
+    await page.waitForTimeout(500);
+    expect(await page.locator('.table-screen.flash-pulse').count(), 'not a live change').toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __neon: Animation[] }).__neon.length), 'no pulse ever started').toBe(0);
+    const st = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('.tag.neon')!, '::after'); return { name: cs.animationName, opacity: Number(cs.opacity) }; });
+    expect(st.name).toBe('none');
+    expect(st.opacity, 'the static ring is there').toBeCloseTo(0.9, 1);
+    expect((await shown(page)).cards, 'same winners and cards as when it pulses').toEqual(sorted(expected(6, 'hero').cards));
+    await expectDistinctRing(page);
+  });
+
+  // the hand ends while the connection is down: the first view after the reconnect is the result, even though the page was
+  // showing the same hand live before. Static ring, no pulse.
+  test(`neon win flash: result seen first after a RECONNECT, ${vp.width}x${vp.height}: static ring only, no pulse`, async ({ browser }) => {
+    const { page, show, quiet, drop } = await openMocked(browser, false);
+    await page.setViewportSize(vp);
+    show(fakeTable(6, 0, false)); // hand 1 live
+    await expect(page.locator('.table-screen')).toBeVisible();
+    await page.waitForTimeout(300);
+    await arm(page);
+    quiet(resultTable(6, 'hero')); // hand 1 ends while we are offline
+    drop();
+    await expect(page.locator('.tag.neon')).toHaveCount(1, { timeout: 15000 }); // the client reconnects by itself and gets the result view first
+    await page.waitForTimeout(500);
+    expect(await page.locator('.table-screen.flash-pulse').count(), 'a view that came with the reconnect is not a live change').toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __neon: Animation[] }).__neon.length), 'no pulse').toBe(0);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.tag.neon')!, '::after').animationName)).toBe('none');
+  });
+}
+
+/** The winner's static ring (.neon) is clearly different from the losers' shown-best-cards ring (.card.hi): another colour and thicker. */
+async function expectDistinctRing(page: Page) {
+  const r = await page.evaluate(() => {
+    const parse = (v: string) => [...v.matchAll(/(rgba?\([^)]+\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px(?:\s+(-?[\d.]+)px)?/g)].map((m) => ({ color: m[1], blur: Number(m[4]), spread: Number(m[5] ?? 0) }));
+    const ring = (shadows: { color: string; blur: number; spread: number }[]) => shadows.filter((x) => x.blur === 0).sort((a, b) => b.spread - a.spread)[0];
+    const neonCard = document.querySelector('.card.neon');
+    const hi = document.querySelector('.card.hi:not(.neon)');
+    return {
+      hasHi: !!hi,
+      neon: neonCard ? ring(parse(getComputedStyle(neonCard, '::after').boxShadow)) : null,
+      hi: hi ? ring(parse(getComputedStyle(hi).boxShadow)) : null,
+      neonTag: ring(parse(getComputedStyle(document.querySelector('.tag.neon')!, '::after').boxShadow)),
+    };
+  });
+  expect(r.hasHi, 'a loser has a shown best-cards ring (.card.hi) to compare with').toBe(true);
+  expect(r.neon && r.hi, 'both rings could be read').toBeTruthy();
+  expect(r.neon!.color, 'winner ring colour differs from the .hi gold').not.toBe(r.hi!.color);
+  expect(r.neon!.spread, 'winner ring is thicker than .hi').toBeGreaterThan(r.hi!.spread);
+  expect(r.neonTag.spread, 'the seat tag ring is the same thick ring').toBeGreaterThan(r.hi!.spread);
 }

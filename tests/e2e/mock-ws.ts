@@ -9,8 +9,11 @@ export async function openMocked(browser: Browser, reducedMotion: boolean) {
   await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
   const page = await ctx.newPage();
   let current: unknown = null;
-  let sock: { send: (m: string) => void } | null = null;
+  let sock: { send: (m: string) => void; close: () => void } | null = null;
   const show = (table: unknown) => { current = table; sock?.send(JSON.stringify({ t: 'table', table })); };
+  // quiet(view): change what the server would show next without sending it; drop(): the server closes the socket (the client reconnects)
+  const quiet = (table: unknown) => { current = table; };
+  const drop = () => sock?.close();
   await page.routeWebSocket(/\/ws$/, (ws) => {
     sock = ws;
     ws.onMessage((raw) => {
@@ -22,5 +25,5 @@ export async function openMocked(browser: Browser, reducedMotion: boolean) {
     });
   });
   await page.goto('/t/ABCDEFGHIJKLMNOP');
-  return { page, show };
+  return { page, show, quiet, drop };
 }
