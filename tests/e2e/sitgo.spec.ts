@@ -1,10 +1,11 @@
-// Sit & Go end to end (WebKit): create, invite, seat, start when full, blinds level up, play to a finish, prizes, finish screen.
+// Sit & Go end to end (WebKit): create, invite, seat, start when full, blinds level up, play to a finish, places, finish screen.
 // Server runs with POKER_SNG_LEVEL_MS=8000 (test config; the default is 4 minutes). No timeout is raised.
 import { test, expect, type Page, type Browser } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLayout, layoutReport } from './layout.ts';
 import { SNG_LEVELS } from '../../shared/sitgo.ts';
+import { S } from '../../shared/strings.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -55,7 +56,7 @@ async function actRound(players: Page[], folders: Page[] = []) {
   return false;
 }
 
-test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish screen, reconnect', async ({ browser }) => {
+test('Sit & Go: 3 friends, table chips only (daily chips never change), play to a finish, places, finish screen, reconnect', async ({ browser }) => {
   const H = await newPlayer(browser);
   const B = await newPlayer(browser);
   const C = await newPlayer(browser, PHONE);
@@ -67,12 +68,13 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   await expect(H.getByTestId('sng-create-panel')).toBeVisible();
   await H.getByTestId('sng-name-input').fill('Friday Go');
   await H.getByTestId('sng-seats').selectOption('3');
-  await H.getByTestId('sng-entry').selectOption('500');
+  await expect(H.getByTestId('sng-entry')).toHaveCount(0); // no entry choice: nothing is staked
   await shot(H, '29-sitgo-create');
   await H.getByTestId('sng-create').click();
   await expect(H.getByTestId('table-name')).toHaveText('Friday Go');
-  await expect(H.getByTestId('sng-entry-line')).toHaveText('Entry: 500 chips');
-  await expect(H.getByTestId('sng-prizes')).toHaveText('1st: 1,500 chips');
+  await expect(H.getByTestId('sng-stack-line')).toHaveText('Everyone starts with 3,000 table chips');
+  await expect(H.getByTestId('sng-table-chips-note')).toHaveText(S.sng.tableChipsNote);
+  await expect(H.getByTestId('sng-prizes')).toHaveCount(0);
   await expect(H.getByText('Waiting for players: 0 of 3 seated. It starts when the table is full.')).toBeVisible();
   // host tools: fixed settings, no pause/end buttons
   await H.getByTestId('menu').click();
@@ -97,14 +99,14 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   await expect(B.getByTestId('table-name')).toHaveText('Friday Go');
   await expect(C.getByTestId('table-name')).toHaveText('Friday Go');
 
-  // seat the host and one friend: nothing starts until the table is full; entries leave the wallets
+  // seat the host and one friend: nothing starts until the table is full; the daily wallets do not change
   await H.getByTestId('sit-0').click();
   await B.getByTestId('sit-1').click();
   await expect(H.getByText('Waiting for players: 2 of 3 seated. It starts when the table is full.')).toBeVisible();
   await expect(H.getByTestId('stack-0')).toHaveText('3,000 room chips');
   await shot(H, '30-sitgo-waiting');
   await checkLayout(H, 'sitgo-waiting');
-  await expect(H.getByTestId('stand')).toBeVisible(); // before the start a player may give up the seat (entry returned)
+  await expect(H.getByTestId('stand')).toBeVisible(); // before the start a player may give up the seat
   await expect(H.getByTestId('rebuy')).toHaveCount(0);
   // the last seat fills the table: the Sit & Go starts by itself (no deal button)
   await C.getByTestId('sit-2').click();
@@ -170,21 +172,20 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   for (const p of pages) await expect(p.getByTestId('sng-finish')).toBeVisible();
   expect(shotOut, 'saw the "You finished" bar for a busted player before the end').toBe(true);
 
-  // finish screen: exactly one 1st, 2nd and 3rd, prizes from the fixed table, 1st gets the whole pool (3 players)
+  // finish screen: exactly one 1st, 2nd and 3rd; no prize or chip amount anywhere
   const you = await Promise.all(pages.map(async (p) => (await p.getByTestId('sng-you').textContent())!.trim()));
   expect(you.slice().sort()).toEqual(['You finished 1st', 'You finished 2nd', 'You finished 3rd']);
   const winnerIdx = you.indexOf('You finished 1st');
-  await expect(pages[winnerIdx].getByTestId('sng-my-prize')).toHaveText('Prize: 1,500 chips');
-  await expect(H.getByTestId('sng-place-1')).toContainText('1,500 chips');
-  await expect(H.getByTestId('sng-place-2')).not.toContainText('chips');
-  await expect(H.getByTestId('sng-place-3')).not.toContainText('chips');
+  await expect(pages[winnerIdx].getByTestId('sng-my-prize')).toHaveCount(0);
+  await expect(H.getByTestId('sng-result-note')).toHaveText(S.sng.resultNote);
+  for (const n of [1, 2, 3]) await expect(H.getByTestId(`sng-place-${n}`)).not.toContainText('chips');
   await shot(H, '34-sitgo-finish');
   for (const p of pages) await expect(p.getByText(/rebuy|re-entry|\$/i)).toHaveCount(0);
 
-  // back in the lobby: the winner has 10,000 - 500 + 1,500, the others 10,000 - 500 (play chips, through the ledger)
-  for (const [i, p] of pages.entries()) {
+  // back in the lobby: every daily wallet is exactly where it started, winner and losers alike
+  for (const p of pages) {
     await p.getByTestId('sng-back').click();
-    await expect(p.getByTestId('wallet')).toHaveText(i === winnerIdx ? '11,000 chips' : '9,500 chips');
+    await expect(p.getByTestId('wallet')).toHaveText('10,000 chips');
   }
 
   writeFileSync(join(SHOTS, 'layout-check-sitgo.json'), JSON.stringify(layoutReport.filter((r) => r.state.startsWith('sitgo')), null, 2));

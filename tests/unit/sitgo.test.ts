@@ -7,9 +7,9 @@ import { GameServer } from '../../server/game.ts';
 import { walletId, issuerId, STARTING_CHIPS } from '../../server/wallet.ts';
 import { ECONOMY } from '../../server/economy.ts';
 import { parseClientMsg } from '../../server/validate.ts';
-import { personalStats } from '../../server/stats.ts';
 import { assignPlaces } from '../../server/sitgo.ts';
-import { ENTRY_OPTIONS, SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, payoutShares, prizeAmounts } from '../../shared/sitgo.ts';
+import * as sngShared from '../../shared/sitgo.ts';
+import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT } from '../../shared/sitgo.ts';
 import { S } from '../../shared/strings.ts';
 import { verifyHand } from '../../shared/fairness.ts';
 
@@ -70,9 +70,9 @@ async function until(fn: () => boolean, ms = 4000) {
 const bal = (gs: GameServer, c: Client) => gs.wallet.balance(walletId(c.id));
 
 /** Host creates a Sit & Go; friends join by invite + approval. Nobody is seated yet. */
-function sngLobby(gs: GameServer, names: string[], o: { seats?: number; entry?: number } = {}) {
+function sngLobby(gs: GameServer, names: string[], o: { seats?: number } = {}) {
   const host = new Client(gs, '10.0.9.1').signup(names[0]);
-  host.send({ t: 'createSitGo', name: 'Friday Go', seats: o.seats ?? names.length, entry: o.entry ?? 500 });
+  host.send({ t: 'createSitGo', name: 'Friday Go', seats: o.seats ?? names.length });
   const tableId: string = host.view.id;
   const invite = host.view.hostPanel.invite;
   const others = names.slice(1).map((n, i) => {
@@ -108,34 +108,16 @@ const walletOwnersPerTx = (store: Store) =>
     `SELECT e.tx_id, COUNT(DISTINCT a.owner) AS n FROM ledger_entries e JOIN accounts a ON a.id = e.account_id WHERE a.kind IN ('wallet','seat') GROUP BY e.tx_id`,
   );
 
-describe('SNG-F6 fixed payout table', () => {
-  it('shares: 2-3 players winner takes all; 4-5 players 65/35; 6 players 50/30/20', () => {
-    expect(payoutShares(2)).toEqual([100]);
-    expect(payoutShares(3)).toEqual([100]);
-    expect(payoutShares(4)).toEqual([65, 35]);
-    expect(payoutShares(5)).toEqual([65, 35]);
-    expect(payoutShares(6)).toEqual([50, 30, 20]);
-    expect(() => payoutShares(1)).toThrow();
-    expect(() => payoutShares(7)).toThrow();
-  });
-  it('amounts always add up to the pool exactly (no rake, no leftovers), remainder to 1st', () => {
-    for (const entry of ENTRY_OPTIONS)
-      for (let n = 2; n <= 6; n++) {
-        const a = prizeAmounts(n, entry);
-        expect(a.reduce((x, y) => x + y, 0)).toBe(n * entry);
-        expect(a.length).toBe(payoutShares(n).length);
-        expect([...a].sort((x, y) => y - x)).toEqual(a);
-      }
-    expect(prizeAmounts(6, 1000)).toEqual([3000, 1800, 1200]);
-    expect(prizeAmounts(5, 250)).toEqual([813, 437]); // 812.5 and 437.5 round down, the remainder goes to 1st
-  });
-  it('fixed constants: entry options, 3,000 stack, 10 levels, default level length 4 minutes', () => {
-    expect([...ENTRY_OPTIONS]).toEqual([250, 500, 1000, 2000]);
+describe('SNG fixed numbers (table chips only: no entry, no prize table)', () => {
+  it('fixed constants: 3,000 table-chip stack, 10 levels, default level length 4 minutes', () => {
     expect(SNG_STACK).toBe(3000);
     expect(SNG_LEVELS.length).toBe(10);
     expect(SNG_LEVELS[0]).toEqual({ sb: 25, bb: 50 });
     for (let i = 1; i < SNG_LEVELS.length; i++) expect(SNG_LEVELS[i].bb).toBeGreaterThan(SNG_LEVELS[i - 1].bb);
     expect(SNG_LEVEL_MS_DEFAULT).toBe(240000);
+  });
+  it('there is no entry option, prize table or payout share any more', () => {
+    for (const k of ['ENTRY_OPTIONS', 'SNG_DEFAULT_ENTRY', 'isEntry', 'payoutShares', 'prizeAmounts']) expect(sngShared, k).not.toHaveProperty(k);
   });
 });
 
@@ -153,7 +135,7 @@ describe('SNG-F4 elimination order', () => {
   });
 });
 
-describe('SNG-F1 private; SNG-F2 starts when full; SNG-E1 entry', () => {
+describe('SNG-F1 private; SNG-F2 starts when full; entering costs nothing', () => {
   it('SNG-F1: host-created, invite-only, never listed', () => {
     const { gs } = setup();
     const { host, all, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
@@ -167,37 +149,35 @@ describe('SNG-F1 private; SNG-F2 starts when full; SNG-E1 entry', () => {
     expect(host.last('me').me.tables.find((x: any) => x.id === tableId)).toMatchObject({ host: true, sng: true });
     expect(all[1].view.sng.status).toBe('registering');
   });
-  it('SNG-E1: entry is one balanced PLAY ledger tx wallet -> escrow; the wallet only drops by the entry', () => {
+  it('SNG-E1: sitting down is one SESSION ledger tx (table issuer -> seat); the daily wallet does not change and has no PLAY entry', () => {
     const { gs, store } = setup();
-    const { host, all, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22'], { entry: 500 });
+    const { all, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
     const before = bal(gs, all[1]);
     all[1].send({ t: 'sit', seat: 1 });
     expect(all[1].lastError()).toBeUndefined();
-    expect(bal(gs, all[1])).toBe(before - 500);
-    expect(gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(500);
-    const l = gs.wallet.ledgerFor(walletId(all[1].id)).find((x) => x.kind === 'sngEntry')!;
-    expect(l).toMatchObject({ delta: -500, currency: 'PLAY' });
-    const rows = store.all<any>(`SELECT a.id, a.currency, e.delta, e.currency AS ec FROM ledger_entries e JOIN ledger_tx t ON t.id = e.tx_id JOIN accounts a ON a.id = e.account_id WHERE t.kind = 'sngEntry'`);
+    expect(bal(gs, all[1])).toBe(before);
+    expect(gs.wallet.ledgerFor(walletId(all[1].id)).map((x) => x.kind)).toEqual(['grant']); // only the starting chips
+    const rows = store.all<any>(`SELECT a.id, a.currency, e.delta FROM ledger_entries e JOIN ledger_tx t ON t.id = e.tx_id JOIN accounts a ON a.id = e.account_id WHERE t.ref = ?`, tableId);
     expect(rows.length).toBe(2);
-    expect(rows.every((r) => r.currency === 'PLAY' && r.ec === 'PLAY')).toBe(true);
-    expect(rows.reduce((s, r) => s + r.delta, 0)).toBe(0);
+    expect(rows.every((r) => r.currency === 'SESSION')).toBe(true);
+    expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(0);
     expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
-    void host;
   });
-  it('SNG-E1: a short wallet is refused with no change; bad entries, seat counts and extra fields are refused', () => {
+  it('SNG-E1: a player with 0 daily chips can still sit (nothing is staked); bad seat counts, an entry field and extra fields are refused', () => {
     const { gs } = setup();
-    const { all, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22'], { entry: 2000 });
+    const { all, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
     gs.wallet.ensureAccount(issuerId('daily'), 'system', 'issuer', 'PLAY', true);
-    gs.wallet.transfer('test', 'drain', 'test', null, walletId(all[1].id), issuerId('daily'), STARTING_CHIPS - 100);
+    gs.wallet.transfer('test', 'drain', 'test', null, walletId(all[1].id), issuerId('daily'), STARTING_CHIPS);
+    expect(bal(gs, all[1])).toBe(0);
     all[1].send({ t: 'sit', seat: 1 });
-    expect(all[1].lastError()).toBe('notEnoughChips');
-    expect(bal(gs, all[1])).toBe(100);
-    expect(gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(0);
-    expect(all[1].view.me.seated).toBe(false);
+    expect(all[1].lastError()).toBeUndefined();
+    expect(all[1].view.me.seated).toBe(true);
+    expect(bal(gs, all[1])).toBe(0);
+    expect(tableId).toBeTruthy();
     const h = all[0];
-    for (const bad of [{ entry: 300 }, { entry: 0 }, { entry: -500 }, { entry: 500.5 }, { seats: 1 }, { seats: 7 }, { seats: 3.5 }, { levelMs: 1000 }, { prizes: [100] }, { stack: 999999 }, { entry: '500' }]) {
+    for (const bad of [{ entry: 500 }, { entry: 0 }, { stake: 500 }, { seats: 1 }, { seats: 7 }, { seats: 3.5 }, { levelMs: 1000 }, { prizes: [100] }, { stack: 999999 }]) {
       h.inbox = [];
-      h.send({ t: 'createSitGo', name: 'x y z', seats: 3, entry: 500, ...bad });
+      h.send({ t: 'createSitGo', name: 'x y z', seats: 3, ...bad });
       expect(h.lastError()).toBe('badRequest');
     }
   });
@@ -232,11 +212,11 @@ describe('SNG-E2 stack; SNG-X1/X2 fairness; SNG-X4 reconnect', () => {
     for (const c of all) {
       const a = gs.wallet.account(`seat:${room().id}:${room().session}:${c.id}`)!;
       expect(a).toMatchObject({ currency: 'SESSION', balance: SNG_STACK });
-      expect(bal(gs, c)).toBe(STARTING_CHIPS - 500);
+      expect(bal(gs, c)).toBe(STARTING_CHIPS);
     }
     expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
     expect(store.all<any>('SELECT currency, SUM(balance) AS s FROM accounts GROUP BY currency').every((r) => Number(r.s) === 0)).toBe(true);
-    expect(gs.wallet.account(`escrow:sng:${room().id}`)!.currency).toBe('PLAY');
+    expect(gs.wallet.account(`escrow:sng:${room().id}`)).toBeUndefined(); // no escrow account exists
   });
   it('SNG-X1: same commit-reveal as cash tables: commit before the hand, seed revealed after, verifyHand ok', async () => {
     const { gs } = setup();
@@ -277,7 +257,7 @@ describe('SNG-E2 stack; SNG-X1/X2 fairness; SNG-X4 reconnect', () => {
     const re = new Client(gs, '10.0.9.2');
     re.send({ t: 'hello', token: all[1].token });
     re.send({ t: 'openTable', id: tableId });
-    expect(re.view.sng).toMatchObject({ status: 'running', level: 1, left: 3, entry: 500 });
+    expect(re.view.sng).toMatchObject({ status: 'running', level: 1, left: 3, stack: 3000 });
     expect(re.view.me.seated).toBe(true);
     expect(re.view.hand.live).toBe(true);
     expect(re.view.seats.find((s: any) => s?.playerId === re.last('me').me.id).cards).toHaveLength(2);
@@ -317,18 +297,14 @@ describe('SNG-F3 blinds on a server timer', () => {
 });
 
 describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
-  it('3 players to a finish: places recorded, winner paid the pool, escrow 0, session chips reset, no more hands, ledger clean', async () => {
+  it('3 players to a finish: places recorded, no daily chip moved, session chips reset, no more hands, ledger clean', async () => {
     const { gs, store } = setup();
-    const { all, room, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22'], { entry: 500 });
+    const { all, room, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
     seatAll(all);
     await playToFinish(room, all);
     const sng = room().sng;
     expect(sng.finish.map((f: any) => f.place).sort()).toEqual([1, 2, 3]);
-    const winner = all.find((c) => c.id === sng.finish.find((f: any) => f.place === 1).playerId)!;
-    expect(bal(gs, winner)).toBe(STARTING_CHIPS - 500 + 1500);
-    for (const c of all.filter((x) => x !== winner)) expect(bal(gs, c)).toBe(STARTING_CHIPS - 500);
-    expect(gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(0);
-    expect(all.reduce((s, c) => s + bal(gs, c), 0)).toBe(3 * STARTING_CHIPS);
+    for (const c of all) expect(bal(gs, c)).toBe(STARTING_CHIPS);
     expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
     // session chips reset: every seat account of this room is empty
     for (const r of store.all<any>("SELECT balance FROM accounts WHERE kind = 'seat' AND id LIKE ?", `seat:${tableId}:%`)) expect(r.balance).toBe(0);
@@ -339,63 +315,33 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
     await sleep(200);
     expect(all[0].view.handNo).toBe(hn);
     expect(room().running).toBe(false);
-    // everybody sees the same final standings; each player sees their own place
+    // everybody sees the same final standings; each player sees their own place; no prize or chip amount in the view
     for (const c of all) {
       const v = c.view.sng;
       expect(v.status).toBe('finished');
       expect(v.finish.map((f: any) => f.place)).toEqual([1, 2, 3]);
-      expect(v.me.place).toBe(sng.finish.find((f: any) => f.playerId === c.id).place);
+      expect(v.finish.every((f: any) => Object.keys(f).sort().join() === 'name,place')).toBe(true);
+      expect(v.me).toEqual({ place: sng.finish.find((f: any) => f.playerId === c.id).place });
+      expect(v).not.toHaveProperty('entry');
+      expect(v).not.toHaveProperty('prizes');
+      expect(v).not.toHaveProperty('pool');
     }
-    expect(winner.view.sng.me.prize).toBe(1500);
-    // stats: prize chips count as "chips won"; entry is not subtracted
-    expect(personalStats(store, winner.id).chipsWon).toBe(1500);
   }, 70000);
-  it('SNG-E3 / SNG-E5 / SNG-E7: 4 players, top 2 paid from the escrow only; no tx touches two players; payout cannot repeat; no cosmetics', async () => {
+  it('SNG-E5 / SNG-E7: 4 players: no tx touches two players outside a hand; only room-chip tx kinds exist; no cosmetics', async () => {
     const { gs, store } = setup();
-    const { all, room, tableId } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22', 'Cal22'], { entry: 250 });
+    const { all, room } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22', 'Cal22']);
     seatAll(all);
     const itemsBefore = all.map((c) => store.ownedItems(c.id).join());
     await playToFinish(room, all);
-    const fin = room().sng.finish;
-    const first = all.find((c) => c.id === fin.find((f: any) => f.place === 1).playerId)!;
-    const second = all.find((c) => c.id === fin.find((f: any) => f.place === 2).playerId)!;
-    expect(bal(gs, first)).toBe(STARTING_CHIPS - 250 + 650);
-    expect(bal(gs, second)).toBe(STARTING_CHIPS - 250 + 350);
-    const losers = all.filter((c) => c !== first && c !== second);
-    for (const c of losers) expect(bal(gs, c)).toBe(STARTING_CHIPS - 250);
-    expect(gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(0);
-    // SNG-E5: nothing ever moves between two players' accounts outside a hand settlement
     for (const r of walletOwnersPerTx(store)) {
       const kind = store.get<any>('SELECT kind FROM ledger_tx WHERE id = ?', r.tx_id).kind;
       if (kind !== 'hand') expect(r.n, `tx ${r.tx_id} (${kind}) touches several players`).toBeLessThanOrEqual(1);
     }
-    const kinds = store.all<any>("SELECT kind, COUNT(*) AS n FROM ledger_tx WHERE kind LIKE 'sng%' GROUP BY kind").map((x) => x.kind).sort();
-    expect(kinds).toEqual(['sngEntry', 'sngPrize']);
-    // paid once: a second payout is refused and changes nothing
-    const total = all.reduce((s, c) => s + bal(gs, c), 0);
-    expect(() => gs.sngPayout(room())).toThrow(/alreadyPaid|notFinished/);
-    expect(all.reduce((s, c) => s + bal(gs, c), 0)).toBe(total);
+    expect(store.all<any>("SELECT kind FROM ledger_tx WHERE kind LIKE 'sng%'").length).toBe(0);
+    for (const c of all) expect(bal(gs, c)).toBe(STARTING_CHIPS);
     // SNG-E7: no item, badge, emote or frame came from the tournament
     expect(all.map((c) => store.ownedItems(c.id).join())).toEqual(itemsBefore);
     expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
-  }, 70000);
-  it('SNG-E4 / CAP-2: a prize past the 100,000 cap is clipped, the clipped part is logged and goes to the sink, never to a player', async () => {
-    const { gs, store } = setup();
-    const { all, room } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22'], { entry: 500 });
-    for (const c of all) gs.wallet.transfer('grant', 'test top-up', 'test', null, issuerId('grant'), walletId(c.id), ECONOMY.maxChipBalance - 100 - STARTING_CHIPS);
-    for (const c of all) expect(bal(gs, c)).toBe(ECONOMY.maxChipBalance - 100);
-    seatAll(all);
-    await playToFinish(room, all);
-    const first = all.find((c) => c.id === room().sng.finish.find((f: any) => f.place === 1).playerId)!;
-    expect(bal(gs, first)).toBe(ECONOMY.maxChipBalance);
-    const prize = gs.wallet.ledgerFor(walletId(first.id)).find((x) => x.kind === 'sngPrize')!;
-    expect(prize.delta).toBe(600); // wallet had 99,400 after the entry: room for 600 of the 1,500
-    expect(prize.reason).toMatch(/clipped 900/);
-    expect(gs.wallet.balance(issuerId('sngclip'))).toBe(900); // the clipped chips sit in a system sink account
-    for (const c of all) expect(bal(gs, c)).toBeLessThanOrEqual(ECONOMY.maxChipBalance);
-    expect(gs.wallet.balance(`escrow:sng:${room().id}`)).toBe(0);
-    expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
-    expect(store.all<any>("SELECT 1 FROM ledger_tx WHERE kind = 'sngClip'").length).toBe(1);
   }, 70000);
   it('SNG-E5: forged client messages cannot start, finish, pay or repeat a payout; one active Sit & Go per player', () => {
     const { gs } = setup();
@@ -404,7 +350,7 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
     const a = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
     seatAll(a.all);
     const host2 = a.all[0];
-    host2.send({ t: 'createSitGo', name: 'Second Go', seats: 2, entry: 250 });
+    host2.send({ t: 'createSitGo', name: 'Second Go', seats: 2 });
     const second = host2.view.id;
     expect(second).not.toBe(a.tableId);
     host2.send({ t: 'sit', seat: 0 });
@@ -413,9 +359,16 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
     host2.send({ t: 'sit', seat: 1 });
     expect(bal(gs, host2)).toBe(before);
   });
-  it('SNG-E5: production code never mints through payPrize; prizes come only from the escrow', () => {
-    for (const f of files('server')) if (f !== 'server/wallet.ts') expect(read(f), f).not.toMatch(/\.payPrize\(/);
-    expect(read('server/wallet.ts')).toMatch(/payFromEscrow/);
+  it('SNG-E5: production code has no prize, entry, escrow or daily-wallet path for a Sit & Go', () => {
+    for (const f of files('server')) {
+      expect(read(f), f).not.toMatch(/payPrize|sngEnter|sngRefund|payFromEscrow|sngPrize|sngClip|sngEntry|escrowId|sngPayRef|prizeAmounts|payoutShares/);
+    }
+    // the Sit & Go section of game.ts may only call the two table-chip wallet methods: no daily wallet, transfer, post or daily credit
+    const g = read('server/game.ts');
+    const sec = g.slice(g.indexOf('// ---------- Sit & Go ----------'), g.indexOf('  loadRoom(id: string)'));
+    expect(sec.length).toBeGreaterThan(3000);
+    expect([...new Set([...sec.matchAll(/this\.wallet\.(\w+)\(/g)].map((m) => m[1]))].sort()).toEqual(['balance', 'grantRoomChips', 'resetRoomChips']); // balance = read-only look at table-chip accounts
+    expect(sec).not.toMatch(/walletId|issuerId|creditCapped|\.daily\(|PLAY/);
     expect(read('server/game.ts')).not.toMatch(/grantItem|shop\.grant(?!Starters)/);
     expect(read('server/sitgo.ts')).not.toMatch(/grantItem|equip/);
   });
@@ -457,36 +410,38 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
   }, 70000);
 });
 
-describe('SNG-E6 refunds', () => {
-  it('standing up before the start returns the entry in full', () => {
+describe('SNG-E6 leaving and cancelling (nothing to return: no daily chips are used)', () => {
+  it('standing up before the start frees the seat and its table chips; the daily balance never changed', () => {
     const { gs } = setup();
     const { all, tableId, room } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
     const before = bal(gs, all[1]);
     all[1].send({ t: 'sit', seat: 1 });
+    expect(bal(gs, all[1])).toBe(before);
     all[1].send({ t: 'stand' });
     expect(bal(gs, all[1])).toBe(before);
-    expect(gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(0);
+    expect(gs.wallet.balance(`seat:${tableId}:${room().session}:${all[1].id}`)).toBe(0);
     expect(all[1].view.me.seated).toBe(false);
     expect(room().sng.status).toBe('registering');
     expect(gs.wallet.audit()).toEqual({ ok: true, problems: [] });
     // and the same player can sit again
     all[1].send({ t: 'sit', seat: 2 });
-    expect(bal(gs, all[1])).toBe(before - 500);
+    expect(all[1].view.me.seated).toBe(true);
+    expect(bal(gs, all[1])).toBe(before);
   });
-  it('the host cancelling before the start returns every entry', () => {
-    const { gs } = setup();
+  it('the host cancelling before the start closes it; every table chip is reset; the daily balances never changed', () => {
+    const { gs, store } = setup();
     const { all, tableId, room } = sngLobby(gs, ['Hosty', 'Ann22', 'Ben22']);
     all[0].send({ t: 'sit', seat: 0 });
     all[1].send({ t: 'sit', seat: 1 });
     all[0].send({ t: 'endSession' });
     for (const c of all) expect(bal(gs, c)).toBe(STARTING_CHIPS);
-    expect(gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(0);
     expect(room().sng.status).toBe('cancelled');
     expect(all[2].view.sng.status).toBe('cancelled');
     all[2].send({ t: 'sit', seat: 2 });
     expect(all[2].lastError()).toBe('sngStarted');
+    for (const r of store.all<any>("SELECT balance FROM accounts WHERE kind = 'seat' AND id LIKE ?", `seat:${tableId}:%`)) expect(r.balance).toBe(0);
   });
-  it('a server restart before the finish returns every entry; nothing reaches the daily balance twice', async () => {
+  it('a server restart before the finish closes it as cancelled; table chips reset; no daily balance changes, also on a second restart', async () => {
     const store = new Store(':memory:');
     const a = setup({}, store);
     const { all, tableId } = sngLobby(a.gs, ['Hosty', 'Ann22', 'Ben22']);
@@ -496,9 +451,8 @@ describe('SNG-E6 refunds', () => {
     a.gs.shutdown();
     const b = setup({}, store);
     for (const id of ids) expect(b.gs.wallet.balance(walletId(id))).toBe(STARTING_CHIPS);
-    expect(b.gs.wallet.balance(`escrow:sng:${tableId}`)).toBe(0);
     expect(b.gs.wallet.audit()).toEqual({ ok: true, problems: [] });
-    const again = setup({}, store); // a second restart must not refund again
+    const again = setup({}, store); // a second restart changes nothing
     for (const id of ids) expect(again.gs.wallet.balance(walletId(id))).toBe(STARTING_CHIPS);
     const c0 = new Client(again.gs, '10.0.9.1');
     c0.send({ t: 'hello', token: all[0].token });
@@ -539,12 +493,13 @@ describe('SNG-X3 disconnected players', () => {
 describe('SNG-W1 wording', () => {
   const flat = (o: any, p = ''): [string, string][] =>
     typeof o === 'string' ? [[p, o]] : typeof o === 'function' ? [[p, String(o(1234, 5678, 'X', 3, 2))]] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => flat(v, p ? p + '.' + k : k)) : [];
-  it('all Sit & Go strings: play chips, "Entry: N chips", no $, buy, rebuy, jackpot, big win, VIP, rank, profit, winnings, cash, slot words', () => {
+  it('all Sit & Go strings: table chips only, no $, buy, rebuy, jackpot, big win, VIP, rank, profit, winnings, cash, slot words', () => {
     const strs = flat(S.sng, 'sng');
     expect(strs.length).toBeGreaterThan(25);
-    for (const [k, v] of strs) expect(`${k}: ${v}`).not.toMatch(/\$|\bbuy|rebuy|re-buy|jackpot|big win|\bvip\b|\brank|profit|winnings|\bcash|slot|donat|money|real/i);
-    expect(S.sng.entryLine(500)).toBe('Entry: 500 chips');
-    expect(S.sng.prizeLine(1500)).toMatch(/1,500 chips/);
+    for (const [k, v] of strs) expect(`${k}: ${v}`).not.toMatch(/\$|\bbuy|rebuy|re-buy|jackpot|big win|\bvip\b|\brank|profit|winnings|\bcash|slot|donat|money|real|prize|(?<!re-)\bentry|escrow|refund|returned/i);
+    expect(S.sng.stackLine(3000)).toBe('Everyone starts with 3,000 table chips');
+    expect(S.sng.tableChipsNote).toBe('Table chips only. Your daily chips are not used.');
+    for (const k of ['entryLabel', 'entryLine', 'payoutLine', 'prizeLine', 'noPrize', 'clippedNote', 'placeRowPrize', 'prizeRow']) expect((S.sng as any)[k], k).toBeUndefined();
     for (const code of ['sngFixed', 'sngNoRebuy', 'sngNoLeave', 'sngStarted', 'sngBusy']) expect((S.errors as any)[code], code).toBeTruthy();
     for (const f of ['client/src/ui/SitGo.tsx']) {
       const src = read(f);

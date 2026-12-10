@@ -18,6 +18,14 @@ export const seatId = (tableId: string, session: number, playerId: string) => `s
 export const roomIssuerId = (tableId: string, session: number) => `issuer:room:${tableId}:${session}`;
 export const issuerId = (what: 'grant' | 'daily', c: Currency = 'PLAY') => `issuer:${what}:${c}`;
 
+/** The table + session a SESSION account belongs to; anything else gets its own key (so it can never share a transaction with a table). */
+const sessionKey = (id: string): string => {
+  const p = id.split(':');
+  if (p[0] === 'seat' && p.length === 4) return `${p[1]}:${p[2]}`;
+  if (p[0] === 'issuer' && p[1] === 'room' && p.length === 4) return `${p[2]}:${p[3]}`;
+  return 'other:' + id;
+};
+
 export class WalletError extends Error {
   constructor(public code: string) {
     super(code);
@@ -72,6 +80,9 @@ export class Wallet {
       if (!currencyAllowed(currency)) throw new WalletError('realMoneyOff');
       // Room chips (SESSION) and daily chips (PLAY) never meet: the one-currency rule above
       // refuses any posting that touches both ledgers.
+      // Table chips stay at their own table session: every SESSION account in one transaction must belong to the same table and session
+      // (seat:<table>:<session>:<player> or issuer:room:<table>:<session>). So Sit & Go chips can never move to a cash table's seat, or the other way round.
+      if (currency === 'SESSION' && new Set(accts.map((a) => sessionKey(a.id))).size > 1) throw new WalletError('crossTable');
       // NO CHIP TRANSFERS BETWEEN PLAYERS outside a hand: a transaction touching accounts of
       // two or more different players is refused unless it is the live hand's pot settlement.
       const owners = new Set(accts.filter((a) => a.kind === 'wallet' || a.kind === 'seat').map((a) => a.owner));

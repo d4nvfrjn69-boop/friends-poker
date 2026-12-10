@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { checkLayout, crowdedProblems } from './layout.ts';
 import { fakeTable } from './fake-table.ts';
 import { SNG_MAX_SEATS, SNG_STACK } from '../../shared/sitgo.ts';
-import { SNG_IDLE_HANDS, SNG_LEVELS, prizeAmounts } from '../../shared/sitgo.ts';
+import { SNG_IDLE_HANDS, SNG_LEVELS } from '../../shared/sitgo.ts';
 import { S } from '../../shared/strings.ts';
 
 // Every test makes its own contexts with browser.newContext (a mocked socket page each). Playwright only closes them when the worker
@@ -30,17 +30,16 @@ function sngView(status: 'running' | 'finished' | 'cancelled', endReason: string
   const finish =
     status === 'finished'
       ? [
-          { place: 1, name: 'Ace', prize: prizeAmounts(3, 500)[0], clipped: 0 },
-          { place: 2, name: 'Player2', prize: 0, clipped: 0 },
-          { place: 3, name: 'Player3', prize: 0, clipped: 0 },
+          { place: 1, name: 'Ace' },
+          { place: 2, name: 'Player2' },
+          { place: 3, name: 'Player3' },
         ]
       : [];
   return {
-    status, entry: 500, stack: 3000, seats: 3, seated: 3, level: SNG_LEVELS.length, levels: SNG_LEVELS.length, sb: LAST.sb, bb: LAST.bb,
+    status, stack: 3000, seats: 3, seated: 3, level: SNG_LEVELS.length, levels: SNG_LEVELS.length, sb: LAST.sb, bb: LAST.bb,
     next: null, nextInMs: null, endInMs: status === 'running' ? 7 * 60_000 + 59_000 : null, endReason,
-    left: status === 'running' ? 3 : status === 'finished' ? 1 : 0, pool: 1500,
-    prizes: prizeAmounts(3, 500).map((amount, i) => ({ place: i + 1, amount })), finish,
-    me: { place: status === 'finished' ? 1 : null, prize: status === 'finished' ? 1500 : null, clipped: status === 'finished' ? 0 : null },
+    left: status === 'running' ? 3 : status === 'finished' ? 1 : 0, finish,
+    me: { place: status === 'finished' ? 1 : null },
   };
 }
 /** Same shape as the table view the server sends (server/view.ts); 3 seated players, hand 1 live, nobody to act. */
@@ -136,11 +135,12 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   }
   await shots(page, '36-sitgo-last-level');
 
-  // 2. finished by the overtime cap: places by chip count, the note says so, prizes from the normal table
+  // 2. finished by the overtime cap: places by table-chip count, the note says so, no prize or chip amount
   push(table('finished', 'timeCap'));
   await expect(page.getByTestId('sng-finish')).toBeVisible();
   await expect(page.getByTestId('sng-timecap')).toHaveText(S.sng.timeCapNote);
-  await expect(page.getByTestId('sng-my-prize')).toHaveText('Prize: 1,500 chips');
+  await expect(page.getByTestId('sng-my-prize')).toHaveCount(0);
+  await expect(page.getByTestId('sng-result-note')).toHaveText(S.sng.resultNote);
   await expect(page.getByTestId('sng-place-1')).toContainText('1st');
   for (const vp of [IPAD, PHONE]) {
     await page.setViewportSize(vp);
@@ -149,7 +149,7 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   }
   await shots(page, '37-sitgo-timecap-finish');
 
-  // 3. cancelled because nobody played: entries returned
+  // 3. cancelled because nobody played: daily chips were not used
   expect(await page.content()).not.toMatch(/\$|jackpot|big win|\bvip\b|rebuy/i);
   await page.close();
   const page2 = await ctx.newPage();
@@ -172,9 +172,9 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   expect(errors, 'console errors / HTTP >= 400').toEqual([]);
 });
 
-// Paul r1 hardening: the end of a Sit & Go failed on the server (rolled back). The bar says the tournament is paused and the entry
-// chips are safe; the toast says the same once. Strict crowded-table + ownership check with the long paused line at both sizes.
-test('Sit & Go paused after a failed payout: paused line + notice, strict layout at 1194x834 and 390x844', async ({ browser }) => {
+// Paul r1 hardening: the end of a Sit & Go failed on the server (rolled back). The bar says the tournament is paused (daily chips
+// were not used); the toast says the same once. Strict crowded-table + ownership check with the long paused line at both sizes.
+test('Sit & Go paused after a failed finish: paused line + notice, strict layout at 1194x834 and 390x844', async ({ browser }) => {
   const errors: string[] = [];
   const ctx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1 });
   await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });

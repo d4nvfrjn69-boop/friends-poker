@@ -286,7 +286,7 @@ describe('chip cap (daily chips, FINAL 100,000)', () => {
     let day = 0;
     const { gs } = setup({ dayOffset: () => day });
     const a = new Client(gs).signup('Capper1');
-    gs.wallet.payPrize('sng-test-1', a.id, 89_500);
+    gs.wallet.creditCapped('grant', issuerId('grant'), a.id, 89_500, 'test top-up', 'cap-test-1');
     expect(gs.wallet.balance(walletId(a.id))).toBe(99_500);
     a.send({ t: 'claimDaily' });
     expect(gs.wallet.balance(walletId(a.id))).toBe(ECONOMY.maxChipBalance);
@@ -296,15 +296,15 @@ describe('chip cap (daily chips, FINAL 100,000)', () => {
     expect(a.last('error').code).toBe('atCap');
     expect(gs.wallet.balance(walletId(a.id))).toBe(100_000);
   });
-  it('CAP-2: a Sit & Go payout past the cap is clipped server-side and logged; a table win never reaches the daily balance', async () => {
+  it('CAP-2: a credit past the cap is clipped server-side and logged; a table win never reaches the daily balance', async () => {
     const store = new Store(':memory:');
     const w = new Wallet(store);
     w.openPlayer('p1');
-    const r = w.payPrize('sng-42', 'p1', 95_000);
+    const r = w.creditCapped('grant', issuerId('grant'), 'p1', 95_000, 'test top-up', 'cap-test-42');
     expect(r).toEqual({ credited: 90_000, clipped: 5_000 });
     expect(w.balance(walletId('p1'))).toBe(100_000);
     expect(w.ledgerFor(walletId('p1'), 1)[0].reason).toMatch(/clipped 5000 at cap 100000/);
-    expect(() => w.payPrize('sng-43', 'p1', 10)).toThrow(/atCap/);
+    expect(() => w.creditCapped('grant', issuerId('grant'), 'p1', 10, 'test top-up', 'cap-test-43')).toThrow(/atCap/);
     // regular table: wins are room chips (SESSION) and never credited to daily chips
     const { gs } = setup();
     const { all } = tableWith(gs, ['Hosty', 'Ann22', 'Ben22'], { ...DEFAULT_SETTINGS, startingStack: 10_000, smallBlind: 50, bigBlind: 100, turnSeconds: 10 });
@@ -396,17 +396,15 @@ describe('room chips (private-room session chips)', () => {
     expect(game).not.toMatch(/transfer\([^)]*walletId/);
     for (const t of ['cashOut', 'convert', 'withdrawRoomChips', 'carryOut']) expect(parseClientMsg(JSON.stringify({ t, amount: 1 }))).toBeNull();
   });
-  it('ROOM-4: room chips never count toward Stats "chips won" or any leaderboard', async () => {
+  it('ROOM-4: room chips never count toward Stats (stats have no chip total at all) or any leaderboard', async () => {
     const { gs, store } = setup();
     const { all } = tableWith(gs, ['Hosty', 'Ann22', 'Ben22']);
     await playHands(gs, all, 3);
     for (const c of all) {
       const st = personalStats(store, c.id);
       expect(st.handsPlayed).toBeGreaterThanOrEqual(3);
-      expect(st.chipsWon).toBe(0);
+      expect(st).not.toHaveProperty('chipsWon');
     }
-    gs.wallet.payPrize('sng-1', all[1].id, 1500);
-    expect(personalStats(store, all[1].id).chipsWon).toBe(1500);
     expect(read('server/stats.ts')).not.toMatch(/SESSION'\s*\)|seat:/);
     for (const [, v] of STRINGS) expect(v).not.toMatch(/leaderboard/i);
   });
@@ -444,9 +442,9 @@ describe('banned words in UI strings and client code', () => {
 });
 
 describe('extra-feature rule lines', () => {
-  it('SNG-1: Sit & Go prizes are play chips only; never cosmetics, badges, emotes or trophies; entry never via tips/shop', () => {
+  it('SNG-1: Sit & Go uses table chips only (no prizes, no entry); never cosmetics, badges, emotes or trophies; never via tips/shop', () => {
     const wallet = read('server/wallet.ts');
-    expect(wallet).toMatch(/payPrize[\s\S]*creditCapped\('sngPrize'/);
+    expect(wallet).not.toMatch(/payPrize|sngPrize|sngEnter|sngRefund|payFromEscrow|escrow/);
     // nothing outside shop.ts grants items, and shop.ts has no tournament input
     for (const f of files('server')) if (f !== 'server/shop.ts') expect(read(f)).not.toMatch(/\.grantItem\(/);
     expect(read('server/shop.ts')).not.toMatch(/sng|tournament|prize/i);
