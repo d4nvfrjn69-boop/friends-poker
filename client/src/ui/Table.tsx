@@ -12,6 +12,8 @@ import { HostPanel, InvitePanel } from './Host.tsx';
 import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
+import { seatPos, betStyle } from './betpos.ts';
+import { useChipSlide, SlideGhosts } from './chipslide.tsx';
 
 type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history' | 'support';
 
@@ -24,15 +26,6 @@ function usePortrait() {
     return () => window.removeEventListener('resize', f);
   }, []);
   return p;
-}
-
-function seatPos(k: number, n: number, portrait: boolean) {
-  const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
-  const rx = portrait ? 41 : 43;
-  const ry = portrait ? 40 : 41;
-  const x = 50 + rx * Math.cos(a);
-  // On a phone keep tags fully on screen.
-  return { x: portrait ? Math.max(24, Math.min(76, x)) : x, y: 50 + ry * Math.sin(a) };
 }
 
 /** Quick-chat bubble near the sender's seat. Text comes only from shared/strings.ts; unknown ids render nothing.
@@ -102,40 +95,9 @@ function SeatTag({ s, t, me, hideWon, tap }: { s: any; t: any; me: boolean; hide
 
 function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: boolean }) {
   if (!s.committed) return null;
-  const p = seatPos(k, n, portrait);
-  let x = 50 + (p.x - 50) * 0.58;
-  let y = 50 + (p.y - 50) * 0.5;
-  if (portrait) {
-    // Phone: bet pills sit beside the pot, in the gap between the opponent's name tag and the pot.
-    const side = p.x - 50;
-    if (side < -4) {
-      x = 2;
-      y = 44;
-    } else if (side > 4) {
-      x = 84;
-      y = 44;
-    } else if (p.y < 50) {
-      // heads-up opponent at the top centre: beside the pot, like the side opponents (not on top of the board)
-      x = 84;
-      y = 44;
-    } else {
-      // your own bet: just under the board, above your cards (it used to sit on the empty board slots)
-      x = 50;
-      y = 66.3;
-    }
-  } else if (k === 0) {
-    // iPad/landscape: your own bet sits in the gap between the board and your hole cards (at 70.5 it sat on top of your cards)
-    y = 62;
-  }
-  // Wide pot pill vs side/top bet pills: bets are anchored by their top-left corner (the deal animation's final `transform: none`
-  // replaces the translate in .bet), so a 5-digit bet at x=84% ran off a 390 px screen. Right-hand bets on the phone are anchored
-  // by their RIGHT edge instead, so they always end 2% from the screen edge whatever the amount.
-  const rightEdge = portrait && x === 84;
-  // Landscape: bets of the seats at the top (y < 35%) stay above the pot pill (its top edge is at about 33.5% of the stage,
-  // higher while the odds / result lines are showing), whatever the width of the pot.
-  if (!portrait && y < 35) y = Math.min(y, 26);
+  const style = betStyle(k, n, portrait);
   return (
-    <div class="bet" style={rightEdge ? { right: '2%', top: y + '%' } : { left: x + '%', top: y + '%' }} data-testid={`bet-${s.seat}`}>
+    <div class="bet" style={style} data-testid={`bet-${s.seat}`}>
       <img class="chip-img" src={art('chip_pink')} alt="" />
       <span>{fmtChips(s.committed)}</span>
     </div>
@@ -390,6 +352,7 @@ export function TableScreen() {
   const st = useStore();
   const t = st.table;
   const portrait = usePortrait();
+  const slide = useChipSlide(t, portrait);
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenuFor, setSeatMenuFor] = useState<string | null>(null);
   const [, tick] = useState(0);
@@ -476,9 +439,9 @@ export function TableScreen() {
         </div>
         <div class="center">
           {h && (h.potTotal > 0 || h.pot > 0) && (
-            <div class={'pill pot' + (fmtChips(h.potTotal).length >= 5 ? ' pot-long' : '')} data-testid="pot">
+            <div class={'pill pot' + (fmtChips(slide.potShown).length >= 5 ? ' pot-long' : '')} data-testid="pot">
               <img class="chip-img" src={art('chips_stack')} alt="" />
-              {S.potN(h.live ? h.potTotal : h.potTotal)}
+              {S.potN(slide.potShown)}
             </div>
           )}
           <div class="board" data-testid="board">
@@ -514,6 +477,7 @@ export function TableScreen() {
             );
           });
         })()}
+        <SlideGhosts ghosts={slide.ghosts} drop={slide.drop} />
         {t.sng && <SitGoBar t={t} />}
         {t.me.seat >= 0 && <Hero t={t} />}
         {t.me.seat < 0 && <div class="spectate">{S.spectating}</div>}
