@@ -5,7 +5,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLayout } from './layout.ts';
+import { checkLayout, crowdedProblems } from './layout.ts';
+import { fakeTable } from './fake-table.ts';
+import { SNG_MAX_SEATS, SNG_STACK } from '../../shared/sitgo.ts';
 import { SNG_IDLE_HANDS, SNG_LEVELS, prizeAmounts } from '../../shared/sitgo.ts';
 import { S } from '../../shared/strings.ts';
 
@@ -117,6 +119,12 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
     expect(lines, `countdown on one line at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
   }
   await checkLayout(page, 'sitgo-last-level');
+  // the countdown screen also passes the strict crowded-table + bet-ownership check at both sizes
+  for (const vp of [IPAD, PHONE]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(300);
+    expect(await crowdedProblems(page, 'sitgo-last-level'), `crowded check, last level ${vp.width}x${vp.height}`).toEqual([]);
+  }
   await shots(page, '36-sitgo-last-level');
 
   // 2. finished by the overtime cap: places by chip count, the note says so, prizes from the normal table
@@ -125,6 +133,11 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   await expect(page.getByTestId('sng-timecap')).toHaveText(S.sng.timeCapNote);
   await expect(page.getByTestId('sng-my-prize')).toHaveText('Prize: 1,500 chips');
   await expect(page.getByTestId('sng-place-1')).toContainText('1st');
+  for (const vp of [IPAD, PHONE]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(300);
+    expect(await crowdedProblems(page, 'sitgo-timecap-finish'), `crowded check, finish ${vp.width}x${vp.height}`).toEqual([]);
+  }
   await shots(page, '37-sitgo-timecap-finish');
 
   // 3. cancelled because nobody played: entries returned
@@ -139,8 +152,50 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   await page2.goto('/t/ABCDEFGHIJKLMNOP');
   await expect(page2.getByTestId('sng-cancelled')).toHaveText(S.sng.idleCancelled(SNG_IDLE_HANDS));
   await expect(page2.getByTestId('sng-cancelled')).toContainText('10 hands in a row');
+  for (const vp of [IPAD, PHONE]) {
+    await page2.setViewportSize(vp);
+    await page2.waitForTimeout(300);
+    expect(await crowdedProblems(page2, 'sitgo-idle-cancelled'), `crowded check, cancelled ${vp.width}x${vp.height}`).toEqual([]);
+  }
   await shots(page2, '38-sitgo-idle-cancelled');
 
   expect(await page2.content()).not.toMatch(/\$|jackpot|big win|\bvip\b|rebuy/i);
   expect(errors, 'console errors / HTTP >= 400').toEqual([]);
+});
+
+// The fullest Sit & Go table: SNG_MAX_SEATS players in the last level (countdown in the status bar), every player all-in with the
+// biggest bet a Sit & Go allows (all the chips in play: SNG_MAX_SEATS x SNG_STACK, no rebuys), with and without the action bar.
+// Strict crowded-table + bet-ownership check at both sizes: nothing under the status bar, every pill by its own seat.
+test('Sit & Go crowded: full table in the last level, widest Sit & Go bets in every seat, countdown bar: strict layout at 1194x834 and 390x844', async ({ browser }) => {
+  const MAXBET = SNG_MAX_SEATS * SNG_STACK;
+  const ctx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  const push = await setup(page);
+  const full = (bar: boolean) => {
+    const t: any = fakeTable(SNG_MAX_SEATS, MAXBET, bar);
+    for (const s of t.seats) s.committed = MAXBET;
+    t.hand.pot = t.hand.potTotal = MAXBET * SNG_MAX_SEATS;
+    t.settings = { ...t.settings, smallBlind: LAST.sb, bigBlind: LAST.bb, startingStack: SNG_STACK };
+    t.sng = { ...sngView('running', null), seats: SNG_MAX_SEATS, seated: SNG_MAX_SEATS, left: SNG_MAX_SEATS };
+    if (bar) t.me.legal = { canCheck: false, canCall: false, callAmount: 0, canRaise: false, minRaiseTo: 0, maxRaiseTo: 0 };
+    return t;
+  };
+  await page.goto('/t/ABCDEFGHIJKLMNOP');
+  const problems: string[] = [];
+  for (const bar of [true, false]) {
+    push(full(bar));
+    await expect(page.locator('.bet:not(.bet-ghost)')).toHaveCount(SNG_MAX_SEATS);
+    await expect(page.getByTestId('sng-next')).toHaveText(/^Game ends in \d+:\d\d$/);
+    for (const vp of [IPAD, PHONE]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(700);
+      problems.push(...(await crowdedProblems(page, `sitgo ${SNG_MAX_SEATS} seats ${bar ? '+bar' : ''}`)));
+      if (!bar) await page.screenshot({ path: join(SHOTS, `39-sitgo-crowded-${SNG_MAX_SEATS}seats-${vp.width}x${vp.height}.png`) });
+    }
+  }
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
 });

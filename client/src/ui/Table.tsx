@@ -134,6 +134,10 @@ function useBetLayout(stage: HTMLElement | null) {
       e.classList.remove('bet-tight-1', 'bet-tight-2', 'bet-tight-3', 'bet-tight-4');
       if (lvl > 0) e.classList.add(`bet-tight-${lvl}`);
     };
+    // Compact phone seats start below the Sit & Go status bar (if there is one): keep its height free at the top of the stage.
+    const bar = el.closest('.table-screen.compact') ? el.querySelector<HTMLElement>('.sng-bar') : null;
+    const free = bar ? Math.ceil(bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top) + 2 : 0;
+    if (el.style.getPropertyValue('--compact-top') !== free + 'px') el.style.setProperty('--compact-top', free + 'px');
     // Start every pass from the normal pill size, so a slimmer pill is only used while it is needed (never sticky).
     el.classList.remove('bet-tight');
     for (const e of pillEls()) setLevel(e, 0);

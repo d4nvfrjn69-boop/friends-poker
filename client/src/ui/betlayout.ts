@@ -165,6 +165,7 @@ export function measureTable(stageEl: HTMLElement) {
   stageEl.querySelectorAll('.hero-cards').forEach((e) => e.children.length && add(e));
   stageEl.querySelectorAll('.hero-back').forEach((e) => add(e));
   stageEl.querySelectorAll('.hero-tag .tag, .hero-tag .tag .dealer-btn, .hero-tag .tag .tag-status, .hero-tag .tag .won-pill').forEach((e) => add(e, e.classList.contains('tag') ? seatNo(e.parentElement!) : undefined));
+  stageEl.querySelectorAll('.sng-bar').forEach((e) => add(e)); // the Sit & Go status bar: no pill under it
   stageEl.querySelectorAll('.center .pill.pot, .center .board, .center > .result, .center > .status, .center > .odds-method, .center > button').forEach((e) => add(e));
   const potEl = stageEl.querySelector('.center .pill.pot') ?? stageEl.querySelector('.center .board') ?? stageEl.querySelector('.center');
   const pot = potEl ? { x: rel(potEl).x + rel(potEl).w / 2, y: rel(potEl).y + rel(potEl).h / 2 } : { x: sr.width / 2, y: sr.height / 2 };

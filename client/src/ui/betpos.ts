@@ -44,7 +44,8 @@ export function seatPos(k: number, m: number, portrait: boolean, special = true)
     const { col, row } = compactSlot(k, m);
     const x = col === 'left' ? 14.4 : 85.6; // seat 100 px wide: 6 px from the screen edge (room for the win-flash ring)
     const top = COMPACT_ROW0 + row * COMPACT_PITCH;
-    return { x, y: 10 + row * 8, style: { left: x + '%', top: top + 'px' } as Record<string, string>, compact: true, dense: false };
+    // --compact-top: room kept free at the top of the stage (the Sit & Go status bar), set by the bet layout from the measured bar
+    return { x, y: 10 + row * 8, style: { left: x + '%', top: `calc(var(--compact-top, 0px) + ${top}px)` } as Record<string, string>, compact: true, dense: false };
   }
   if (special && denseSeats(m, portrait)) {
     const [x, y] = DENSE[DENSE_ORDER[m - 1][k - 1]];

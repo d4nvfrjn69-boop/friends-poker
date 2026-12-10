@@ -384,7 +384,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* (DPSE-36b) That moved the D 80 px above the tag: on a seat in the lower rows of the phone table this is on the board. It is now on the
    OUTER side of the tag, level with the left opponent's: the won pill is on the inner side, so the two never meet, and the place depends only
    on the tag (whose position no longer depends on hole cards), not on what is above it. */
-.table-screen.portrait .seat.side-right .dealer-btn { left: auto; right: -12px; top: -30px; }
+.table-screen.portrait .seat.side-right .dealer-btn { left: auto; right: 0; top: -30px; } /* right: 0, not -12px: a wide tag ("2,000 room chips") put the D past the screen edge */
 
 /* Phone: your won pill ("+N") sat above your name tag, centred, and overlapped the ALL-IN badge on the tag's
    top-right corner. Put it just below your tag instead (room between the tag and the action bar). */

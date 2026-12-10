@@ -410,6 +410,8 @@ async function collectCrowded(page: Page): Promise<CBox[]> {
     });
     document.querySelectorAll('.bet').forEach((el, i) => vis(el) && add('bet', el, i, { seat: '', label: el.getAttribute('data-testid') ?? 'ghost' }));
     document.querySelectorAll('.pill.pot').forEach((el, i) => vis(el) && add('pot', el, i, { seat: '' }));
+    // Sit & Go status bar (level, players left, blinds, the 'Game ends in m:ss' countdown): nothing may sit under it
+    document.querySelectorAll('.sng-bar').forEach((el, i) => vis(el) && add('sng-bar', el, i, { seat: '' }));
     document.querySelectorAll('.board > .card').forEach((el, i) => vis(el) && add('board', el, i, { grow: ring(el), seat: '' }));
     document.querySelectorAll('.seat-cards').forEach((el, i) => {
       if (!el.children.length || !vis(el)) return;
