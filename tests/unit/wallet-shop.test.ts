@@ -190,6 +190,13 @@ describe('strings and filter (play-money wording)', () => {
       if (CASH_ALLOWED_KEYS.includes(k.split('.')[0])) continue;
       for (const re of banned) expect(v, k).not.toMatch(re);
     }
+    // S.shareText is a function, so the walk above skips it. Check its output too: its only "cash" must be the "no cash value" disclaimer.
+    expect(typeof S.shareText).toBe('function');
+    const share = S.shareText('Friday table');
+    expect(share).not.toMatch(/\$/);
+    expect(share).not.toMatch(/buy chips|win money/i);
+    expect(share.replace(/no cash value/gi, '')).not.toMatch(/\bcash\b/i);
+    expect(share).toMatch(/no cash value/);
     // shop must never imply chips can be bought
     expect(S.shopNote.toLowerCase()).toContain('chips are never sold');
     expect(S.comingSoon.toLowerCase()).toContain('coming soon');

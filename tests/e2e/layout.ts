@@ -614,3 +614,75 @@ export async function ownershipProblems(page: Page, state: string): Promise<stri
   }
   return problems;
 }
+
+/** Status badges (ALL-IN, Folded, ...) inside their own seat's name tag: the badge must not touch the name tag box (gap >= 2 px on the
+ *  side it sits on) and the badge text must have a WCAG contrast of at least 4.5:1 against the badge background.
+ *  Paul r1 on pack 0532, non-blocking 7: iPad 1194x834, 9 all-in seats, the ALL-IN pill sat on the top edge of the name pill, white on pink 3.2:1. */
+export const STATUS_BADGE_MIN_GAP = 2;
+export const STATUS_BADGE_MIN_CONTRAST = 4.5;
+export async function statusBadgeProblems(page: Page, state: string): Promise<string[]> {
+  const vp = page.viewportSize()!;
+  const tag = `${state} ${vp.width}x${vp.height}`;
+  const rows = await page.evaluate(() => {
+  /** True when the element paints something visible of its own (a background, a border, an image, a shadow or text). */
+function paintsSomething(e: Element) {
+  const cs = getComputedStyle(e);
+  if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+  const bg = cs.backgroundColor.match(/[\d.]+/g) ?? [];
+  if (bg.length >= 3 && (bg.length < 4 || Number(bg[3]) > 0.05)) return true;
+  if (cs.backgroundImage !== 'none') return true;
+  if (e.tagName === 'IMG' || e.tagName === 'CANVAS' || e.tagName === 'svg') return true;
+  if (['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth'].some((k) => parseFloat((cs as any)[k]) > 0 && cs.borderTopStyle !== 'none')) return true;
+  return false;
+}
+    const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const lum = (c: number[]) => {
+      const f = (x: number) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+    };
+    const out: { seat: string; text: string; gap: number; side: string; contrast: number; fg: string; bg: string; covered: number; samples: number }[] = [];
+    document.querySelectorAll('.seat > .tag > .tag-status, .hero-tag > .tag > .tag-status').forEach((b) => {
+      const cs = getComputedStyle(b);
+      const r = b.getBoundingClientRect();
+      if (cs.visibility === 'hidden' || cs.display === 'none' || r.width === 0) return;
+      const t = b.closest('.tag')!.getBoundingClientRect();
+      // gap on the side where the badge sits outside the tag box; negative = overlaps the tag
+      let gap = -Math.max(0, Math.min(b2(r.bottom, t.bottom) - Math.max(r.top, t.top), b2(r.right, t.right) - Math.max(r.left, t.left)));
+      let side = 'overlapping';
+      if (r.bottom <= t.top + 0.5) { gap = t.top - r.bottom; side = 'above'; }
+      else if (r.top >= t.bottom - 0.5) { gap = r.top - t.bottom; side = 'below'; }
+      else if (r.left >= t.right - 0.5) { gap = r.left - t.right; side = 'right'; }
+      else if (r.right <= t.left + 0.5) { gap = t.left - r.right; side = 'left'; }
+      function b2(a: number, c: number) { return Math.min(a, c); }
+      const fg = parse(cs.color), bg = parse(cs.backgroundColor);
+      // a translucent background is blended over the tag's own background
+      const alpha = bg.length > 3 ? bg[3] : 1;
+      const tagBg = parse(getComputedStyle(b.closest('.tag')!).backgroundColor);
+      const eff = [0, 1, 2].map((i) => bg[i] * alpha + (tagBg[i] ?? 30) * (1 - alpha));
+      const l1 = lum(fg), l2 = lum(eff);
+      const contrast = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      // covered? sample the badge on a grid; a point whose top element is not the badge (or inside it) is covered by something else
+      let covered = 0, samples = 0;
+      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.25, 0.5, 0.75]) {
+        samples++;
+        // elementsFromPoint lists every element at the point in paint order, also pointer-events: none ones (the badge is one)
+        // WebKit leaves pointer-events: none elements (the hero and its badge) out of elementsFromPoint: switch hit testing on for the check, then restore
+        document.querySelectorAll<HTMLElement>('*').forEach((e) => { if (getComputedStyle(e).pointerEvents === 'none' && !(e as any).__peSaved) { (e as any).__peSaved = e.style.pointerEvents || 'unset'; e.style.setProperty('pointer-events', 'auto', 'important'); } });
+        const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        const ib = stack.findIndex((e) => e === b || b.contains(e));
+        const covering = stack.slice(0, ib < 0 ? stack.length : ib).filter((e) => !e.contains(b) && paintsSomething(e));
+        if (ib < 0 || covering.length) covered++;
+      }
+      out.push({ seat: (b.closest('.tag') as HTMLElement).dataset.name ?? '?', text: (b.textContent ?? '').trim(), gap, side, contrast, fg: cs.color, bg: cs.backgroundColor, covered, samples });
+    });
+    return out;
+  });
+  await page.evaluate(() => { document.querySelectorAll<HTMLElement>('*').forEach((e) => { const v = (e as any).__peSaved; if (v) { if (v === 'unset') e.style.removeProperty('pointer-events'); else e.style.pointerEvents = v; delete (e as any).__peSaved; } }); });
+  const problems: string[] = [];
+  for (const r of rows) {
+    if (r.gap < STATUS_BADGE_MIN_GAP - 1e-6) problems.push(`${tag}: status badge "${r.text}" of ${r.seat} ${r.side === 'overlapping' ? 'overlaps' : 'touches'} its name tag (gap ${r.gap.toFixed(1)} px, need >= ${STATUS_BADGE_MIN_GAP} px)`);
+    if (r.covered > 0) problems.push(`${tag}: status badge "${r.text}" of ${r.seat} is covered at ${r.covered} of ${r.samples} sample points`);
+    if (r.contrast < STATUS_BADGE_MIN_CONTRAST - 1e-6) problems.push(`${tag}: status badge "${r.text}" of ${r.seat} text contrast ${r.contrast.toFixed(2)}:1 (${r.fg} on ${r.bg}), need >= ${STATUS_BADGE_MIN_CONTRAST}:1`);
+  }
+  return problems;
+}

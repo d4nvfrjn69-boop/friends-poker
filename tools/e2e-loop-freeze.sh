@@ -40,13 +40,18 @@ for i in $(seq 1 "$RUNS"); do
         RP=$(grep -oE "[0-9]+ passed" "$R/playwright.log" | tail -1)
         [ "$RRC" -ne 0 ] && BAD=1
         if [ "$RRC" -eq 0 ]; then OUTCOME="re-run passed"; else OUTCOME="re-run FAILED -> real fail"; fi
-        echo "$(date +%T) run $i VOID (freeze ${FZ} s) $F:$L $T -> $OUTCOME ($RP)" >> "$OUT/voided.txt"
+        echo "$(date +%T) run $i VOID (freeze ${FZ} s = clock-log gap) $F:$L $T -> $OUTCOME ($RP)" >> "$OUT/voided.txt"
       done < <(node -e 'const j=require(process.argv[1]);for(const v of j.void)console.log([v.file,v.line,v.title,v.freezeS].join("\t"))' "$D/freeze-judge.json")
-      if [ "$BAD" -eq 0 ]; then VERDICT="clean-after-void-rerun"; else VERDICT="FAIL (void re-run failed)"; fi
-    elif [ "$NV" -gt 0 ]; then VERDICT="FAIL ($NR real fail, $NV void)"
+      # caps (Paul r1 on pack 0532): at most 1 void per test, 3 per loop; over the cap = the loop is not green
+      node "$TOOLS/freeze-rule.mjs" cap "$OUT" "$i" "$D/freeze-judge.json" "$OUT/voided.json" >> "$OUT/voided.txt"; CAPRC=$?
+      if [ "$CAPRC" -eq 3 ]; then VERDICT="FAIL (void cap exceeded)"; elif [ "$BAD" -eq 0 ]; then VERDICT="clean-after-void-rerun"; else VERDICT="FAIL (void re-run failed)"; fi
+    elif [ "$NV" -gt 0 ]; then
+      node "$TOOLS/freeze-rule.mjs" cap "$OUT" "$i" "$D/freeze-judge.json" "$OUT/voided.json" >> "$OUT/voided.txt"
+      VERDICT="FAIL ($NR real fail, $NV void)"
     fi
   fi
   echo "$(date +%T) run $i exit $RC verdict=$VERDICT load_before=[$LOAD] wall=$((E-S))s $PASSED $FAILED" >> "$OUT/results.txt"
 done
 kill $CLOCK 2>/dev/null
+node "$TOOLS/freeze-rule.mjs" summary "$OUT" "$OUT/voided.json" >> "$OUT/results.txt"
 echo "$(date +%T) loop done" >> "$OUT/results.txt"

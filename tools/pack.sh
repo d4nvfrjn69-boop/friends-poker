@@ -10,7 +10,7 @@ DOCS=(CHANGES.md THIRD-PARTY.md)
 for f in "${DOCS[@]}"; do
   if ! git diff --quiet HEAD -- "$f"; then echo "PACK FAIL: $f has uncommitted changes; commit it so the pack and the release docs match" >&2; exit 1; fi
 done
-git archive --format=tar --prefix="$name/" HEAD -- . ':(exclude)superseded' | gzip -9 > "$out"
+git archive --format=tar --prefix="$name/" HEAD -- . ':(exclude)superseded' ':(exclude)tests/e2e/superseded' | gzip -9 > "$out"
 node tools/check-pack.mjs "$out"
 if [ -n "$docs" ]; then
   mkdir -p "$docs"

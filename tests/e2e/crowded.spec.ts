@@ -8,9 +8,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fakeTable, resultTable } from './fake-table.ts';
+import { fakeTable, resultTable, showdownAll } from './fake-table.ts';
 import { openMocked } from './mock-ws.ts';
-import { crowdedProblems } from './layout.ts';
+import { crowdedProblems, statusBadgeProblems } from './layout.ts';
 
 // Every test makes its own contexts with browser.newContext (a mocked socket page each). Playwright only closes them when the worker
 // ends, so ~60 open pages kept animating and starved the later tests (loop 2357, load 100). Close them after each test.
@@ -30,21 +30,6 @@ function wideBets(n: number, bar: boolean) {
   v.hand.pot = v.hand.potTotal = WIDE * n;
   v.hand.currentBet = WIDE;
   if (bar) v.me.legal = { canCheck: false, canCall: false, callAmount: 0, canRaise: true, minRaiseTo: WIDE * 2, maxRaiseTo: WIDE * 2 };
-  return v;
-}
-
-/** A finished showdown with every seat's cards face up, the hero and one opponent splitting a wide pot. */
-function showdownAll(n: number) {
-  const v = resultTable(n, 'split') as any;
-  const hands = [['2c', '3d'], ['4c', '5d'], ['6c', '8d'], ['9c', '9d'], ['Ac', 'Ad'], ['Kc', 'Kd'], ['Qc', 'Qd'], ['Jc', 'Jd'], ['7h', '8h']];
-  v.seats.forEach((s: any, i: number) => {
-    if (s.won > 0) s.won = 88888;
-    if (i !== 0 && !s.cards) { s.folded = false; s.inHand = true; s.hasCards = true; s.cards = hands[i % hands.length]; }
-  });
-  v.hand.potTotal = 177776;
-  // the result banner shows the server's award per winner: keep the result in step with the wide pot (it used to stay at the 2,400 of resultTable,
-  // so the banner said "wins 1,200" while the pot was 177,776 and each winner had +88,888)
-  v.result.pots = [{ ...v.result.pots[0], amount: 177776, shares: Object.fromEntries(v.result.pots[0].winners.map((w: number) => [w, 88888])) }];
   return v;
 }
 
@@ -180,3 +165,24 @@ test('slider labels: all-in only shows one label; a real range shows min, amount
   }
   await page.close();
 });
+
+// Landscape (iPad 1194x834) only: on the phone the compact badge is a second row under the name by design (accepted earlier).
+// Status badges (Paul r1 on pack 0532, non-blocking 7): every seat all-in, so every seat shows the ALL-IN badge. The badge must not touch
+// its name tag (iPad dense seats: it sat on the top edge of the name pill) and its text must have >= 4.5:1 contrast on the pink badge.
+for (const vp of [{ width: 1194, height: 834 }]) {
+  for (const n of [2, 3, 6, 8, 9]) {
+    test(`status badges: ${n} all-in seats, ${vp.width}x${vp.height}: ALL-IN badge clear of its name tag, text contrast >= 4.5:1`, async ({ browser }) => {
+      const { page, show } = await openMocked(browser, false);
+      await page.setViewportSize(vp);
+      show(fakeTable(n, WIDE, true));
+      await expect(page.locator('.tag-status.allin')).toHaveCount(n);
+      await page.waitForTimeout(600);
+      if (n === 9) await page.screenshot({ path: join(SHOTS, `40-allin-badges-${n}seats-${vp.width}x${vp.height}.png`) });
+      const badges = await page.locator('.seat > .tag > .tag-status, .hero-tag > .tag > .tag-status').count();
+      expect(badges, 'status badges checked').toBe(n);
+      const p = [...(await statusBadgeProblems(page, `${n} all-in seats`)), ...(await crowdedProblems(page, `${n} all-in seats`))];
+      console.log(`STATUS-BADGES ${n} all-in seats ${vp.width}x${vp.height}: ${badges} badges, ${p.length} problems`);
+      expect(p, `status badges ${n} all-in seats ${vp.width}x${vp.height}`).toEqual([]);
+    });
+  }
+}

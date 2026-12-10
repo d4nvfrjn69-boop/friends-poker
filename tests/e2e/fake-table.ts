@@ -104,10 +104,13 @@ export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold', 
     hero.cards = ['3c', '4d']; hero.bestKey = 'highCard'; hero.bestCards = ['Qs', 'Js', 'Th', '7d', '4d'];
     o.cards = ['Ah', 'Kh']; o.bestKey = 'straight'; o.bestCards = ['Ah', 'Kh', 'Qs', 'Js', 'Th'];
   } else if (kind === 'split') {
-    board = ['Ah', 'Kd', 'Qs', 'Jc', 'Ts'];
+    // board 4c 5d 6h 9s Kd: not a straight by itself, so the two winners (hero and opp) are the only ones with a straight (each holds 7 + 8);
+    // the old board Ah Kd Qs Jc Ts was a broadway straight that played for every seat, so all nine shown hands tied, and the extra
+    // hands of the crowded showdown repeated board cards (Paul r1 on pack 0532, non-blocking 6)
+    board = ['4c', '5d', '6h', '9s', 'Kd'];
     winners = [0, opp];
-    hero.cards = ['2c', '3d']; hero.bestKey = 'straight'; hero.bestCards = board.slice();
-    o.cards = ['4c', '5d']; o.bestKey = 'straight'; o.bestCards = board.slice();
+    hero.cards = ['7s', '8s']; hero.bestKey = 'straight'; hero.bestCards = ['4c', '5d', '6h', '7s', '8s'];
+    o.cards = ['7h', '8d']; o.bestKey = 'straight'; o.bestCards = ['4c', '5d', '6h', '7h', '8d'];
   } else {
     board = ['2c', '7d', 'Th'];
     hero.cards = ['As', 'Kd'];
@@ -133,5 +136,22 @@ export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold', 
     byFold: kind === 'fold',
     pots: [{ amount: pot, winners, shares, handKey: kind === 'fold' ? null : kind === 'opp' ? 'straight' : kind === 'split' ? 'straight' : 'straight', uncalled: false }],
   };
+  return v;
+}
+
+/** A finished showdown with every seat's cards face up, the hero and one opponent splitting a wide pot. */
+export function showdownAll(n: number) {
+  const v = resultTable(n, 'split') as any;
+  // extra shown hands (losers): no card is used twice in the fixture (board 4c 5d 6h 9s Kd, hero 7s 8s, opp 7h 8d), and none makes a
+  // straight or a better hand (no pair with the board, no flush: at most two of a suit with the board)
+  const hands = [['2c', '2h'], ['3c', '3h'], ['8c', '8h'], ['Tc', 'Th'], ['Jc', 'Jh'], ['Qc', 'Qh'], ['Ac', 'Ah'], ['3s', '2s'], ['2d', '3d']];
+  v.seats.forEach((s: any, i: number) => {
+    if (s.won > 0) s.won = 88888;
+    if (i !== 0 && !s.cards) { s.folded = false; s.inHand = true; s.hasCards = true; s.cards = hands[i % hands.length]; }
+  });
+  v.hand.potTotal = 177776;
+  // the result banner shows the server's award per winner: keep the result in step with the wide pot (it used to stay at the 2,400 of resultTable,
+  // so the banner said "wins 1,200" while the pot was 177,776 and each winner had +88,888)
+  v.result.pots = [{ ...v.result.pots[0], amount: 177776, shares: Object.fromEntries(v.result.pots[0].winners.map((w: number) => [w, 88888])) }];
   return v;
 }

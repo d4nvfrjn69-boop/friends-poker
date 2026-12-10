@@ -3,12 +3,36 @@
 // usage:
 //   node tools/freeze-rule.mjs judge  <clock.jsonl> <playwright-results.json> <out.json>
 //       -> out.json { failed: [...], void: [{title, file, line, freezeS, freezeAt}], real: [...] }
-//   node tools/freeze-rule.mjs reruns <out.json> <verdict-of-rerun.json>...
-//       -> prints the run verdict lines: VOID (re-run passed / re-run failed = real fail)
+//   node tools/freeze-rule.mjs cap  <out-dir> <run-number> <freeze-judge.json> <voided.json>
+//       -> applies the caps (Paul r1 on pack 0532, blocking 2): at most 1 void per test and at most 3 voids per loop. Updates <voided.json>.
+//          Prints one line per void with the clock-log gap (freeze length and when it was logged), and CAP-EXCEEDED lines.
+//          exit 0 = within the caps, exit 3 = over a cap (the loop is not green).
+//   node tools/freeze-rule.mjs summary <out-dir> <voided.json>
+//       -> loop summary incl. cap status (written to <out-dir>/loop-summary.txt)
 import fs from 'node:fs';
 
 const FREEZE_MS = 30_000;
-const [, , cmd, ...args] = process.argv;
+import { pathToFileURL } from 'node:url';
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+const [, , cmd, ...args] = isMain ? process.argv : [null, null, 'none'];
+
+export const MAX_VOIDS_PER_TEST = 1;
+export const MAX_VOIDS_PER_LOOP = 3;
+
+/** Apply the void caps to the voids of one run. voids: list of {run, file, line, title, freezeS, freezeAt}. */
+export function applyCaps(previous, runVoids, run) {
+  const all = previous.map((v) => ({ ...v }));
+  const out = [];
+  for (const v of runVoids) {
+    const key = `${v.file}:${v.line} ${v.title}`;
+    const sameTest = all.filter((x) => `${x.file}:${x.line} ${x.title}` === key).length;
+    const entry = { ...v, run, key, overTestCap: sameTest + 1 > MAX_VOIDS_PER_TEST, overLoopCap: all.length + 1 > MAX_VOIDS_PER_LOOP };
+    entry.overCap = entry.overTestCap || entry.overLoopCap;
+    all.push(entry);
+    out.push(entry);
+  }
+  return { all, run: out, overCap: all.some((x) => x.overCap) };
+}
 
 function freezes(clockFile) {
   if (!fs.existsSync(clockFile)) return [];
@@ -53,4 +77,26 @@ if (cmd === 'judge') {
   for (const r of res.real) console.log(`REAL-FAIL ${r.file}:${r.line} ${r.title} (no freeze > 30 s during the test)`);
   process.exit(0);
 }
-console.error('unknown command'); process.exit(2);
+if (cmd === 'cap') {
+  const [outDir, runNo, judgeFile, voidedFile] = args;
+  const judge = JSON.parse(fs.readFileSync(judgeFile, 'utf8'));
+  const previous = fs.existsSync(voidedFile) ? JSON.parse(fs.readFileSync(voidedFile, 'utf8')) : [];
+  const r = applyCaps(previous, judge.void, Number(runNo));
+  fs.writeFileSync(voidedFile, JSON.stringify(r.all, null, 2));
+  for (const v of r.run) {
+    const gap = `clock-log gap ${v.freezeS} s (freeze logged ending ${v.freezeAt})`;
+    console.log(`VOID run ${runNo} ${v.key} | ${gap}${v.overTestCap ? ' | CAP-EXCEEDED: more than 1 void for this test' : ''}${v.overLoopCap ? ` | CAP-EXCEEDED: more than ${MAX_VOIDS_PER_LOOP} voids in the loop` : ''}`);
+  }
+  process.exit(r.overCap ? 3 : 0);
+}
+if (cmd === 'summary') {
+  const [outDir, voidedFile] = args;
+  const all = fs.existsSync(voidedFile) ? JSON.parse(fs.readFileSync(voidedFile, 'utf8')) : [];
+  const lines = [`voids: ${all.length} (caps: at most ${MAX_VOIDS_PER_TEST} per test, ${MAX_VOIDS_PER_LOOP} per loop)`];
+  for (const v of all) lines.push(`  run ${v.run} ${v.key} | clock-log gap ${v.freezeS} s (freeze logged ending ${v.freezeAt})${v.overCap ? ' | CAP-EXCEEDED' : ''}`);
+  lines.push(all.some((x) => x.overCap) ? 'VOID CAP EXCEEDED: the loop is not green' : 'void caps: ok');
+  fs.writeFileSync(`${outDir}/loop-summary.txt`, lines.join('\n') + '\n');
+  console.log(lines.join('\n'));
+  process.exit(all.some((x) => x.overCap) ? 3 : 0);
+}
+if (isMain) { console.error('unknown command'); process.exit(2); }

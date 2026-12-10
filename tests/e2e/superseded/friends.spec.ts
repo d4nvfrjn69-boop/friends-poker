@@ -2,8 +2,8 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLayout, checkQuickChatBubbles, checkQuickChatPicker, checkShowdownBadges, checkBadgesOnScreen, layoutReport } from './layout.ts';
-import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable, qrDecodeLog } from './qr.ts';
+import { checkLayout, checkQuickChatBubbles, checkQuickChatPicker, checkShowdownBadges, checkBadgesOnScreen, layoutReport } from '../layout.ts';
+import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable, qrDecodeLog } from '../qr.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });

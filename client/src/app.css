@@ -556,3 +556,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Compact phone: the seats have a status-badge row under the name, so the middle (pot, board) moves down a little to stay clear of the
    bottom row's badges; there is room above your cards. */
 .table-screen.portrait.compact[data-ring='8'] .center, .table-screen.portrait.compact[data-ring='9'] .center { top: 63%; }
+/* ALL-IN badge text: dark on the pink badge (white on #ff3fae is 3.2:1, this dark plum is about 5.7:1; Paul r1 on pack 0532, non-blocking 7). */
+.tag-status.allin { color: #1d0b33; font-weight: 800; }
+/* iPad 8-9 players (dense seats): the status badge sat on the top edge of the name pill; lift it so there is a gap between them. */
+/* Dense (iPad 8-9 players): the badge goes UNDER the name tag, right-aligned, with a gap. Above the tag it sat on the seat's hole
+   cards (the card backs painted over most of the text); on the tag's top edge it touched the name pill (Paul's crops). */
+.table-screen.dense .seat > .tag > .tag-status, .table-screen.dense .seat.side-left > .tag > .tag-status, .table-screen.dense .seat.side-right > .tag > .tag-status { top: calc(100% + 3px); bottom: auto; left: auto; right: 0; }
+/* 8 players (iPad): the apex seat's name tag sits right above the pot, so its badge goes beside the tag on its outer (right) side,
+   vertically centred: below the tag it covered the pot pill. */
+.table-screen.dense[data-ring='8'] .seat.top.side-right > .tag > .tag-status { top: 50%; bottom: auto; left: calc(100% + 4px); right: auto; transform: translateY(-50%); }
+/* Hero name tag: same, the ALL-IN badge sat 8 px into the top of the hero name pill (iPad 1194x834, 9 all-in). */
+.hero-tag > .tag > .tag-status { top: -24px; }

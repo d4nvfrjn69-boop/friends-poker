@@ -11,6 +11,8 @@ import { createServer } from 'node:net';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable } from './qr.ts';
+import { ignoreRestartConsoleError, type StopWindow } from './restart-window.ts';
+import type { WebSocket as PWWebSocket } from '@playwright/test';
 
 const OUT = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 const IPAD = { width: 1194, height: 834 };
@@ -82,8 +84,19 @@ test('invite panel from a LAN address, after a server restart, token out of the 
   const origin = `http://${srv.host}:${srv.port}`;
   const errors: string[] = [];
   const bad: string[] = [];
+  let HPAGE: Page | null = null;
+  let win: StopWindow | null = null;
+  const ignored: string[] = [];
+  const hostSockets: { at: number; ws: PWWebSocket }[] = [];
   const watch = (p: Page) => {
-    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    p.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      const at = Date.now();
+      // scoped ignore (Paul r1 on pack 0532): host page only, stop begin .. start ready + 500 ms, only our own server's refused WebSocket
+      if (ignoreRestartConsoleError({ isHostPage: p === HPAGE, at, text: m.text(), win, host: srv.host, port: srv.port })) { ignored.push(m.text()); return; }
+      errors.push(m.text());
+    });
+    p.on('websocket', (w) => { if (p === HPAGE) hostSockets.push({ at: Date.now(), ws: w }); });
     p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     p.on('response', (r) => r.status() >= 400 && bad.push(`${r.status()} ${new URL(r.url()).pathname}`));
   };
@@ -153,8 +166,18 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await gCtx.close();
 
     // 5) REAL server restart on the same database
+    HPAGE = H;
+    win = { from: Date.now(), to: Infinity }; // stop begin
     await srv.stop();
+    // QA hook (unset = 0, no change): IR_DELAY_MS keeps the server down longer, so the client's back-off retries are refused (slow restart)
+    if (Number(process.env.IR_DELAY_MS || 0) > 0) await new Promise((r) => setTimeout(r, Number(process.env.IR_DELAY_MS)));
     await srv.start();
+    win.to = Date.now(); // start ready
+    // the page must reconnect by itself: a websocket created after the stop that is still open (not "an event after start ready",
+    // which races when the client reconnects a few ms before srv.start() resolves; Paul, ev/ir-fix2-note.txt). Back-off is 600, 1,200, 2,400 ms ...
+    await expect
+      .poll(() => hostSockets.filter((x) => x.at >= win!.from && !x.ws.isClosed()).length, { message: 'a websocket created after the stop is open again (the host page reconnects by itself)', timeout: 15_000 })
+      .toBeGreaterThan(0);
     await H.goto(origin + tablePath);
     await expect(H.getByTestId('table-name')).toBeVisible();
     await openInvite(H);
@@ -193,6 +216,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await g2.close();
     await hostCtx.close();
     expect(errors, 'console errors').toEqual([]);
+    console.log(`RESTART-WINDOW ignored own-server refused-websocket console errors: ${ignored.length}`);
     // Only responses on this allow-list may be 4xx, each written as "<status> <exact path>". Anything else fails.
     // (The old filter let every 4xx on any /j/<token> path through.) The list is empty: every page and asset this test loads,
     // including the invite links, is served with a status below 400 (checked in runs of this spec).
