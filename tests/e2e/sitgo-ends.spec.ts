@@ -30,16 +30,16 @@ function sngView(status: 'running' | 'finished' | 'cancelled', endReason: string
   const finish =
     status === 'finished'
       ? [
-          { place: 1, name: 'Ace' },
-          { place: 2, name: 'Player2' },
-          { place: 3, name: 'Player3' },
+          { place: 1, name: 'Ace', award: 'trophy1' },
+          { place: 2, name: 'Player2', award: 'badge2' },
+          { place: 3, name: 'Player3', award: null },
         ]
       : [];
   return {
     status, stack: 3000, seats: 3, seated: 3, level: SNG_LEVELS.length, levels: SNG_LEVELS.length, sb: LAST.sb, bb: LAST.bb,
     next: null, nextInMs: null, endInMs: status === 'running' ? 7 * 60_000 + 59_000 : null, endReason,
     left: status === 'running' ? 3 : status === 'finished' ? 1 : 0, finish,
-    me: { place: status === 'finished' ? 1 : null },
+    me: { place: status === 'finished' ? 1 : null, award: status === 'finished' ? 'trophy1' : null },
   };
 }
 /** Same shape as the table view the server sends (server/view.ts); 3 seated players, hand 1 live, nobody to act. */
@@ -142,6 +142,7 @@ test('Sit & Go end rules on screen: last-level countdown, overtime finish by chi
   await expect(page.getByTestId('sng-my-prize')).toHaveCount(0);
   await expect(page.getByTestId('sng-result-note')).toHaveText(S.sng.resultNote);
   await expect(page.getByTestId('sng-place-1')).toContainText('1st');
+  await expect(page.getByTestId('sng-my-award')).toContainText(S.sng.youEarned(S.sng.awardName.trophy1)); // cosmetic profile badge
   for (const vp of [IPAD, PHONE]) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(300);

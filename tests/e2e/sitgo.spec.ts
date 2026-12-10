@@ -179,7 +179,24 @@ test('Sit & Go: 3 friends, table chips only (daily chips never change), play to 
   await expect(pages[winnerIdx].getByTestId('sng-my-prize')).toHaveCount(0);
   await expect(H.getByTestId('sng-result-note')).toHaveText(S.sng.resultNote);
   for (const n of [1, 2, 3]) await expect(H.getByTestId(`sng-place-${n}`)).not.toContainText('chips');
-  await shot(H, '34-sitgo-finish');
+  // cosmetic awards (profile badges): 1st gets the trophy, 2nd the badge (3 players: no 3rd-place badge); the art loads from the manifest
+  const placeOf = (s: string) => Number(s.replace(/\D/g, ''));
+  for (const [i, p] of pages.entries()) {
+    const place = placeOf(you[i]);
+    if (place === 3) await expect(p.getByTestId('sng-my-award')).toHaveCount(0);
+    else {
+      const name = place === 1 ? S.sng.awardName.trophy1 : S.sng.awardName.badge2;
+      await expect(p.getByTestId('sng-my-award')).toContainText(S.sng.youEarned(name));
+      await expect(p.getByTestId('sng-my-award')).not.toContainText(/chip/i);
+      const img = p.getByTestId('sng-my-award').locator('img');
+      await expect(img).toHaveAttribute('alt', name);
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+    }
+  }
+  await expect(H.getByTestId('sng-place-1').getByTestId('award-img-trophy1')).toBeVisible();
+  await expect(H.getByTestId('sng-place-2').getByTestId('award-img-badge2')).toBeVisible();
+  await expect(H.getByTestId('sng-place-3').locator('img')).toHaveCount(0);
+  await shot(pages[winnerIdx], '34-sitgo-finish');
   for (const p of pages) await expect(p.getByText(/rebuy|re-entry|\$/i)).toHaveCount(0);
 
   // back in the lobby: every daily wallet is exactly where it started, winner and losers alike
@@ -187,6 +204,17 @@ test('Sit & Go: 3 friends, table chips only (daily chips never change), play to 
     await p.getByTestId('sng-back').click();
     await expect(p.getByTestId('wallet')).toHaveText('10,000 chips');
   }
+  // the profile (lobby card) shows the profile badges: trophy for the winner, badge for 2nd, nothing yet for 3rd
+  for (const [i, p] of pages.entries()) {
+    const place = placeOf(you[i]);
+    if (place === 3) await expect(p.getByTestId('profile-badges')).toHaveCount(0);
+    else {
+      await expect(p.getByTestId('profile-badges')).toContainText(S.sng.awardsTitle);
+      await expect(p.getByTestId(place === 1 ? 'profile-badge-trophy1' : 'profile-badge-badge2')).toContainText(S.sng.awardCount(1));
+      await expect(p.getByTestId('profile-badges')).not.toContainText(/chip/i);
+    }
+  }
+  await shot(pages[winnerIdx], '35b-sitgo-profile-badges');
 
   writeFileSync(join(SHOTS, 'layout-check-sitgo.json'), JSON.stringify(layoutReport.filter((r) => r.state.startsWith('sitgo')), null, 2));
   expect(consoleErrors, 'no console errors').toEqual([]);
