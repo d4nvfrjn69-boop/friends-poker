@@ -161,11 +161,18 @@ test('three friends: invite, approve, play all-in + side pot, chat, host setting
     // the test timeout. Bring sat-out players back, and restart the table if the host's Deal button is showing.
     for (const p of pages) if (await p.getByTestId('im-back').isVisible().catch(() => false)) await p.getByTestId('im-back').click({ timeout: 2500 }).catch(() => {});
     if (await H.getByTestId('deal').isVisible().catch(() => false)) await H.getByTestId('deal').click({ timeout: 2500 }).catch(() => {});
-    if (!sawSlider && (await H.getByTestId('raise-slider').isVisible().catch(() => false))) {
-      sawSlider = true;
-      await H.getByTestId('half-pot').click();
-      await shot(H, '07-action-bar-slider');
-      await checkLayout(H, 'action-bar');
+    // The raise slider shows only on the page of whoever has the turn, so look on every player's page, not just the host's
+    // (host-only was flaky: the host is not always the one to act first). The shot and layout check use the page that has it.
+    if (!sawSlider) {
+      for (const sp of pages) {
+        if (await sp.getByTestId('raise-slider').isVisible().catch(() => false)) {
+          sawSlider = true;
+          await sp.getByTestId('half-pot').click();
+          await shot(sp, '07-action-bar-slider');
+          await checkLayout(sp, 'action-bar');
+          break;
+        }
+      }
     }
     const handNo = hands;
     const acted = await actRound(pages, (seat) => (handNo === 0 ? (seat === 2 ? 'fold' : 'shove') : 'shove'));
