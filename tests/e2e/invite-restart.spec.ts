@@ -199,6 +199,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await expect(G2.getByTestId('pending')).toBeVisible();
     await g2.close();
     await hostCtx.close();
+    test.info().annotations.push({ type: 'allowed-console-errors', description: `${gate.allowed.length} WebSocket refusal(s) ignored inside the deliberate stop/start window` });
     expect(gate.failures, 'console errors (the WebSocket refusal during the deliberate server stop/start is the only allowance)').toEqual([]);
     // Only responses on this allow-list may be 4xx, each written as "<status> <exact path>". Anything else fails.
     // (The old filter let every 4xx on any /j/<token> path through.) The list is empty: every page and asset this test loads,
