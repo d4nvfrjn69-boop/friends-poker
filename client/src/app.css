@@ -611,7 +611,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    cards row, the tag and the badge row under it get a few px of clearance. */
 .table-screen.compact { --seat-neon-reach: 3px; }
 .table-screen.compact .tag.neon::after, .table-screen.compact .card.neon::after { box-shadow: 0 0 0 1px #fff, 0 0 0 2px var(--accent), 0 0 10px 3px rgba(255, 63, 174, .55); }
-.table-screen.compact .seat:not(.empty) { row-gap: 9px; padding-bottom: 24px; }
+.table-screen.compact .seat:not(.empty) { row-gap: 8px; padding-bottom: 22px; } /* seat box = 34 + 8 + 16 + 22 = 80 = COMPACT_PITCH in betpos.ts */
 .table-screen.compact .seat > .tag { margin-top: 0; }
 .table-screen.compact .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); }
 .table-screen.compact .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
+/* Phone, 2-5 players: the pot / board column moves down a little so the ALL-IN badge under a top seat's name tag (it was inside the tag)
+   keeps clear of the pot pill. (--seat-tag-gap + the badge row make the top seats 16 px taller than before.) */
+.table-screen.portrait:not(.compact) .center { top: calc(54% + var(--center-drop, 16px)); }
