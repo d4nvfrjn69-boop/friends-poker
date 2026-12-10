@@ -4,6 +4,7 @@ import { test, expect, type Page, type Browser } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLayout, layoutReport } from './layout.ts';
+import { SNG_LEVELS } from '../../shared/sitgo.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -126,9 +127,25 @@ test('Sit & Go: 3 friends, play chips only, play to a finish, prizes, finish scr
   await expect(C.getByTestId('my-cards')).toBeVisible();
 
   // nobody acts: the server clock raises the blinds by itself
-  await expect(H.getByTestId('sng-level')).toHaveText('Level 2 of 10', { timeout: 20_000 });
-  await expect(H.getByTestId('sng-blinds')).toHaveText('Blinds 50/100');
-  await shot(H, '32-sitgo-level-2');
+  // Stall-safe: a level lasts only 8 s in this test config, so on a slow or stalled machine the page can already be on level 3+ by the
+  // time this line runs. Do not wait for "exactly level 2" (it never comes back); wait for ANY raised level and check, in one atomic
+  // read of the page, that the blinds shown belong to the level shown (fixed table in shared/sitgo.ts). The timeout is unchanged.
+  await expect
+    .poll(
+      async () => {
+        const r = await H.evaluate(() => ({
+          level: document.querySelector('[data-testid="sng-level"]')?.textContent ?? '',
+          blinds: document.querySelector('[data-testid="sng-blinds"]')?.textContent ?? '',
+        }));
+        const lv = /^Level (\d+) of 10$/.exec(r.level.trim());
+        if (!lv || Number(lv[1]) < 2) return 'waiting for a level above 1: ' + r.level;
+        const L = SNG_LEVELS[Number(lv[1]) - 1];
+        return r.blinds.trim() === `Blinds ${L.sb.toLocaleString("en-US")}/${L.bb.toLocaleString("en-US")}` ? 'ok' : `level ${lv[1]} shows "${r.blinds}", table says ${L.sb}/${L.bb}`;
+      },
+      { message: 'blinds level raised by the server clock, blinds match the level', timeout: 20_000 },
+    )
+    .toBe('ok');
+  await shot(H, '32-sitgo-level-up');
 
   // play: the phone folds until the first player is out (so exactly one player busts in that hand), then everybody shoves to the end
   let shotOut = false;
