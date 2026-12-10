@@ -72,6 +72,10 @@ export class Hand {
   reopen = 0; // increments on every full bet/raise
   toAct: number | null = null;
   result: HandResult | null = null;
+  /** Display only: per seat, the uncalled chips of the betting round that just ended (0 = nothing returned). Set when a round
+   *  ends (next street, fold-win, showdown); cleared when the next bet of a new round is posted. Never changes a stack: the
+   *  returned chips are credited inside the hand result (fold-win: the winner's pot; showdown: the uncalled pot). */
+  returned: Record<number, number> = {};
   runout = false; // board dealt without betting because players were all-in
   pendingRunout = false; // waiting for stepRunout() calls
   actions: { street: Street; seat: number; type: string; amount: number; to: number; allIn: boolean }[] = [];
@@ -287,6 +291,7 @@ export class Hand {
   private endRound() {
     this.toAct = null;
     if (this.alive.length === 1) return this.finishByFold();
+    this.captureReturned();
     for (const p of this.players) {
       p.committed = 0;
       p.acted = false;
@@ -341,6 +346,7 @@ export class Hand {
   }
 
   private finishByFold() {
+    this.captureReturned();
     const w = this.alive[0];
     const amount = this.potTotal;
     w.stack += amount;
@@ -353,6 +359,22 @@ export class Hand {
       shown: {},
       best: {},
     };
+  }
+
+  /** The uncalled part of the betting round that is ending: the excess of the biggest bet of this round over the biggest bet
+   *  of any other player. Only a player still in the hand can get it back; if the biggest bettor folded, nothing is returned.
+   *  Uses this round's committed amounts (public bets only). */
+  private captureReturned() {
+    this.returned = {};
+    let top: HandPlayer | null = null;
+    let second = 0;
+    for (const p of this.players) {
+      if (!top || p.committed > top.committed) {
+        if (top) second = Math.max(second, top.committed);
+        top = p;
+      } else second = Math.max(second, p.committed);
+    }
+    if (top && !top.folded && top.committed > second) this.returned[top.seat] = top.committed - second;
   }
 
   /** Split contributions into main and side pots. Exported logic for tests. */
