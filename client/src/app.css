@@ -436,9 +436,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .seat-tap:focus-visible { outline: 2px solid var(--accent-3); outline-offset: 2px; }
 .seat > .bust { position: relative; }
 .seat > .qc-bubble { pointer-events: auto; }
-.seat-menu { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px; background: var(--panel-solid); border: 1px solid var(--panel-line); box-shadow: 0 6px 18px rgba(0,0,0,.5); white-space: nowrap; }
-.seat.side-left > .seat-menu { left: 0; transform: none; }
-.seat.side-right > .seat-menu { left: auto; right: 0; transform: none; }
+.seat-menu { position: fixed; z-index: 40; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px; background: var(--panel-solid); border: 1px solid var(--panel-line); box-shadow: 0 6px 18px rgba(0,0,0,.5); white-space: nowrap; }
 .seat-menu-name { font-weight: 700; font-size: var(--fs-small); max-width: 90px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 
 /* Phone (Paul S3): the LEFT opponent's dealer button sat at left: -12px of its tag, and the tag starts close to the
@@ -478,3 +476,19 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   100% { opacity: .9; transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) { .table-screen.flash-pulse .tag.neon::after, .table-screen.flash-pulse .card.neon::after { animation: none; } }
+
+/* Seat taps (Paul S1 follow-up): every portrait, name tag and quick-chat bubble tap must reach its own seat.
+   - The top bar is z 5 and the heads-up / top seats' portraits sit partly under it: only its real controls take taps, its empty
+     area and the info pills let them through to the portrait below.
+   - A seat whose bubble is showing is raised above the board / bets / neighbouring seats (z 4), so the bubble can be tapped.
+   - The bubble of a seat right at the top of the table would be drawn above the screen: it goes under the name tag instead. */
+.topbar { pointer-events: none; }
+.topbar button, .topbar a, .topbar input, .topbar select, .topbar [role="button"] { pointer-events: auto; }
+.seat:has(> .qc-bubble) { z-index: 4; }
+.seat.apex > .qc-bubble.qc-above { bottom: auto; top: calc(100% + 6px); }
+/* Taps pass through decorative boxes: the hero's own tag (not interactive), the board cards and slots, and each seat's empty
+   bounding box (a neighbour's box must never swallow a tap meant for this seat's portrait / tag / bubble). */
+.hero-tag { pointer-events: none; }
+.center > .board { pointer-events: none; }
+.seat { pointer-events: none; }
+.seat > * { pointer-events: auto; }

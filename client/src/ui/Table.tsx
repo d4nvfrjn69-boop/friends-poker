@@ -6,7 +6,7 @@ import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
 import { art, lookVars } from './art.ts';
 import { QUICK_CHAT_IDS, isQuickChatId, quickChatRemainingMs, visibleQuickChat } from '../../../shared/quickchat.ts';
 import { ChatPanel } from './Chat.tsx';
-import { SeatMenuCtx, SeatTap, SeatMenu } from './SeatMenu.tsx';
+import { SeatMenuCtx, SeatTap, SeatMenuLayer, type SeatMenuInfo } from './SeatMenu.tsx';
 import { VerifyPanel } from './Verify.tsx';
 import { HostPanel, InvitePanel } from './Host.tsx';
 import { HistoryPanel } from './History.tsx';
@@ -109,7 +109,7 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
   const p = seatPos(k, n, portrait);
   const top = p.y < 50;
   return (
-    <div class={'seat' + (top ? ' top' : ' low') + (p.x < 50 ? ' side-left' : ' side-right') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
+    <div class={'seat' + (top ? ' top' : ' low') + (p.y < 20 ? ' apex' : '') + (p.x < 50 ? ' side-left' : ' side-right') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
       <QuickChatBubble seat={s.seat} place="above" />
       <div class="bust" data-frame={s.frame}>
         {art(s.avatar) ? <img src={art(s.avatar)} alt="" draggable={false} /> : <span class="ava-glyph">{ITEM.get(s.avatar)?.glyph}</span>}
@@ -120,7 +120,6 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
       </div>
       <SeatTag s={s} t={t} me={false} hideWon tap />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
-      <SeatMenu playerId={s.playerId} name={s.name} />
     </div>
   );
 }
@@ -356,7 +355,7 @@ export function TableScreen() {
   const slide = useChipSlide(t, portrait);
   const pulse = usePulse(t, st.tableFresh);
   const [panel, setPanel] = useState<Panel>(null);
-  const [seatMenuFor, setSeatMenuFor] = useState<string | null>(null);
+  const [seatMenu, setSeatMenu] = useState<SeatMenuInfo | null>(null);
   const [, tick] = useState(0);
   const [sngClosed, setSngClosed] = useState('');
   useEffect(() => {
@@ -377,7 +376,7 @@ export function TableScreen() {
       : null
     : !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
-    <SeatMenuCtx.Provider value={{ open: seatMenuFor, setOpen: setSeatMenuFor }}>
+    <SeatMenuCtx.Provider value={{ open: seatMenu?.id ?? null, info: seatMenu, setOpen: (id, info) => setSeatMenu(id && info ? { id, ...info } : null) }}>
     <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
@@ -552,6 +551,7 @@ export function TableScreen() {
       {panel === 'support' && <SupportPanel onClose={() => setPanel(null)} />}
       {panel === 'history' && <HistoryPanel onClose={() => (set({ history: null }), setPanel(null))} />}
     </div>
+      <SeatMenuLayer />
     </SeatMenuCtx.Provider>
   );
 }

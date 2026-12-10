@@ -14,6 +14,7 @@ export async function openMocked(browser: Browser, reducedMotion: boolean) {
   // quiet(view): change what the server would show next without sending it; drop(): the server closes the socket (the client reconnects)
   const quiet = (table: unknown) => { current = table; };
   const drop = () => sock?.close();
+  const push = (msg: unknown) => sock?.send(JSON.stringify(msg)); // any server message, e.g. a quick-chat phrase
   await page.routeWebSocket(/\/ws$/, (ws) => {
     sock = ws;
     ws.onMessage((raw) => {
@@ -25,5 +26,5 @@ export async function openMocked(browser: Browser, reducedMotion: boolean) {
     });
   });
   await page.goto('/t/ABCDEFGHIJKLMNOP');
-  return { page, show, quiet, drop };
+  return { page, show, quiet, drop, push };
 }
