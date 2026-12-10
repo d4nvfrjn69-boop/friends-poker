@@ -3,14 +3,11 @@
 // or a timer, and the server view is untouched and authoritative.
 // A ghost is a copy of the bet pill that was on screen (same position, same amount); the live pill is already gone from the view.
 //
-// Uncalled bets: an uncalled bet that is returned must not slide into the pot. The view has no "returned" event: the only
-// server flag is result.pots[].uncalled, and that exists only once a showdown is over (a fold-win is never flagged:
-// finishByFold marks its single pot uncalled: false). What the view does carry is the server's committed amount of every
-// seat in the round that ended, so the client applies the poker rule to those numbers: the part of a bet above the highest
-// bet of any other player in that round was never called and goes back to that player. A returned bet slides back to that
-// player's own stack (their seat tag), never into the pot.
-// Fail closed: if the view is not clear about what happened (reconnect, missed messages, a bet that only shrank), nothing is
-// animated.
+// Uncalled bets: an uncalled bet that is returned must not slide into the pot. The server says what came back: the view has
+// hand.returned, a map seat -> chips returned in the betting round that just ended (computed by the engine, see Hand.returned).
+// The client uses that field and does not work it out itself. A returned bet slides back to that player's own stack.
+// Fail closed: if hand.returned is missing or does not add up (not a plain object, unknown seat, negative, not an integer,
+// more than that seat had in front of it), nothing is animated.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fmtChips } from '../../../shared/strings.ts';
 import { art } from './art.ts';
@@ -37,48 +34,55 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 const ORDER = ['preflop', 'flop', 'turn', 'river'];
 
 /**
- * Did the bets in front of the players end between `prev` and `next`, and how?
- *  'street' = the hand went on to a later street: the server swept every bet into the pot, nothing is returned.
- *  'over'   = the hand ended (showdown or fold-win) with bets still in front of the players.
- *  null     = no, or not sure (different table/hand, reconnect, no hand before).
+ * Did the bets in front of the players end between `prev` and `next`?
+ *  true = the hand went on to a later street, an all-in runout started, or the hand ended with bets still in front of players.
+ *  false = no, or not sure (different table/hand, reconnect, a bet that only shrank).
  */
-export function endingOf(prev: any, next: any): 'street' | 'over' | null {
-  if (!prev || !next || prev === next || prev.id !== next.id || prev.handNo !== next.handNo) return null;
+export function betsEnded(prev: any, next: any): boolean {
+  if (!prev || !next || prev === next || prev.id !== next.id || prev.handNo !== next.handNo) return false;
   const ph = prev.hand, nh = next.hand;
-  if (!ph || !nh || !ph.live) return null;
+  if (!ph || !nh || !ph.live) return false;
   const now = new Map<number, number>();
   for (const s of next.seats) if (s) now.set(s.seat, s.committed ?? 0);
-  const ended = prev.seats.some((s: any) => s && s.committed > 0 && (now.get(s.seat) ?? 0) === 0);
-  if (!ended) return null;
-  // a bet that only got smaller is not something the client understands: animate nothing
-  if (prev.seats.some((s: any) => s && (now.get(s.seat) ?? 0) > 0 && (now.get(s.seat) ?? 0) !== s.committed)) return null;
+  if (!prev.seats.some((s: any) => s && s.committed > 0 && (now.get(s.seat) ?? 0) === 0)) return false;
+  if (prev.seats.some((s: any) => s && (now.get(s.seat) ?? 0) > 0 && (now.get(s.seat) ?? 0) !== s.committed)) return false;
   // all-in runout: the round ended and the bets were swept, but the next street is dealt a moment later (same street here)
-  if (nh.live) return ORDER.indexOf(nh.street) > ORDER.indexOf(ph.street) || (nh.pendingRunout && !ph.pendingRunout) ? 'street' : null;
-  return next.result ? 'over' : null;
+  if (nh.live) return ORDER.indexOf(nh.street) > ORDER.indexOf(ph.street) || (!!nh.pendingRunout && !ph.pendingRunout);
+  return !!next.result;
+}
+
+/** The server's returned-chips map, checked. null = missing or does not add up (fail closed). */
+export function returnedBySeat(prev: any, next: any): Map<number, number> | null {
+  const r = next?.hand?.returned;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const committed = new Map<number, number>();
+  for (const s of prev.seats) if (s) committed.set(s.seat, s.committed ?? 0);
+  const out = new Map<number, number>();
+  for (const [k, v] of Object.entries(r)) {
+    const seat = Number(k);
+    if (!Number.isInteger(seat) || !committed.has(seat)) return null;
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) return null;
+    if (v > committed.get(seat)!) return null;
+    out.set(seat, v);
+  }
+  return out;
 }
 
 /**
  * Ghosts for every bet pill that was on screen in `prev` and is gone in `next`.
  * target 'pot'  = collected into the pot.
- * target 'seat' = uncalled, returned to that player: slides back to their own stack.
+ * target 'seat' = uncalled, returned to that player (server field hand.returned): slides back to their own stack.
  * A pill that is partly uncalled gives two ghosts of the pill's size, one per destination, each showing its own part.
  */
 export function endedBets(prev: any, next: any, portrait: boolean): Omit<Ghost, 'id'>[] {
-  const ending = endingOf(prev, next);
-  if (!ending) return [];
+  if (!betsEnded(prev, next)) return [];
+  const returned = returnedBySeat(prev, next);
+  if (!returned) return [];
   const out: Omit<Ghost, 'id'>[] = [];
   for (const b of betSlots(prev, portrait)) {
-    let uncalled = 0;
-    if (ending === 'over') {
-      const me = prev.seats.find((s: any) => s && s.seat === b.seat);
-      // a player who folded cannot get a return
-      if (me && me.inHand) {
-        const others = prev.seats.filter((s: any) => s && s.seat !== b.seat).map((s: any) => s.committed ?? 0);
-        uncalled = Math.max(0, b.committed - Math.max(0, ...others));
-      }
-    }
-    if (uncalled > 0) out.push({ seat: b.seat, amount: uncalled, style: b.style, target: 'seat' });
-    if (b.committed - uncalled > 0) out.push({ seat: b.seat, amount: b.committed - uncalled, style: b.style, target: 'pot' });
+    const back = returned.get(b.seat) ?? 0;
+    if (back > 0) out.push({ seat: b.seat, amount: back, style: b.style, target: 'seat' });
+    if (b.committed - back > 0) out.push({ seat: b.seat, amount: b.committed - back, style: b.style, target: 'pot' });
   }
   return out;
 }
