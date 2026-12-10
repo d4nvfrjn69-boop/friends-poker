@@ -15,7 +15,7 @@ import { crowdedProblems } from './layout.ts';
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
 const SIZES = [{ width: 1194, height: 834 }, { width: 390, height: 844 }];
-const WIDE = 88888;
+const WIDE = 100_000; // the daily-chip cap, server/economy.ts:11 (ECONOMY.maxChipBalance): the widest bet pill a bounded balance can make
 
 /** Every seat has the same wide bet, the pot pill shows their sum. bar = the hero is to act. */
 function wideBets(n: number, bar: boolean) {
@@ -96,4 +96,43 @@ for (const vp of SIZES) {
       expect(problems, `crowded table ${n} seats ${vp.width}x${vp.height}`).toEqual([]);
     });
   }
+}
+
+// The slim ("tight") pill of a compact row is decided again on every layout pass: after a wide-bet hand, a small-bet hand must get the
+// normal pill size back, and so must a table that is resized to the iPad size. Never sticky.
+for (const how of ['small-bet hand', 'resize to iPad'] as const) {
+  test(`bet-tight is not sticky: wide bets on the phone, then a ${how}, drops the slim pill`, async ({ browser }) => {
+    const { page, show } = await openMocked(browser, false);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const wide = wideBets(9, true);
+    show(wide);
+    await expect(page.locator('.bet:not(.bet-ghost)')).toHaveCount(9);
+    await page.waitForTimeout(700);
+    const slim = () => page.evaluate(() => [...document.querySelectorAll('.bet:not(.bet-ghost)')].map((e) => ({ cls: e.className, w: Math.round(e.getBoundingClientRect().width) })));
+    const before = await slim();
+    expect(before.some((b) => /bet-tight-\d/.test(b.cls)), 'wide bets on the phone use a slim pill').toBe(true);
+    expect(await page.locator('.stage.bet-tight').count(), 'no stage-wide sticky class').toBe(0);
+
+    if (how === 'small-bet hand') {
+      const small = fakeTable(9, 20, true) as any;
+      for (const s of small.seats) s.committed = 20;
+      show(small);
+    } else {
+      await page.setViewportSize({ width: 1194, height: 834 });
+    }
+    await page.waitForTimeout(800);
+    const after = await slim();
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.filter((b) => /bet-tight-\d/.test(b.cls)), 'slim class removed').toEqual([]);
+    // the normal pill: compare with a fresh page that only ever saw the small bet / the iPad size
+    const fresh = await openMocked(browser, false);
+    await fresh.page.setViewportSize(how === 'small-bet hand' ? { width: 390, height: 844 } : { width: 1194, height: 834 });
+    const v = how === 'small-bet hand' ? (() => { const s = fakeTable(9, 20, true) as any; for (const x of s.seats) x.committed = 20; return s; })() : wide;
+    fresh.show(v);
+    await expect(fresh.page.locator('.bet:not(.bet-ghost)')).toHaveCount(9);
+    await fresh.page.waitForTimeout(700);
+    const normal = await fresh.page.evaluate(() => [...document.querySelectorAll('.bet:not(.bet-ghost)')].map((e) => Math.round(e.getBoundingClientRect().width)));
+    expect(after.map((b) => b.w).sort((a, b) => a - b)).toEqual(normal.sort((a, b) => a - b));
+    await fresh.page.close();
+  });
 }

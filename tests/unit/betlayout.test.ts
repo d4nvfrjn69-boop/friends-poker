@@ -58,7 +58,7 @@ describe('compact column seats', () => {
   const seats = [...left.map((box, i) => ({ seat: i + 1, box })), ...right.map((box, i) => ({ seat: i + 5, box }))];
   const res = placeBets(stage, [...left, ...right], pot, bets, 3, seats);
   it('puts each pill in its own row, on the inner side, without asking for slimmer pills when they fit', () => {
-    expect(res.tighten).toBe(false);
+    expect(res.tighten).toEqual([]);
     for (const b of bets) {
       const p = res.pos.get(b.seat)!;
       const cy = p.y + b.h / 2;
@@ -70,6 +70,6 @@ describe('compact column seats', () => {
   });
   it('asks for slimmer pills when the two pills of a row would collide', () => {
     const wide = bets.map((b) => ({ ...b, w: 90 }));
-    expect(placeBets(stage, [...left, ...right], pot, wide, 3, seats).tighten).toBe(true);
+    expect(placeBets(stage, [...left, ...right], pot, wide, 3, seats).tighten.length).toBeGreaterThan(0);
   });
 });
