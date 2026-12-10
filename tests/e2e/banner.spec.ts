@@ -5,6 +5,12 @@
 // sends each pot's shares and the banner uses them.
 import { test, expect } from '@playwright/test';
 import { resultTable } from './fake-table.ts';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { tagClearanceProblems } from './layout.ts';
+
+const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
+mkdirSync(SHOTS, { recursive: true });
 import { openMocked } from './mock-ws.ts';
 
 test.afterEach(async ({ browser }) => {
@@ -46,4 +52,10 @@ for (const c of cases)
       // no other amount: the numbers in the banner are exactly the awards
       const nums = [...text.matchAll(/wins ([\d,]+)/g)].map((m) => m[1]);
       expect(nums.sort()).toEqual(Object.values(c.awards).map(fmt).sort());
+      // Gork (Dec 10): a screenshot of the odd-chip split with the banner, at both sizes; the clearance rules hold on it too
+      if (c.pot === 1001) {
+        await page.waitForTimeout(1700);
+        await page.screenshot({ path: join(SHOTS, `41-odd-chip-split-banner-${vp.width}x${vp.height}.png`) });
+        expect(await tagClearanceProblems(page, 'odd-chip split'), 'clearance on the odd-chip split').toEqual([]);
+      }
     });

@@ -618,3 +618,5 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Phone, 2-5 players: the pot / board column moves down a little so the ALL-IN badge under a top seat's name tag (it was inside the tag)
    keeps clear of the pot pill. (--seat-tag-gap + the badge row make the top seats 16 px taller than before.) */
 .table-screen.portrait:not(.compact) .center { top: calc(54% + var(--center-drop, 16px)); }
+/* Hero badge beside the tag (iPad): one line (it wrapped to "ALL-/IN" when placed outside the tag's width). */
+.hero-tag > .tag > .tag-status { white-space: nowrap; }
