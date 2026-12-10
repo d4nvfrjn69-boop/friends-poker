@@ -5,6 +5,28 @@
 //   shown hands) and that are really face up on screen (the seat's own visible cards, or the board). Nothing else can glow, so
 //   a mucked or unshown card never does. A fold-win has no bestCards at all: only the seat glows.
 
+import { useRef } from 'preact/hooks';
+
+/** True while the pulse may play for the hand that is showing its result: the result arrived as a LIVE change (the previous view
+ *  was the same table and hand, still being played, and this view is not the first one after a (re)connect). A result that is
+ *  simply there when you connect, reconnect or open the table gets the static ring only. Stays true for that hand, so a re-render
+ *  never restarts it; false when there is no result. */
+export function usePulse(t: any, fresh: boolean): boolean {
+  const prev = useRef<any>(null);
+  const hand = useRef<string | null>(null);
+  const p = prev.current;
+  if (t !== p) {
+    if (!t?.result) hand.current = null;
+    else if (hand.current === null) {
+      const live = !fresh && !!p && p.id === t.id && p.handNo === t.handNo && !!p.hand?.live;
+      if (live) hand.current = `${t.id}#${t.handNo}`;
+      else hand.current = '';
+    }
+    prev.current = t;
+  }
+  return !!t?.result && hand.current === `${t?.id}#${t?.handNo}`;
+}
+
 export function winnersOf(t: any): Set<number> {
   const out = new Set<number>();
   const pots = t?.result?.pots;

@@ -14,7 +14,7 @@ import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, betStyle } from './betpos.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
-import { winnersOf, winCards } from './winflash.ts';
+import { winnersOf, winCards, usePulse } from './winflash.ts';
 
 type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history' | 'support';
 
@@ -354,6 +354,7 @@ export function TableScreen() {
   const t = st.table;
   const portrait = usePortrait();
   const slide = useChipSlide(t, portrait);
+  const pulse = usePulse(t, st.tableFresh);
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenuFor, setSeatMenuFor] = useState<string | null>(null);
   const [, tick] = useState(0);
@@ -377,7 +378,7 @@ export function TableScreen() {
     : !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenuFor, setOpen: setSeatMenuFor }}>
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰

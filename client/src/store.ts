@@ -56,6 +56,7 @@ export interface State {
   me: any | null;
   table: any | null;
   tableAt: number;
+  tableFresh: boolean; // the table view that is showing was the first one after a (re)connect: not a live change (no one-shot animations for it)
   chat: ChatItem[];
   blocks: string[];
   muted: string[];
@@ -102,6 +103,7 @@ let state: State = {
   me: null,
   table: null,
   tableAt: 0,
+  tableFresh: true,
   chat: [],
   blocks: [],
   muted: JSON.parse(ls.get(MUTE_KEY) ?? '[]'),
@@ -215,7 +217,8 @@ function onMessage(m: any) {
     }
     case 'table': {
       const t = m.table;
-      set({ table: t, tableAt: Date.now(), pending: null });
+      set({ table: t, tableAt: Date.now(), tableFresh: freshView, pending: null });
+      freshView = false;
       if (state.route.name !== 'table' || state.route.id !== t.id) {
         if (state.route.name === 'home' || state.route.name === 'invite' || state.route.name === 'table') navigate('/t/' + t.id, state.route.name === 'invite');
       }
@@ -293,6 +296,7 @@ function onMessage(m: any) {
   }
 }
 
+let freshView = true; // the next table view is the first one on this connection
 export function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   clearTimeout(retryTimer);
@@ -304,6 +308,7 @@ export function connect() {
     retry = 0;
     startHeartbeat(sock);
     lastSeedCommit = '';
+    freshView = true;
     set({ conn: 'open' });
     const token = ls.get(TOKEN_KEY);
     rejoinOnMe = !!(token && state.me);
