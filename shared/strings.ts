@@ -347,7 +347,7 @@ export const S = {
     blindsLine: (sb: number, bb: number) => `Blinds ${fmtChips(sb)}/${fmtChips(bb)}`,
     nextLevel: (time: string, sb: number, bb: number) => `Next ${fmtChips(sb)}/${fmtChips(bb)} in ${time}`,
     lastLevel: 'Last level. Blinds stay here.',
-    lastLevelEnds: (time: string) => `Last level. Ends in ${time}`,
+    lastLevelEnds: (time: string) => `Game ends in ${time}`,
     timeCapNote: 'Time limit reached: places for the players still in are by chip count.',
     leftLine: (n: number, total: number) => `${n} of ${total} left`,
     newBlindsNote: 'New blinds start with the next hand.',
