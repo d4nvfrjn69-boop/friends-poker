@@ -152,13 +152,13 @@ export function measureTable(stageEl: HTMLElement) {
   stageEl.querySelectorAll('.seat:not(.empty)').forEach((seat) => {
     const n = seatNo(seat);
     if (n !== undefined && shown(seat)) {
-      // compact phone seats: the seat box also holds the status-badge row under the name; the pill's row is the portrait / cards / name part,
-      // so the anchor leaves the badge row out (otherwise the bottom row's pills slide down onto the pot)
-      const badge = seat.classList.contains('compact') ? seat.querySelector('.tag-status') : null;
+      // compact phone seats: the seat box also holds the name tag and the status-badge row under it; the pill's row is the portrait / cards
+      // part, so the anchor ends where the name tag starts (otherwise the bottom row's pills slide down onto the pot as the seat grows taller)
+      const tag = seat.classList.contains('compact') ? seat.querySelector('.tag') : null;
       let r = rel(seat);
-      if (badge && shown(badge)) {
-        const b = rel(badge);
-        if (b.y >= r.y + r.h - b.h - 2) r = { ...r, h: Math.max(0, b.y - 1 - r.y) };
+      if (tag && shown(tag)) {
+        const t = rel(tag);
+        if (t.y > r.y) r = { ...r, h: Math.max(0, t.y - r.y) };
       }
       boxes.set(n, r);
       if (seat.classList.contains('compact')) cols.set(n, seat.classList.contains('side-left') ? 'left' : 'right');

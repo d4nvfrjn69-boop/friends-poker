@@ -602,9 +602,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.dense .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
 /* Phone, 2-5 players: the badge sat INSIDE the tag on the name line. It now goes under the tag at its right end; the all-in odds pill
    moves to the left end under the tag so the two sit side by side. */
-.table-screen.portrait:not(.compact) .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); right: 4px; }
+.table-screen.portrait:not(.compact) .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); right: 0; }
 .table-screen.portrait:not(.compact) .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
-.table-screen.portrait:not(.compact) .seat > .tag:has(> .tag-status) > .odds { left: 4px; transform: none; }
+.table-screen.portrait:not(.compact) .seat > .tag:has(> .tag-status) > .odds { left: 0; transform: none; }
 /* Phone: your hole cards move a little left so they clear your name tag (and its ring at showdown) in the right-hand column. */
 .table-screen.portrait .hero-cards { left: calc(38% - var(--hero-cards-shift)); }
 /* Compact phone (6-9 players): tiny cards and a 16 px tag, so the neon ring is thinner there (unchanged ring here), and the
