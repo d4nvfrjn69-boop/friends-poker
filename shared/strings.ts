@@ -314,7 +314,7 @@ export const S = {
     'Play money only. Chips have no cash value and can’t be bought, sold, cashed out, or exchanged for money or anything of value. Chips move between players only through play at a table. Sit & Go winners may receive cosmetic trophies or badges, which have no chip, cash or other value. No real-money gambling.',
     'You must be 18 or older.',
     'Private tables are for people you invite. No bots. Be kind in chat; hosts can mute, remove or ban players.',
-    'Cosmetics (looks only) may be offered later for real money. They never give chips, odds or any game advantage, are never random, and can’t be traded, gifted, sold or cashed out. Cosmetics are never given as rewards for winning hands, pots or tournaments.',
+    'Cosmetics (looks only) may be offered later for real money. They never give chips, odds or any game advantage, are never random, and can’t be traded, gifted, sold or cashed out. Cosmetics are never sold or given as rewards for winning hands or pots. The only awards are the cosmetic Sit & Go trophies and badges, which have no value.',
     'No subscriptions.',
     'The service is provided as is while in testing. Accounts or data may be reset.',
   ],

@@ -273,3 +273,25 @@ describe('Paul r1 S4: going away after the turn timer is armed', () => {
     expect(read('server/game.ts')).toMatch(/if \(!room\.sng \|\| room\.sng\.status !== 'running'/);
   });
 });
+
+// PROPOSED (Dec 10, 2026, Gork's decision): termsBody[3] no longer contradicts the Sit & Go awards. Woody's other words are kept exactly;
+// only the last sentence changed. Paul checks it in r1; final say is Woody + the lawyer (LAWYER-REVIEW.md item 1).
+describe('terms: cosmetics paragraph vs the Sit & Go awards (PROPOSED)', () => {
+  const OLD_LAST = 'Cosmetics are never given as rewards for winning hands, pots or tournaments.';
+  const NEW_LAST = 'Cosmetics are never sold or given as rewards for winning hands or pots. The only awards are the cosmetic Sit & Go trophies and badges, which have no value.';
+  const APPROVED_P3 = 'Cosmetics (looks only) may be offered later for real money. They never give chips, odds or any game advantage, are never random, and can’t be traded, gifted, sold or cashed out. ' + OLD_LAST;
+  it('termsBody[3] is Woody\'s approved paragraph with only the last sentence replaced', () => {
+    expect(S.termsBody[3]).toBe(APPROVED_P3.replace(OLD_LAST, NEW_LAST));
+    expect(S.termsBody[3].replace(NEW_LAST, OLD_LAST)).toBe(APPROVED_P3);
+  });
+  it('no longer says cosmetics are never given for tournaments, and names the only exception', () => {
+    expect(S.termsBody[3]).not.toMatch(/tournaments/i);
+    expect(S.termsBody[3]).toMatch(/only awards are the cosmetic Sit & Go trophies and badges, which have no value/);
+    expect(S.termsBody[0]).toMatch(/cosmetic trophies or badges, which have no chip, cash or other value/);
+  });
+  it('is on the lawyer-review list as PROPOSED, with the exact text', () => {
+    const list = readFileSync(join(ROOT, 'LAWYER-REVIEW.md'), 'utf8');
+    expect(list).toContain(NEW_LAST);
+    expect(list).toMatch(/termsBody\[3\][^\n]*PROPOSED|PROPOSED[^\n]*termsBody\[3\]/);
+  });
+});
