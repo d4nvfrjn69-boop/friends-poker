@@ -129,7 +129,11 @@ function useBetLayout(stage: HTMLElement | null) {
     if (!el) return;
     const m = measureTable(el);
     const lone = { x: m.stage.w / 2, y: m.stage.h / 2, w: 1, h: 1 };
-    const next = placeBets(m.stage, m.obstacles, m.pot, m.pills.map((p) => ({ ...p, from: m.seats.get(p.seat) ?? lone })));
+    const seatBoxes = [...m.boxes].map(([seat, box]) => ({ seat, box }));
+    const res = placeBets(m.stage, m.obstacles, m.pot, m.pills.map((p) => ({ ...p, from: m.boxes.get(p.seat) ?? m.seats.get(p.seat) ?? lone, col: m.cols.get(p.seat) })), 3, seatBoxes);
+    // two pills of one compact row would collide: make the pills slimmer (less padding / gap) and measure again before anything is painted
+    if (res.tighten && !el.classList.contains('bet-tight')) { el.classList.add('bet-tight'); bump((n) => n + 1); return; }
+    const next = res.pos;
     const k = JSON.stringify([...next]);
     if (k === key.current) return;
     key.current = k;

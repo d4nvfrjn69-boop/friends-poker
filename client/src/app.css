@@ -537,3 +537,6 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* iPad: a right-hand seat's status badge goes on its inner (left) side, not past the screen edge */
 .table-screen.landscape .seat.side-right > .tag > .tag-status { left: auto; right: calc(100% + 4px); }
 .table-screen.landscape.dense .seat.side-right > .tag > .tag-status { right: -8px; }
+/* Slimmer bet pills (DPSE-37 follow-up): set by the bet layout when the two pills of one compact row would collide. Less padding and gap only;
+   the text stays 14 px and the full number is shown. */
+.stage.bet-tight .bet { gap: 2px; padding: 2px 4px 2px 1px; }

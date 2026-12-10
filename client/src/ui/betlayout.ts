@@ -5,56 +5,113 @@
 // and the compact seats are all handled by the same rule. Pure function (placeBets) + a thin DOM reader (measureTable).
 
 export type Rect = { x: number; y: number; w: number; h: number };
-export type BetIn = { seat: number; w: number; h: number; from: Rect };
+export type BetIn = { seat: number; w: number; h: number; from: Rect; col?: 'left' | 'right' };
+/** A seat's box, for the ownership rule: a pill must be nearer to its own seat than to any other seat. */
+export type SeatBox = { seat: number; box: Rect };
 export type Pos = { x: number; y: number }; // top-left corner of the pill, in stage pixels
 
 const hit = (a: Rect, b: Rect, m: number) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 const overlapArea = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** Places the pills. `obstacles` = everything a pill must not touch. `stage` = the area the pills may use (0,0,w,h). `pot` = the point they aim at. */
-export function placeBets(stage: { w: number; h: number }, obstacles: Rect[], pot: { x: number; y: number }, bets: BetIn[], margin = 3): Map<number, Pos> {
+const centre = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/** Places the pills. `obstacles` = everything a pill must not touch. `stage` = the area the pills may use (0,0,w,h). `pot` = the point they aim at.
+ *  `seats` = every seat's box (for the ownership rule). Two kinds of pills:
+ *  - compact column seats (`col` = left / right; phone 6-9 players): the pill sits in its own seat's row, vertically centred on the seat, on the
+ *    inner side of it (left column: just right of the seat, right column: just left of it). When the two pills of one row would collide, the caller
+ *    is told (`tighten`) so it can make the pills slimmer (less padding / gap) and measure again; only if that is not enough does the pill fall
+ *    back to the line-to-pot search.
+ *  - all other seats: on the line from the seat to the pot, just outside the seat's box, sliding further along the line and then sideways.
+ *  Every pill must also be nearer (centre distance) to its own seat than to any other seat. */
+export function placeBets(stage: { w: number; h: number }, obstacles: Rect[], pot: { x: number; y: number }, bets: BetIn[], margin = 3, seats: SeatBox[] = []): { pos: Map<number, Pos>; tighten: boolean } {
   const out = new Map<number, Pos>();
   const placed: Rect[] = [];
-  // the pills nearest to the pot first: they have the least choice, the far ones can slide
-  const order = [...bets].sort((a, b) => dist(a.from, pot) - dist(b.from, pot) || a.seat - b.seat);
+  let tighten = false;
+  const fits = (r: Rect) => r.x >= 2 && r.y >= 2 && r.x + r.w <= stage.w - 2 && r.y + r.h <= stage.h - 2;
+  const clear = (r: Rect) => !obstacles.some((o) => hit(r, o, margin)) && !placed.some((o) => hit(r, o, margin));
+  const own = (r: Rect, seat: number) => {
+    const me = seats.find((s) => s.seat === seat);
+    if (!me) return true;
+    const c = centre(r), a = centre(me.box);
+    const dOwn = Math.hypot(a.x - c.x, a.y - c.y);
+    return seats.every((s) => s.seat === seat || Math.hypot(centre(s.box).x - c.x, centre(s.box).y - c.y) > dOwn);
+  };
+  const put = (seat: number, r: Rect) => { placed.push(r); out.set(seat, { x: Math.round(r.x), y: Math.round(r.y) }); };
+
+  // ---- compact column seats, row by row (a row = column seats whose vertical centres are within 6 px of each other)
+  const cols = bets.filter((b) => b.col);
+  const rows: BetIn[][] = [];
+  for (const b of [...cols].sort((a, c) => centre(a.from).y - centre(c.from).y)) {
+    const row = rows.find((rw) => Math.abs(centre(rw[0].from).y - centre(b.from).y) <= 6);
+    if (row) row.push(b); else rows.push([b]);
+  }
+  const later: BetIn[] = bets.filter((b) => !b.col);
+  for (const row of rows) {
+    const gap = 4;
+    const spot = (b: BetIn): Rect => {
+      const cy = centre(b.from).y;
+      const x = b.col === 'left' ? b.from.x + b.from.w + gap : b.from.x - gap - b.w;
+      return { x, y: cy - b.h / 2, w: b.w, h: b.h };
+    };
+    const spots = row.map(spot);
+    const ok = spots.every((r, i) => fits(r) && clear(r) && own(r, row[i].seat)) && !(spots.length === 2 && hit(spots[0], spots[1], margin));
+    if (ok) { row.forEach((b, i) => put(b.seat, spots[i])); continue; }
+    // the row does not fit as it is: ask for slimmer pills, and let the line-to-pot search place these pills if that is not enough
+    tighten = true;
+    later.push(...row);
+  }
+
+  // ---- the other seats: line from the seat to the pot
+  const order = [...later].sort((a, b) => dist(a.from, pot) - dist(b.from, pot) || a.seat - b.seat);
   for (const b of order) {
-    const c = { x: b.from.x + b.from.w / 2, y: b.from.y + b.from.h / 2 };
+    const c = centre(b.from);
     let dx = pot.x - c.x, dy = pot.y - c.y;
     const len = Math.hypot(dx, dy);
     if (len < 1) { dx = 0; dy = 1; } else { dx /= len; dy /= len; }
     const px = -dy, py = dx;
-    const fits = (r: Rect) => r.x >= 2 && r.y >= 2 && r.x + r.w <= stage.w - 2 && r.y + r.h <= stage.h - 2;
     const at = (d: number, lat: number): Rect => ({ x: c.x + dx * d + px * lat - b.w / 2, y: c.y + dy * d + py * lat - b.h / 2, w: b.w, h: b.h });
-    // nearest distance at which the pill clears its own seat's box
     let d0 = 0;
     while (d0 < 600 && hit(at(d0, 0), b.from, margin)) d0 += 2;
     let best: { r: Rect; cost: number } | null = null;
     let fallback: { r: Rect; cost: number } | null = null;
     for (let d = d0; d <= d0 + 360; d += 3) {
-      for (let k = 0; k <= 40; k++) {
+      for (let k = 0; k <= 120; k++) { // up to 360 px sideways: a seat at the top centre has its free spots beside the board, not below it
         const lat = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6;
         const r = at(d, lat);
         if (!fits(r)) continue;
         const cost = d - d0 + 1.6 * Math.abs(lat);
         if (best && cost >= best.cost) continue;
-        let bad = false;
-        for (const o of obstacles) if (hit(r, o, margin)) { bad = true; break; }
-        if (!bad) for (const o of placed) if (hit(r, o, margin)) { bad = true; break; }
-        if (!bad) { best = { r, cost }; continue; }
-        // remember the least-bad spot in case nothing is free
+        if (clear(r) && own(r, b.seat)) { best = { r, cost }; continue; }
         let area = 0;
         for (const o of obstacles) area += overlapArea(r, o);
         for (const o of placed) area += overlapArea(r, o);
+        if (!own(r, b.seat)) area += 400; // a spot that belongs to another seat is a bad fallback
         const fc = area * 50 + cost;
         if (!fallback || fc < fallback.cost) fallback = { r, cost: fc };
       }
     }
+    if (!best) {
+      // the line-to-pot search found no spot that is free and belongs to this seat: look around the whole stage for the free spot that is
+      // nearest to the seat (and belongs to it), e.g. just below a top side seat when the board fills the middle
+      const sc = centre(b.from);
+      let g: { r: Rect; cost: number } | null = null;
+      for (let y = 2; y + b.h <= stage.h - 2; y += 3) {
+        for (let x = 2; x + b.w <= stage.w - 2; x += 3) {
+          const r: Rect = { x, y, w: b.w, h: b.h };
+          if (!clear(r) || !own(r, b.seat)) continue;
+          // distance from the seat, plus a penalty for spots on the far side of the seat (away from the pot): a pill belongs in front of its seat
+          const vx = x + b.w / 2 - sc.x, vy = y + b.h / 2 - sc.y;
+          const behind = vx * (pot.x - sc.x) + vy * (pot.y - sc.y) < 0;
+          const cost = Math.hypot(vx, vy) + (behind ? 1000 : 0);
+          if (!g || cost < g.cost) g = { r, cost };
+        }
+      }
+      if (g) best = g;
+    }
     const pick = best ?? fallback;
-    const r = pick ? pick.r : at(d0, 0);
-    placed.push(r);
-    out.set(b.seat, { x: Math.round(r.x), y: Math.round(r.y) });
+    put(b.seat, pick ? pick.r : at(d0, 0));
   }
-  return out;
+  return { pos: out, tighten };
 }
 function dist(a: Rect, p: { x: number; y: number }) {
   return Math.hypot(a.x + a.w / 2 - p.x, a.y + a.h / 2 - p.y);
@@ -89,8 +146,16 @@ export function measureTable(stageEl: HTMLElement) {
     const id = el.querySelector('[data-testid^="seat-"][data-name]')?.getAttribute('data-testid');
     return id ? Number(id.slice(5)) : undefined;
   };
+  const cols = new Map<number, 'left' | 'right'>();
+  const boxes = new Map<number, Rect>();
   stageEl.querySelectorAll('.seat:not(.empty)').forEach((seat) => {
     const n = seatNo(seat);
+    if (n !== undefined && shown(seat)) {
+      boxes.set(n, rel(seat));
+      if (seat.classList.contains('compact')) cols.set(n, seat.classList.contains('side-left') ? 'left' : 'right');
+      // the whole seat box counts too (the portrait / cards / tag alone leave gaps inside it, and a pill must not sit in a seat)
+      else obstacles.push(rel(seat));
+    }
     seat.querySelectorAll('.tag, .tag .dealer-btn, .tag .odds, .tag .tag-status, .tag .won-pill').forEach((e) => add(e, e.classList.contains('tag') ? n : undefined));
     seat.querySelectorAll('.bust').forEach((e) => add(e, n));
     seat.querySelectorAll('.seat-cards').forEach((e) => e.children.length && add(e, n));
@@ -119,7 +184,8 @@ export function measureTable(stageEl: HTMLElement) {
     const seat = Number((e.dataset.testid ?? '').replace('bet-', ''));
     if (Number.isInteger(seat)) pills.push({ seat, w: e.offsetWidth, h: e.offsetHeight });
   });
-  return { stage: { w: sr.width, h: sr.height }, obstacles, pot, seats: new Map([...seats, ...hero]), pills };
+  for (const [n, r] of hero) boxes.set(n, r);
+  return { stage: { w: sr.width, h: sr.height }, obstacles, pot, seats: new Map([...seats, ...hero]), pills, cols, boxes };
 }
 
 /** What the pills are told: left / top in pixels of the stage. Also remembered, so the chip-slide ghosts start exactly where the pills were. */
