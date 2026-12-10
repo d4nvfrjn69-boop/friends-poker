@@ -17,6 +17,9 @@ test.afterEach(async ({ browser }) => {
   await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
 });
 
+// The 8 free adult characters (shared/catalog.ts), as the server gives them to real players (game.ts signup cycles through them).
+// The old id 'ava_ace' is not in the art manifest, so every mocked-socket shot showed empty avatar circles.
+const FIXTURE_AVATARS = ['char_maya', 'char_kenji', 'char_arthur', 'char_priya', 'char_diego', 'char_elena', 'char_marcus', 'char_hana'];
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
 const IPAD = { width: 1194, height: 834 };
@@ -45,7 +48,7 @@ function fakeTable3() {
   const seats = Array.from({ length: 3 }, (_, i) => ({
     seat: i, playerId: `p${i}`, name: i === 0 ? 'Ace' : `Player${i + 1}`, stack: 2000, connected: true, sittingOut: false, away: false, leaving: false,
     inHand: true, folded: false, allIn: false, committed: 0, lastAction: null, cards: i === 0 ? ['As', 'Kd'] : null, hasCards: true, isTurn: false, won: 0,
-    bestKey: null, bestCards: null, avatar: 'ava_ace', frame: 'frame_none', odds: null,
+    bestKey: null, bestCards: null, avatar: FIXTURE_AVATARS[i % FIXTURE_AVATARS.length], frame: 'frame_none', odds: null,
   }));
   return {
     id: 'ABCDEFGHIJKLMNOP', name: 'Friday Go', currency: 'SESSION', hostId: 'p0', isHost: false, locked: false,

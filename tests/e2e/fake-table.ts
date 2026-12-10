@@ -1,13 +1,16 @@
 // Shared fake table view for the mocked-WebSocket layout tests (pot-bets.spec.ts, chipslide.spec.ts). Same shape as server/view.ts.
 // Not a test file: no test() here, so specs can import it.
 
+// The 8 free adult characters (shared/catalog.ts), as the server gives them to real players (game.ts signup cycles through them).
+// The old id 'ava_ace' is not in the art manifest, so every mocked-socket shot showed empty avatar circles.
+const FIXTURE_AVATARS = ['char_maya', 'char_kenji', 'char_arthur', 'char_priya', 'char_diego', 'char_elena', 'char_marcus', 'char_hana'];
 function seat(i: number, bet: number, bar: boolean) {
   const hero = i === 0;
   const committed = hero && bar ? 100 : bet;
   return {
     seat: i, playerId: `p${i}`, name: hero ? 'Ace' : `Player${i + 1}`, stack: 0, connected: true, sittingOut: false, away: false, leaving: false,
     inHand: true, folded: false, allIn: true, committed, lastAction: 'allIn', cards: null as string[] | null, hasCards: true, isTurn: hero && bar, won: 0,
-    bestKey: null, bestCards: null, avatar: 'ava_ace', frame: 'frame_none', odds: null,
+    bestKey: null, bestCards: null, avatar: FIXTURE_AVATARS[i % FIXTURE_AVATARS.length], frame: 'frame_none', odds: null,
   };
 }
 export function fakeTable(n: number, bet: number, bar: boolean, settled: false | 'street' | 'over' = false) {
