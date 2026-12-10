@@ -6,7 +6,7 @@
 // Uncalled bets: an uncalled bet that is returned must not slide into the pot. The server says what came back: the view has
 // hand.returned, a map seat -> chips returned in the betting round that just ended (computed by the engine, see Hand.returned).
 // The client uses that field and does not work it out itself. A returned bet slides back to that player's own stack.
-// Fail closed: if hand.returned is missing or does not add up (not a plain object, unknown seat, negative, not an integer,
+// Fail closed: if hand.returned is missing, belongs to another round (hand.returnedStreet), or does not add up (not a plain object, unknown seat, negative, not an integer,
 // more than that seat had in front of it), nothing is animated.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fmtChips } from '../../../shared/strings.ts';
@@ -55,6 +55,8 @@ export function betsEnded(prev: any, next: any): boolean {
 export function returnedBySeat(prev: any, next: any): Map<number, number> | null {
   const r = next?.hand?.returned;
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  // stale guard: the field must belong to the betting round that just ended (the street the previous view was on)
+  if (typeof next.hand.returnedStreet !== 'string' || next.hand.returnedStreet !== prev?.hand?.street) return null;
   const committed = new Map<number, number>();
   for (const s of prev.seats) if (s) committed.set(s.seat, s.committed ?? 0);
   const out = new Map<number, number>();

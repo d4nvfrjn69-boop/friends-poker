@@ -76,6 +76,8 @@ export class Hand {
    *  ends (next street, fold-win, showdown); cleared when the next bet of a new round is posted. Never changes a stack: the
    *  returned chips are credited inside the hand result (fold-win: the winner's pot; showdown: the uncalled pot). */
   returned: Record<number, number> = {};
+  /** The street of the betting round that `returned` belongs to. A view consumer must ignore `returned` when this is not the round it saw end. */
+  returnedStreet: Street | null = null;
   runout = false; // board dealt without betting because players were all-in
   pendingRunout = false; // waiting for stepRunout() calls
   actions: { street: Street; seat: number; type: string; amount: number; to: number; allIn: boolean }[] = [];
@@ -155,6 +157,11 @@ export class Hand {
   }
 
   private post(p: HandPlayer, amount: number, label: string) {
+    if (this.returnedStreet !== null) {
+      // chips go in: a new betting round has started, last round's return is history (never reused for this round's sweep)
+      this.returned = {};
+      this.returnedStreet = null;
+    }
     const a = Math.min(amount, p.stack);
     p.stack -= a;
     p.committed += a;
@@ -366,6 +373,7 @@ export class Hand {
    *  Uses this round's committed amounts (public bets only). */
   private captureReturned() {
     this.returned = {};
+    this.returnedStreet = this.street;
     let top: HandPlayer | null = null;
     let second = 0;
     for (const p of this.players) {

@@ -145,6 +145,7 @@ export function buildView(room: Room, viewerId: string | null, now: number) {
           potTotal: h.potTotal,
           // display only: per seat, uncalled chips of the betting round that just ended (see Hand.returned). Public bets only.
           returned: Object.fromEntries(Object.entries(h.returned).map(([seat, n]) => [seat, n])),
+          returnedStreet: h.returnedStreet,
           currentBet: h.currentBet,
           toAct: live ? h.toAct : null,
           turnMsLeft: live && room.turnDeadline ? Math.max(0, room.turnDeadline - now) : 0,
