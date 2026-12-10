@@ -11,6 +11,7 @@ import { createServer } from 'node:net';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable } from './qr.ts';
+import { ConsoleGate } from './console-gate.ts';
 
 const OUT = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 const IPAD = { width: 1194, height: 834 };
@@ -35,8 +36,9 @@ const freePort = () =>
 
 class Srv {
   proc: ChildProcess | null = null;
-  constructor(public host: string, public port: number, public db: string) {}
-  async start() {
+  /** Set by the test: told when the deliberate stop begins and when the restarted server is healthy again. */
+  constructor(public host: string, public port: number, public db: string, public gate?: ConsoleGate) {}
+  async start(restart = false) {
     this.proc = spawn(process.execPath, ['node_modules/.bin/tsx', 'server/main.ts'], {
       env: { ...process.env, HOST: this.host, PORT: String(this.port), DB_FILE: this.db, POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', POKER_TEST_HOOKS: '' },
       stdio: 'ignore',
@@ -45,15 +47,19 @@ class Srv {
     for (;;) {
       try {
         const r = await fetch(`http://${this.host}:${this.port}/healthz`);
-        if (r.ok) return;
+        if (r.ok) {
+          if (restart) this.gate?.close();
+          return;
+        }
       } catch {}
       if (performance.now() > end) throw new Error('own server did not start');
       await new Promise((r) => setTimeout(r, 150));
     }
   }
-  async stop() {
+  async stop(deliberate = false) {
     const p = this.proc;
     if (!p) return;
+    if (deliberate) this.gate?.open();
     this.proc = null;
     await new Promise<void>((res) => {
       p.once('exit', () => res());
@@ -78,13 +84,14 @@ test('invite panel from a LAN address, after a server restart, token out of the 
   test.skip(!ip, 'no non-loopback IPv4 address on this computer');
   mkdirSync('data', { recursive: true });
   const db = `data/e2e-restart-${Date.now()}.db`;
-  const srv = new Srv(ip!, await freePort(), db);
+  const gate = new ConsoleGate();
+  const srv = new Srv(ip!, await freePort(), db, gate);
   const origin = `http://${srv.host}:${srv.port}`;
-  const errors: string[] = [];
   const bad: string[] = [];
   const watch = (p: Page) => {
-    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    // the one allowed console error (WebSocket refused) is ignored only inside the deliberate stop/start window; see console-gate.ts
+    p.on('console', (m) => m.type() === 'error' && gate.error(m.text()));
+    p.on('pageerror', (e) => gate.failures.push('pageerror: ' + e.message));
     p.on('response', (r) => r.status() >= 400 && bad.push(`${r.status()} ${new URL(r.url()).pathname}`));
   };
   await srv.start();
@@ -153,8 +160,8 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await gCtx.close();
 
     // 5) REAL server restart on the same database
-    await srv.stop();
-    await srv.start();
+    await srv.stop(true);
+    await srv.start(true);
     await H.goto(origin + tablePath);
     await expect(H.getByTestId('table-name')).toBeVisible();
     await openInvite(H);
@@ -192,7 +199,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await expect(G2.getByTestId('pending')).toBeVisible();
     await g2.close();
     await hostCtx.close();
-    expect(errors, 'console errors').toEqual([]);
+    expect(gate.failures, 'console errors (the WebSocket refusal during the deliberate server stop/start is the only allowance)').toEqual([]);
     // Only responses on this allow-list may be 4xx, each written as "<status> <exact path>". Anything else fails.
     // (The old filter let every 4xx on any /j/<token> path through.) The list is empty: every page and asset this test loads,
     // including the invite links, is served with a status below 400 (checked in runs of this spec).
@@ -202,4 +209,34 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await srv.stop();
     for (const f of [db, db + '-wal', db + '-shm']) rmSync(f, { force: true });
   }
+});
+
+// The allowance in the test above is narrow: the same "WebSocket ... failed ... Connection refused" error OUTSIDE a deliberate stop/start window
+// still fails. Real WebKit, a real refused socket (a port nobody listens on), no restart window open.
+test('console-error allowance: a WebSocket refusal outside the stop/start window is still a failure; inside the window it is ignored', async ({ browser }) => {
+  const dead = await freePort(); // nothing listens here
+  const gate = new ConsoleGate();
+  const ctx = await browser.newContext({ viewport: PHONE });
+  const page = await ctx.newPage();
+  page.on('console', (m) => m.type() === 'error' && gate.error(m.text()));
+  await page.goto('/');
+  const refuse = async () => {
+    await page.evaluate((port) => new Promise<void>((res) => { const w = new WebSocket(`ws://127.0.0.1:${port}/ws`); w.onerror = () => res(); w.onclose = () => res(); }), dead);
+    await page.waitForTimeout(300);
+  };
+  await refuse(); // no window open: must fail
+  expect(gate.failures.filter((f) => /Connection refused/i.test(f)).length, 'refusal outside the window is a failure').toBeGreaterThanOrEqual(1);
+  expect(gate.allowed).toEqual([]);
+  const failuresBefore = gate.failures.length;
+  gate.open(); // a deliberate stop begins
+  await refuse();
+  gate.close(); // restarted and healthy again
+  expect(gate.allowed.length, 'refusal inside the window is ignored').toBeGreaterThanOrEqual(1);
+  expect(gate.failures.length, 'nothing new failed inside the window').toBe(failuresBefore);
+  // a different console error inside a window still fails
+  gate.open();
+  gate.error('TypeError: something else broke');
+  gate.close();
+  expect(gate.failures).toContain('TypeError: something else broke');
+  await ctx.close();
 });
