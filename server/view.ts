@@ -4,7 +4,7 @@
 import { cardToString } from './engine/cards.ts';
 import { visibleHoles } from './history.ts';
 import type { Room } from './game.ts';
-import { SNG_LEVELS, SNG_STACK } from '../shared/sitgo.ts';
+import { SNG_LEVELS, SNG_STACK, awardFor } from '../shared/sitgo.ts';
 
 export interface SeatView {
   seat: number;
@@ -39,7 +39,9 @@ function sngView(room: Room, viewerId: string | null, now: number) {
   const running = g.status === 'running';
   const seated = room.table.seats.filter(Boolean).length;
   const left = g.status === 'registering' ? seated : running ? g.entrants.length - g.finish.length : g.status === 'finished' ? 1 : 0;
-  const finish = [...g.finish].sort((a, b) => a.place - b.place).map((f) => ({ place: f.place, name: f.name }));
+  // award: the cosmetic Sit & Go award for that place (trophy1/2nd/3rd; shown only once the game is finished; never chips, no value)
+  const done = g.status === 'finished';
+  const finish = [...g.finish].sort((a, b) => a.place - b.place).map((f) => ({ place: f.place, name: f.name, award: done ? awardFor(f.place, g.entrants.length) : null }));
   const mine = viewerId ? g.finish.find((f) => f.playerId === viewerId) : undefined;
   return {
     status: g.status,
@@ -57,7 +59,7 @@ function sngView(room: Room, viewerId: string | null, now: number) {
     paused: room.sngPaused,
     left,
     finish,
-    me: { place: mine ? mine.place : null },
+    me: { place: mine ? mine.place : null, award: mine && done ? awardFor(mine.place, g.entrants.length) : null },
   };
 }
 

@@ -320,8 +320,10 @@ describe('full tournaments: SNG-F5, SNG-F7, SNG-E3..E7', () => {
       const v = c.view.sng;
       expect(v.status).toBe('finished');
       expect(v.finish.map((f: any) => f.place)).toEqual([1, 2, 3]);
-      expect(v.finish.every((f: any) => Object.keys(f).sort().join() === 'name,place')).toBe(true);
-      expect(v.me).toEqual({ place: sng.finish.find((f: any) => f.playerId === c.id).place });
+      expect(v.finish.every((f: any) => Object.keys(f).sort().join() === 'award,name,place')).toBe(true); // award = cosmetic profile badge, no chips
+      expect(v.finish.map((f: any) => f.award)).toEqual(['trophy1', 'badge2', null]);
+      const myPlace = sng.finish.find((f: any) => f.playerId === c.id).place;
+      expect(v.me).toEqual({ place: myPlace, award: [null, 'trophy1', 'badge2', null][myPlace] });
       expect(v).not.toHaveProperty('entry');
       expect(v).not.toHaveProperty('prizes');
       expect(v).not.toHaveProperty('pool');

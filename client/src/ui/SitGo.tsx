@@ -1,7 +1,8 @@
 // Sit & Go UI: lobby create panel, in-table status bar, finish screen. Every word comes from shared/strings.ts (S.sng.*).
 import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
-import { SNG_MIN_SEATS, SNG_MAX_SEATS, SNG_IDLE_HANDS } from '../../../shared/sitgo.ts';
+import { SNG_MIN_SEATS, SNG_MAX_SEATS, SNG_IDLE_HANDS, SNG_AWARDS, AWARD_ART, isSngAward } from '../../../shared/sitgo.ts';
+import { art, useArt } from './art.ts';
 import { send, useStore, navigate } from '../store.ts';
 import { Modal } from './bits.tsx';
 
@@ -120,6 +121,15 @@ export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
       {me.place != null && (
         <h3 data-testid="sng-you">{S.sng.youFinished(me.place)}</h3>
       )}
+      {me.award && (
+        <div class="sng-award" data-testid="sng-my-award">
+          <AwardImg award={me.award} size={64} kind="big" />
+          <div>
+            <div>{S.sng.youEarned(S.sng.awardName[me.award] ?? '')}</div>
+            <div class="dim small">{S.sng.awardsNote}</div>
+          </div>
+        </div>
+      )}
       <p class="dim small" data-testid="sng-result-note">{S.sng.resultNote}</p>
       {g.endReason === 'timeCap' && <p class="dim small" data-testid="sng-timecap">{S.sng.timeCapNote}</p>}
       <h3>{S.sng.placesTitle}</h3>
@@ -127,6 +137,7 @@ export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
         {g.finish.map((f: any) => (
           <li key={f.place} data-testid={`sng-place-${f.place}`}>
             {S.sng.placeRow(f.place, f.name)}
+            {f.award && <AwardImg award={f.award} size={24} kind="badge" />}
           </li>
         ))}
       </ol>
@@ -134,5 +145,35 @@ export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
         {S.sng.backToLobby}
       </button>
     </Modal>
+  );
+}
+
+/** A cosmetic award picture (art from the manifest by key, so a placeholder can be swapped with no code change). Name in alt and title. */
+export function AwardImg({ award, size, kind }: { award: string; size: number; kind: 'big' | 'badge' }) {
+  useArt();
+  if (!isSngAward(award)) return null;
+  const url = art(AWARD_ART[award][kind]);
+  const name = S.sng.awardName[award];
+  return url ? (
+    <img class="award-img" src={url} width={size} height={size} alt={name} title={name} draggable={false} data-testid={`award-img-${award}`} />
+  ) : (
+    <span class="award-img" style={{ width: size + 'px', height: size + 'px' }} title={name} aria-label={name} />
+  );
+}
+
+/** Profile badges on the player's profile (lobby card): one picture per award kind with a count. Hidden until the first one. */
+export function ProfileBadges({ awards }: { awards: Record<string, number> | undefined }) {
+  const have = SNG_AWARDS.filter((a) => (awards?.[a] ?? 0) > 0);
+  if (!have.length) return null;
+  return (
+    <div class="profile-badges" data-testid="profile-badges" aria-label={S.sng.awardsTitle}>
+      <span class="dim small">{S.sng.awardsTitle}</span>
+      {have.map((a) => (
+        <span class="profile-badge" key={a} data-testid={`profile-badge-${a}`} aria-label={S.sng.awardCountLabel(S.sng.awardName[a], awards![a])}>
+          <AwardImg award={a} size={28} kind="badge" />
+          <span class="small">{S.sng.awardCount(awards![a])}</span>
+        </span>
+      ))}
+    </div>
   );
 }

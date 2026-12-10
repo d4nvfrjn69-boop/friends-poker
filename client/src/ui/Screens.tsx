@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
 import { send, useStore, confirmAge, navigate } from '../store.ts';
 import { Badge, Footer, Avatar, Modal } from './bits.tsx';
-import { SitGoCreate } from './SitGo.tsx';
+import { SitGoCreate, ProfileBadges } from './SitGo.tsx';
 import { TIP_CENTS, fmtPrice, CHECKOUT_ENABLED } from '../../../shared/prices.ts';
 import { DEFAULT_SETTINGS } from '../../../server/engine/settings.ts';
 
@@ -104,6 +104,7 @@ export function Lobby() {
             <div class="pill chips-pill" data-testid="wallet">
               {S.chipCount(me.chips)}
             </div>
+            <ProfileBadges awards={me.awards} />
           </div>
           <div class="col">
             {me.canClaim ? (

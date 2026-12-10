@@ -1,4 +1,10 @@
 {
+  "award_first_small": "/art/placeholder/award_first_small.webp",
+  "award_first_trophy": "/art/placeholder/award_first_trophy.webp",
+  "award_second_badge": "/art/placeholder/award_second_badge.webp",
+  "award_second_small": "/art/placeholder/award_second_small.webp",
+  "award_third_badge": "/art/placeholder/award_third_badge.webp",
+  "award_third_small": "/art/placeholder/award_third_small.webp",
   "badge-support-thanks": "/art/final/badge-support-thanks.webp",
   "bg_felt_galaxy": "/art/final/bg_felt_galaxy.webp",
   "bg_felt_neon": "/art/final/bg_felt_neon.webp",

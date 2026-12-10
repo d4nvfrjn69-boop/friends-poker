@@ -21,7 +21,7 @@ import { maskBadWords } from '../shared/filter.ts';
 import { isQuickChatId } from '../shared/quickchat.ts';
 import { currencyAllowed } from './realmoney.ts';
 import { SngState, SngFinish, LEGACY_ESCROW_PREFIX, assignPlaces, rankByChips } from './sitgo.ts';
-import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, SNG_IDLE_HANDS, SNG_OVERTIME_LEVELS } from '../shared/sitgo.ts';
+import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, SNG_IDLE_HANDS, SNG_OVERTIME_LEVELS, awardFor } from '../shared/sitgo.ts';
 
 export interface Conn {
   id: string;
@@ -249,6 +249,7 @@ export class GameServer {
         canClaim: canClaim(this.store.lastDaily(p.id), this.today()),
         tables: this.store.tablesFor(p.id),
         locker: this.shop.locker(p.id),
+        awards: this.store.awardCounts(p.id), // cosmetic profile badges (Sit & Go places), not chips
       },
     };
   }
@@ -909,7 +910,7 @@ export class GameServer {
     try {
       this.store.tx(() => {
         this.store.saveSitgo(room.id, sng);
-        this.sngSettleState(room.id, sng, () => {
+        this.sngSettleState(room.id, room.session, sng, () => {
           for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
         });
         this.store.clearSeats(room.id);
@@ -969,7 +970,7 @@ export class GameServer {
     const sng = room.sng;
     if (!sng) throw new WalletError('notFinished');
     this.store.tx(() => {
-      this.sngSettleState(room.id, sng, () => {
+      this.sngSettleState(room.id, room.session, sng, () => {
         for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
       });
       this.store.clearSeats(room.id);
@@ -986,11 +987,17 @@ export class GameServer {
     if (entrantIds.size !== sng.entrants.length || sng.finish.some((f) => typeof f.playerId !== 'string' || !entrantIds.has(f.playerId))) throw new WalletError('badPlaces');
   }
 
-  /** The end of a finished Sit & Go (call inside a transaction): validate, reset the table chips (SESSION only), save. */
-  private sngSettleState(tableId: string, sng: SngState, resetSeats: () => void) {
+  /** The end of a finished Sit & Go (call inside a transaction): validate, reset the table chips (SESSION only), save, and record the
+   *  cosmetic awards (profile badges: trophy for 1st, badges for 2nd/3rd; no chips, no value, no ledger rows; idempotent). */
+  private sngSettleState(tableId: string, session: number, sng: SngState, resetSeats: () => void) {
     this.sngCheckFinish(sng);
     resetSeats();
     this.store.saveSitgo(tableId, sng);
+    const at = this.now();
+    for (const f of sng.finish) {
+      const a = awardFor(f.place, sng.entrants.length);
+      if (a) this.store.addAward(f.playerId, tableId, session, a, at);
+    }
   }
 
   /** Before the next deal: out players leave the table; after the finish the table is emptied (the standings stay in the state). */

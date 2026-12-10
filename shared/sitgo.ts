@@ -30,3 +30,22 @@ export const SNG_OVERTIME_LEVELS = 2;
 export type SngStatus = 'registering' | 'running' | 'finished' | 'cancelled';
 
 export const isSngSeats = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= SNG_MIN_SEATS && v <= SNG_MAX_SEATS;
+
+/** Sit & Go awards: cosmetic profile badges only (no chips, no value, never in the chip ledger). 1st place gets a trophy;
+ *  2nd and 3rd get badges. No award for last place: the 2nd-place badge needs 3+ players, the 3rd-place badge needs 4+. */
+export type SngAward = 'trophy1' | 'badge2' | 'badge3';
+export const SNG_AWARDS: readonly SngAward[] = ['trophy1', 'badge2', 'badge3'];
+export const isSngAward = (v: unknown): v is SngAward => typeof v === 'string' && (SNG_AWARDS as readonly string[]).includes(v);
+export function awardFor(place: number, players: number): SngAward | null {
+  if (place === 1 && players >= 2) return 'trophy1';
+  if (place === 2 && players >= 3) return 'badge2';
+  if (place === 3 && players >= 4) return 'badge3';
+  return null;
+}
+/** Art keys in client/public/art/manifest.json. Placeholders (Yuri's awards art, not yet okayed by Woody): swap the art by dropping
+ *  final/<key>.webp (or a new placeholder) with the same key; no code change. big = result screen, badge = profile. */
+export const AWARD_ART: Record<SngAward, { big: string; badge: string }> = {
+  trophy1: { big: 'award_first_trophy', badge: 'award_first_small' },
+  badge2: { big: 'award_second_badge', badge: 'award_second_small' },
+  badge3: { big: 'award_third_badge', badge: 'award_third_small' },
+};

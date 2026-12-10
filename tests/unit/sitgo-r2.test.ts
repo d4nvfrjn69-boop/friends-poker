@@ -109,13 +109,20 @@ const walletOwnersPerTx = (store: Store) =>
 // Approved by Woody (Dec 10, 12:28 AM, CHECKLIST.md): no longer a draft. Still on the lawyer-review list (LAWYER-REVIEW.md).
 const TERMS_APPROVED =
   'Play money only. Chips have no cash value and can’t be bought, sold, cashed out, or exchanged for money or anything of value. Chips move between players only through play at a table, including Sit & Go prizes, which are paid in chips. No real-money gambling.';
+// PROPOSED (Dec 10, 2026, sng-session awards): Woody's approved text with ONE clause replaced ("including Sit & Go prizes, which are paid
+// in chips" -> a sentence on cosmetic trophies/badges). Paul checks it, then the lawyer (LAWYER-REVIEW.md). Everything else stays exact.
+const OLD_CLAUSE = ', including Sit & Go prizes, which are paid in chips.';
+const NEW_SENTENCE = '. Sit & Go winners may receive cosmetic trophies or badges, which have no chip, cash or other value.';
+const TERMS_PROPOSED = TERMS_APPROVED.replace(OLD_CLAUSE, NEW_SENTENCE);
 const sngRow = (store: Store, tableId: string) => JSON.parse(store.get<any>('SELECT state FROM sitgo WHERE table_id = ?', tableId).state);
 const allStrings = (o: any): string[] =>
   typeof o === 'string' ? [o] : typeof o === 'function' ? [String(o(1234, 5678, 'X', 3, 2))] : o && typeof o === 'object' ? Object.values(o).flatMap(allStrings) : [];
 
 describe('Paul r1 MUST-FIX 1: terms text true after Sit & Go', () => {
-  it('termsBody[0] is the approved wording (no pending marker), curly apostrophe, keeps "no cash value"', () => {
-    expect(S.termsBody[0]).toBe(TERMS_APPROVED);
+  it('termsBody[0] is Woody\'s approved wording with only the Sit & Go clause replaced by the PROPOSED awards sentence; curly apostrophe; keeps "no cash value"', () => {
+    expect(TERMS_PROPOSED).not.toBe(TERMS_APPROVED); // the replace really happened
+    expect(S.termsBody[0]).toBe(TERMS_PROPOSED);
+    expect(S.termsBody[0].replace(NEW_SENTENCE, OLD_CLAUSE)).toBe(TERMS_APPROVED); // the rest is exact
     expect(S.termsBody[0]).toMatch(/no cash value/);
     expect(S.termsBody[0]).not.toMatch(/'/);
     expect(read('shared/strings.ts')).not.toMatch(/PENDING WOODY|pending Woody/i);
@@ -124,6 +131,8 @@ describe('Paul r1 MUST-FIX 1: terms text true after Sit & Go', () => {
     const list = readFileSync(join(ROOT, 'LAWYER-REVIEW.md'), 'utf8');
     expect(list).toMatch(/termsBody\[0\]/);
     expect(list).toContain(TERMS_APPROVED);
+    expect(list).toContain(TERMS_PROPOSED);
+    expect(list).toMatch(/PROPOSED/);
     expect(list).toMatch(/pending lawyer review/i);
   });
   it('no user-facing string still claims chips cannot be transferred or won as prizes', () => {

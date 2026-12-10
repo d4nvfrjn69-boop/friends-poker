@@ -3,6 +3,7 @@ import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TableSettings } from './engine/settings.ts';
 import type { SngState } from './sitgo.ts';
+import { isSngAward, type SngAward } from '../shared/sitgo.ts';
 
 /** PLAY = daily chips (player wallets). SESSION = room chips (one ledger per room session,
  *  never mixes with PLAY). REAL = refused in this build. */
@@ -152,6 +153,17 @@ export class Store {
         table_id TEXT PRIMARY KEY REFERENCES tables(id),
         state TEXT NOT NULL
       );
+      -- Sit & Go awards: cosmetic profile badges (no chips, no value; nothing here touches the chip ledger). One per player per finished
+      -- Sit & Go (table + session), so repeating the finish can't add a second one.
+      CREATE TABLE IF NOT EXISTS awards (
+        player_id TEXT NOT NULL REFERENCES players(id),
+        table_id TEXT NOT NULL REFERENCES tables(id),
+        session INTEGER NOT NULL,
+        award TEXT NOT NULL CHECK (award IN ('trophy1', 'badge2', 'badge3')),
+        at INTEGER NOT NULL,
+        PRIMARY KEY (table_id, session, player_id)
+      );
+      CREATE INDEX IF NOT EXISTS awards_player ON awards(player_id);
     `);
   }
 
@@ -236,6 +248,17 @@ export class Store {
   }
   /** Sit & Gos a server start must close: not finished yet (closed as cancelled; table chips reset). A finished one has nothing left to do:
    *  its result and the table-chip reset are saved in one transaction. */
+  /** Records a cosmetic Sit & Go award (idempotent: a repeat for the same table, session and player is ignored). No ledger rows. */
+  addAward(playerId: string, tableId: string, session: number, award: SngAward, at: number) {
+    if (!isSngAward(award)) throw new Error('bad award');
+    this.run('INSERT OR IGNORE INTO awards (player_id, table_id, session, award, at) VALUES (?, ?, ?, ?, ?)', playerId, tableId, session, award, at);
+  }
+  /** How many of each award a player has (profile badges). */
+  awardCounts(playerId: string): Record<SngAward, number> {
+    const out: Record<SngAward, number> = { trophy1: 0, badge2: 0, badge3: 0 };
+    for (const r of this.all<{ award: string; n: number }>('SELECT award, COUNT(*) AS n FROM awards WHERE player_id = ? GROUP BY award', playerId)) if (isSngAward(r.award)) out[r.award] = r.n;
+    return out;
+  }
   activeSitgos(): { tableId: string; state: SngState }[] {
     return this.all<{ table_id: string; state: string }>('SELECT table_id, state FROM sitgo')
       .map((r) => ({ tableId: r.table_id, state: JSON.parse(r.state) as SngState }))

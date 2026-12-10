@@ -311,7 +311,7 @@ export const S = {
     'Contact: [contact email — Woody to choose]. Until then, through the table host who invited you.',
   ],
   termsBody: [
-    'Play money only. Chips have no cash value and can’t be bought, sold, cashed out, or exchanged for money or anything of value. Chips move between players only through play at a table, including Sit & Go prizes, which are paid in chips. No real-money gambling.',
+    'Play money only. Chips have no cash value and can’t be bought, sold, cashed out, or exchanged for money or anything of value. Chips move between players only through play at a table. Sit & Go winners may receive cosmetic trophies or badges, which have no chip, cash or other value. No real-money gambling.',
     'You must be 18 or older.',
     'Private tables are for people you invite. No bots. Be kind in chat; hosts can mute, remove or ban players.',
     'Cosmetics (looks only) may be offered later for real money. They never give chips, odds or any game advantage, are never random, and can’t be traded, gifted, sold or cashed out. Cosmetics are never given as rewards for winning hands, pots or tournaments.',
@@ -366,6 +366,13 @@ export const S = {
     pausedTitle: 'Sit & Go paused',
     pausedToast: 'Sit & Go paused.',
     paused: 'This Sit & Go is paused because of a server problem. Your daily chips were not used. It will be closed when the server restarts.',
+    // Awards: cosmetic profile badges for 1st/2nd/3rd (shown on the profile and the result screen). Never called chips; no value.
+    awardsTitle: 'Profile badges',
+    awardName: { trophy1: '1st place trophy', badge2: '2nd place badge', badge3: '3rd place badge' } as Record<string, string>,
+    awardCount: (n: number) => `× ${n}`,
+    awardCountLabel: (name: string, n: number) => `${name}: ${n}`,
+    youEarned: (name: string) => `New profile badge: ${name}`,
+    awardsNote: 'Profile badges are just for show and have no value.',
   },
 
   errors: {
