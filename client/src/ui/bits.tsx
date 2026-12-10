@@ -7,12 +7,12 @@ const SUIT: Record<string, string> = { c: '♣', d: '♦', h: '♥', s: '♠' };
 const SUIT_NAME: Record<string, string> = { c: 'clubs', d: 'diamonds', h: 'hearts', s: 'spades' };
 const RANK_NAME: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
 
-export function Card({ c, size = 'md', delay = 0, hi = false, dim = false }: { c: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; delay?: number; hi?: boolean; dim?: boolean }) {
+export function Card({ c, size = 'md', delay = 0, hi = false, dim = false, neon = false }: { c: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; delay?: number; hi?: boolean; dim?: boolean; neon?: boolean }) {
   if (!c) return <div class={`card back ${size}`} style={{ animationDelay: `${delay}ms` }} aria-label="card face down" />;
   const faceArt = art('card_' + c);
   if (faceArt)
     return (
-      <div class={`card face img ${size}${hi ? ' hi' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={c} data-card={c}>
+      <div class={`card face img ${size}${hi ? ' hi' : ''}${neon ? ' neon' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={c} data-card={c}>
         <img src={faceArt} alt="" draggable={false} />
       </div>
     );
@@ -21,7 +21,7 @@ export function Card({ c, size = 'md', delay = 0, hi = false, dim = false }: { c
   const red = s === 'h' || s === 'd';
   const rank = RANK_NAME[r] ?? r;
   return (
-    <div class={`card face ${size} ${red ? 'red' : 'black'}${hi ? ' hi' : ''}${dim ? ' dim' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={`${rank} of ${SUIT_NAME[s]}`} data-card={c}>
+    <div class={`card face ${size} ${red ? 'red' : 'black'}${hi ? ' hi' : ''}${dim ? ' dim' : ''}${neon ? ' neon' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={`${rank} of ${SUIT_NAME[s]}`} data-card={c}>
       <span class="cr">{rank}</span>
       <span class="cs">{SUIT[s]}</span>
       <span class="cbig">{SUIT[s]}</span>

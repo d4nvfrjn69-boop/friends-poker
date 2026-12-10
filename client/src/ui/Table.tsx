@@ -14,6 +14,7 @@ import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, betStyle } from './betpos.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
+import { winnersOf, winCards } from './winflash.ts';
 
 type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history' | 'support';
 
@@ -63,7 +64,7 @@ function SeatTag({ s, t, me, hideWon, tap }: { s: any; t: any; me: boolean; hide
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
   const emote = st.emotes.filter((e) => e.seat === s.seat && Date.now() - e.at < 2500).slice(-1)[0];
   return (
-    <div class={'tag' + (s.isTurn ? ' turn' : '') + (s.folded ? ' folded' : '') + (s.won ? ' won' : '')} data-testid={`seat-${s.seat}`} data-name={s.name}>
+    <div class={'tag' + (s.isTurn ? ' turn' : '') + (s.folded ? ' folded' : '') + (s.won ? ' won' : '') + (winnersOf(t).has(s.seat) ? ' neon' : '')} data-testid={`seat-${s.seat}`} data-name={s.name}>
       <Avatar id={s.avatar} size={30} frame={s.frame} />
       <div class="tag-text">
         <div class="tag-name">
@@ -115,7 +116,7 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
         <SeatTap playerId={s.playerId} name={s.name} where="portrait" />
       </div>
       <div class="seat-cards">
-        {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
+        {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
       <SeatTag s={s} t={t} me={false} hideWon tap />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
@@ -278,7 +279,7 @@ function Hero({ t }: { t: any }) {
     <div class="hero">
       <img class="hero-back" src={art('player_back')} alt="" draggable={false} />
       <div class="hero-cards" data-testid="my-cards">
-        {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} delay={i * 90} hi={!!s.bestCards?.includes(c)} />)}
+        {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} delay={i * 90} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />)}
       </div>
       <div class="hero-tag">
         <QuickChatBubble seat={s.seat} place="hero" />
@@ -445,7 +446,7 @@ export function TableScreen() {
             </div>
           )}
           <div class="board" data-testid="board">
-            {h?.board.map((c: string, i: number) => <Card c={c} size="md" key={c} delay={i < 3 ? i * 90 : 0} />)}
+            {h?.board.map((c: string, i: number) => <Card c={c} size="md" key={c} delay={i < 3 ? i * 90 : 0} neon={winCards(t).board.has(c)} />)}
             {h && Array.from({ length: Math.max(0, 5 - h.board.length) }).map((_, i) => <div class="card slot md" key={'s' + i} />)}
           </div>
           {h?.odds && <div class="odds-method">{h.odds.method === 'exact' ? `${S.oddsTitle} · ${S.oddsExact}` : `${S.oddsTitle} · ${S.oddsMc(h.odds.precision)}`}</div>}

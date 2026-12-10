@@ -459,3 +459,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .sng-places li { padding: 3px 0; }
 .table-screen.portrait .sng-bar { top: 4px; font-size: 13px; padding: 4px 10px; max-width: 94%; }
 .table-screen.landscape .sng-bar { left: 12px; transform: none; text-align: left; max-width: 300px; }
+
+/* Neon win flash (display only, winflash.ts decides who): the winning seat tag and the winning shown cards get a neon ring that
+   pulses twice (one pulse every .75 s = 1.33 Hz, well under 3 Hz; 1.5 s in all) and then stays as a static ring. It is a pseudo-element
+   with only box-shadow, opacity and a 4% scale, so nothing moves, no layout box changes and it never takes taps. The tag's existing
+   gold border/glow (.tag.won) and the card ring (.card.hi) stay as they were. */
+.tag.neon::after, .card.neon::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none; opacity: .6;
+  box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(255, 207, 90, .7), 0 0 26px rgba(255, 63, 174, .45); animation: neon-pulse 1.5s ease-in-out 1 both; }
+.tag.neon::after { z-index: -1; }
+.card.neon::after { z-index: 0; }
+@keyframes neon-pulse {
+  0% { opacity: .15; transform: scale(1); }
+  17% { opacity: 1; transform: scale(1.04); }
+  35% { opacity: .35; transform: scale(1); }
+  67% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: .6; transform: scale(1); }
+}
+/* Reduced motion: no pulse, the same ring is simply there (a static highlight). */
+@media (prefers-reduced-motion: reduce) { .tag.neon::after, .card.neon::after { animation: none; } }
