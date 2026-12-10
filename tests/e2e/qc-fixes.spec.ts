@@ -91,26 +91,25 @@ test('S1+S2: seat menu mutes/blocks a player who only sends phrases; bubble hide
   const visible: number[] = [];
   for (let k = 0; k < 2; k++) {
     await H.waitForTimeout(1500);
+    // Start timing BEFORE the phrase is sent: an in-page MutationObserver records the moment the bubble is first inserted
+    // and the moment it is removed, so the time the runner needs to notice the bubble (polling, load) is never counted
+    // against the 6 s timer. The 5.8 s / 6.5 s bounds below are unchanged.
+    await H.evaluate(() => {
+      (window as unknown as { __bubbleMs: Promise<number> }).__bubbleMs = new Promise<number>((resolve) => {
+        let t0: number | null = null;
+        const check = () => {
+          const has = !!document.querySelector('[data-testid="qc-bubble"]');
+          if (t0 === null && has) t0 = performance.now();
+          else if (t0 !== null && !has) { obs.disconnect(); resolve(performance.now() - t0); }
+        };
+        const obs = new MutationObserver(check);
+        obs.observe(document.body, { childList: true, subtree: true });
+        setTimeout(() => (obs.disconnect(), resolve(-1)), 20000);
+      });
+    });
     await sendPhrase(B, 'qc_brb', [H]);
     await expect(H.getByTestId('qc-bubble')).toBeVisible();
-    // measure inside the page (MutationObserver), so the test runner's polling interval is not added
-    visible.push(
-      await H.evaluate(
-        () =>
-          new Promise<number>((resolve) => {
-            const t0 = performance.now();
-            const check = () => {
-              if (!document.querySelector('[data-testid="qc-bubble"]')) {
-                obs.disconnect();
-                resolve(performance.now() - t0);
-              }
-            };
-            const obs = new MutationObserver(check);
-            obs.observe(document.body, { childList: true, subtree: true });
-            setTimeout(() => (obs.disconnect(), resolve(-1)), 12000);
-          }),
-      ),
-    );
+    visible.push(await H.evaluate(() => (window as unknown as { __bubbleMs: Promise<number> }).__bubbleMs));
   }
   console.log('BUBBLE-VISIBLE-MS', JSON.stringify(visible));
   for (const v of visible) {
