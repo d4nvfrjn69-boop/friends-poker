@@ -134,7 +134,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .seat.folded .bust { opacity: .5; filter: grayscale(.5); }
 .bust { width: 118px; height: 118px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle, #3a1866, #1d0b33); box-shadow: var(--frame, 0 0 0 3px #e9dcff), 0 10px 20px rgba(0,0,0,.5); }
 .bust img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; } /* art is bottom-aligned */
-.seat-cards { display: flex; gap: 3px; margin-top: -18px; min-height: 18px; z-index: 1; }
+.seat-cards { display: flex; gap: 3px; margin-top: -18px; min-height: 56px; z-index: 1; /* always as tall as a hole card (56 px, phone 48 px): a seat with no cards (folded, empty hand) keeps its name tag, and the dealer D on it, exactly where they are with cards */ }
 .seat.empty { transform: translate(-50%, -50%); }
 .empty-ring { width: 64px; height: 64px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.18); }
 .btn.sit { background: rgba(58, 209, 255, .14); border-color: var(--accent-3); }
@@ -278,6 +278,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 
 /* Opponent face-up cards: 34x48 (was 32x45) so the 13px base gives a rank of about 21px (>= 13px rule). */
 .table-screen.portrait .seat-cards .card.sm { width: 34px; height: 48px; font-size: 13px; }
+.table-screen.portrait .seat-cards { min-height: 48px; }
 .table-screen.portrait .btn.act { min-height: 50px; font-size: 18px; }
 .table-screen.portrait .bottom { padding-left: 8px; padding-right: 8px; }
 .table-screen.portrait .emote-bar { position: relative; flex: none; align-self: flex-end; }
@@ -380,7 +381,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    has won, the D covered the lower part of the pill (D 201-227 x 287-313, pill 190-256 x 283-302: 26 x 15 px overlap).
    The D of the right opponent is moved up, above both stacked pills and into the space between the two opponent portraits
    (left of the right portrait, right of the left pill). The left opponent's D is on the outer left edge and stays. */
-.table-screen.portrait .seat.side-right .dealer-btn { top: -80px; }
+/* (DPSE-36b) That moved the D 80 px above the tag: on a seat in the lower rows of the phone table this is on the board. It is now on the
+   OUTER side of the tag, level with the left opponent's: the won pill is on the inner side, so the two never meet, and the place depends only
+   on the tag (whose position no longer depends on hole cards), not on what is above it. */
+.table-screen.portrait .seat.side-right .dealer-btn { left: auto; right: -12px; top: -30px; }
 
 /* Phone: your won pill ("+N") sat above your name tag, centred, and overlapped the ALL-IN badge on the tag's
    top-right corner. Put it just below your tag instead (room between the tag and the action bar). */

@@ -73,7 +73,7 @@ export function customTable(committed: number[], folded: number[], settled: fals
  *        'opp'  = the opponent at seat 3 (or seat 1 heads-up) wins and the hero loses
  *        'split'= the board plays for both the hero and that opponent: split pot, two winners
  *        'fold' = every opponent folded, the hero wins: no cards are shown, no best cards. */
-export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold') {
+export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold', button?: number) {
   const v = fakeTable(n, 0, false, false) as any;
   const opp = n === 2 ? 1 : 3;
   const pot = 2400;
@@ -112,7 +112,7 @@ export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold') 
   for (const w of winners) v.seats[w].won = kind === 'split' ? pot / 2 : pot;
   // the dealer button sits on a seat whose cards are shown (hero heads-up, the shown opponent at 6 seats). A button on a FOLDED seat
   // (no hole cards drawn) overlaps its neighbour's avatar / the board in this layout even without the flash: see the report.
-  v.button = n === 2 ? 0 : opp;
+  v.button = button ?? (n === 2 ? 0 : opp); // `button`: put it on a chosen seat (e.g. a folded one, no hole cards drawn)
   v.sb = v.button;
   v.bb = (v.button + 1) % n;
   v.hand.street = 'complete';

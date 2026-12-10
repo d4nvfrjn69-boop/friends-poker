@@ -24,6 +24,7 @@ function usePortrait() {
   useEffect(() => {
     const f = () => setP(q());
     window.addEventListener('resize', f);
+    f(); // a resize / rotation between the first render and this effect would otherwise be missed for good (the page stayed in the old layout)
     return () => window.removeEventListener('resize', f);
   }, []);
   return p;
