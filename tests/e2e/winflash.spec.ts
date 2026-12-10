@@ -10,6 +10,12 @@ import { resultTable, fakeTable } from './fake-table.ts';
 import { openMocked } from './mock-ws.ts';
 import { checkLayout, checkShowdownBadges, checkHeroWonPill } from './layout.ts';
 
+// Every test makes its own contexts with browser.newContext (a mocked socket page each). Playwright only closes them when the worker
+// ends, so ~60 open pages kept animating and starved the later tests (loop 2357, load 100). Close them after each test.
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+});
+
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
 const IPAD = { width: 1194, height: 834 };
