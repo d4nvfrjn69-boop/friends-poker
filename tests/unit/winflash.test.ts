@@ -14,7 +14,12 @@ describe('neon win flash: who glows (server result only)', () => {
   it('split pot: every winner glows', () => {
     const t = resultTable(6, 'split');
     expect([...winnersOf(t)].sort()).toEqual([0, 3]);
-    expect(winCards(t).board.size).toBe(5);
+    // board 4c 5d 6h 9s Kd: the split winners' straight is 4-8, so the three board cards 4c 5d 6h glow plus both hole cards of each
+    // winner (the old board Ah Kd Qs Jc Ts was itself the straight, so all five board cards glowed and every seat tied)
+    const c = winCards(t);
+    expect([...c.board].sort()).toEqual(['4c', '5d', '6h']);
+    expect([...c.hole.get(0)!].sort()).toEqual(['7s', '8s']);
+    expect([...c.hole.get(3)!].sort()).toEqual(['7h', '8d']);
   });
   it('fold-win: the seat glows, no card (nothing was shown)', () => {
     const t = resultTable(2, 'fold');
