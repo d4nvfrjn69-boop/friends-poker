@@ -42,6 +42,9 @@ function showdownAll(n: number) {
     if (i !== 0 && !s.cards) { s.folded = false; s.inHand = true; s.hasCards = true; s.cards = hands[i % hands.length]; }
   });
   v.hand.potTotal = 177776;
+  // the result banner shows the server's award per winner: keep the result in step with the wide pot (it used to stay at the 2,400 of resultTable,
+  // so the banner said "wins 1,200" while the pot was 177,776 and each winner had +88,888)
+  v.result.pots = [{ ...v.result.pots[0], amount: 177776, shares: Object.fromEntries(v.result.pots[0].winners.map((w: number) => [w, 88888])) }];
   return v;
 }
 

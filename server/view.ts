@@ -161,7 +161,7 @@ export function buildView(room: Room, viewerId: string | null, now: number) {
         }
       : null,
     result: res
-      ? { byFold: res.byFold, pots: res.pots.map((p) => ({ amount: p.amount, winners: p.winners, handKey: p.handKey, uncalled: p.uncalled })) }
+      ? { byFold: res.byFold, pots: res.pots.map((p) => ({ amount: p.amount, winners: p.winners, shares: p.shares, handKey: p.handKey, uncalled: p.uncalled })) }
       : null,
     lastFair: lr
       ? {

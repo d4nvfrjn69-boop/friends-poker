@@ -127,9 +127,11 @@ export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold', 
   v.hand.returned = {};
   v.hand.returnedStreet = null;
   v.me.legal = null;
+  const shares: Record<number, number> = {};
+  for (const w of winners) shares[w] = kind === 'split' ? pot / 2 : pot;
   v.result = {
     byFold: kind === 'fold',
-    pots: [{ amount: pot, winners, handKey: kind === 'fold' ? null : kind === 'opp' ? 'straight' : kind === 'split' ? 'straight' : 'straight', uncalled: false }],
+    pots: [{ amount: pot, winners, shares, handKey: kind === 'fold' ? null : kind === 'opp' ? 'straight' : kind === 'split' ? 'straight' : 'straight', uncalled: false }],
   };
   return v;
 }
