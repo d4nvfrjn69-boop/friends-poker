@@ -28,7 +28,7 @@ const DENSE_ORDER: Record<number, string[]> = {
 /** Compact phone layout: rows of 58 px from the top of the stage; the left column gets the first half of the opponents (from the
  *  bottom row up), the right column the rest (from the top row down). So 8 opponents are 4 + 4, 5 opponents are 3 + 2. */
 const COMPACT_ROW0 = 4;
-const COMPACT_PITCH = 58;
+const COMPACT_PITCH = 70; // rows: portrait/cards 34 + name tag 16 + status badge row 15 + gaps (was 58: the badge sat on the portrait)
 export function compactSlot(k: number, m: number) {
   const opp = m - 1;
   const left = Math.ceil(opp / 2);

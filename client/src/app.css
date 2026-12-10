@@ -506,7 +506,11 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    Text is 12 px (name) and 11 px (chips); the chips line shows the full number without the unit word. The D, the status badge (ALL-IN,
    folded...), the won pill and the quick-chat bubble sit on / beside the seat's own parts.
    --------------------------------------------------------------------------------------------------------------------------------- */
-.table-screen.compact .seat:not(.empty) { transform: translateX(-50%); display: grid; grid-template-columns: 34px 1fr; grid-template-areas: "bust cards" "tag tag"; align-items: center; width: 100px; row-gap: 1px; justify-items: start; }
+.table-screen.compact .seat:not(.empty) { transform: translateX(-50%); display: grid; grid-template-columns: 34px 1fr; grid-template-areas: "bust cards" "tag tag" "badge badge"; align-items: center; width: 100px; row-gap: 1px; justify-items: start; }
+/* The name tag is display: contents so its status badge and D become grid items of the seat: the badge gets its own row under the name. */
+.table-screen.compact .seat > .tag { display: contents; }
+.table-screen.compact .seat > .tag > .tag-text { grid-area: tag; box-sizing: border-box; width: 100px; padding: 0 5px; height: 16px; border-radius: 8px; background: var(--pill); border: 1px solid var(--pill-line); }
+.table-screen.compact .seat > .tag > .tag-status { position: static; grid-area: badge; justify-self: start; top: auto; left: auto; right: auto; transform: none; }
 .table-screen.compact .seat > .bust { grid-area: bust; width: 34px; height: 34px; box-shadow: var(--frame, 0 0 0 2px #e9dcff), 0 4px 8px rgba(0,0,0,.5); }
 .table-screen.compact .seat > .seat-cards { grid-area: cards; margin: 0 0 0 3px; min-height: 0; gap: 0; }
 .table-screen.compact .seat > .seat-cards .card { width: 22px; height: 31px; border-radius: 4px; font-size: 8.2px; }
@@ -547,3 +551,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .bet.bet-tight-2 .chip-img { height: 18px; }
 .bet.bet-tight-3 { gap: 1px; padding: 1px 2px 1px 1px; }
 .bet.bet-tight-3 .chip-img { display: none; }
+/* Compact phone: the D sits on the inner end of the portrait / cards row (right of the cards for a left-column seat, left of them for a
+   right-column seat is not possible: the pill is there), clear of the status badge row under the name. */
+.table-screen.compact .seat > .tag > .dealer-btn { position: absolute; left: auto; right: 0; top: 4px; }
+/* Compact phone: the seats have a status-badge row under the name, so the middle (pot, board) moves down a little to stay clear of the
+   bottom row's badges; there is room above your cards. */
+.table-screen.portrait.compact[data-ring='8'] .center, .table-screen.portrait.compact[data-ring='9'] .center { top: 63%; }

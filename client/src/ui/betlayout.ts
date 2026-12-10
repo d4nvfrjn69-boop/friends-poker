@@ -152,12 +152,20 @@ export function measureTable(stageEl: HTMLElement) {
   stageEl.querySelectorAll('.seat:not(.empty)').forEach((seat) => {
     const n = seatNo(seat);
     if (n !== undefined && shown(seat)) {
-      boxes.set(n, rel(seat));
+      // compact phone seats: the seat box also holds the status-badge row under the name; the pill's row is the portrait / cards / name part,
+      // so the anchor leaves the badge row out (otherwise the bottom row's pills slide down onto the pot)
+      const badge = seat.classList.contains('compact') ? seat.querySelector('.tag-status') : null;
+      let r = rel(seat);
+      if (badge && shown(badge)) {
+        const b = rel(badge);
+        if (b.y >= r.y + r.h - b.h - 2) r = { ...r, h: Math.max(0, b.y - 1 - r.y) };
+      }
+      boxes.set(n, r);
       if (seat.classList.contains('compact')) cols.set(n, seat.classList.contains('side-left') ? 'left' : 'right');
       // the whole seat box counts too (the portrait / cards / tag alone leave gaps inside it, and a pill must not sit in a seat)
       else obstacles.push(rel(seat));
     }
-    seat.querySelectorAll('.tag, .tag .dealer-btn, .tag .odds, .tag .tag-status, .tag .won-pill').forEach((e) => add(e, e.classList.contains('tag') ? n : undefined));
+    seat.querySelectorAll('.tag, .tag .tag-text, .tag .dealer-btn, .tag .odds, .tag .tag-status, .tag .won-pill').forEach((e) => add(e, e.classList.contains('tag') ? n : undefined));
     seat.querySelectorAll('.bust').forEach((e) => add(e, n));
     seat.querySelectorAll('.seat-cards').forEach((e) => e.children.length && add(e, n));
     seat.querySelectorAll(':scope > .seat-won').forEach((e) => add(e));

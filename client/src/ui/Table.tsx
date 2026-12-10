@@ -458,7 +458,7 @@ export function TableScreen() {
     : !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenu?.id ?? null, info: seatMenu, setOpen: (id, info) => setSeatMenu(id && info ? { id, ...info } : null) }}>
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (compactSeats(ringN, portrait) ? ' compact' : '') + (denseSeats(ringN, portrait) ? ' dense' : '') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (compactSeats(ringN, portrait) ? ' compact' : '') + (denseSeats(ringN, portrait) ? ' dense' : '') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-ring={ringN} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰

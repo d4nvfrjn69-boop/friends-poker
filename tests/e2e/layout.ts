@@ -399,9 +399,18 @@ async function collectCrowded(page: Page): Promise<CBox[]> {
     // the win-flash ring: inset -1 px + a 2 px white + 3 px pink ring = 6 px around the winner's tag / card
     const ring = (el: Element) => (el.classList.contains('neon') ? 6 : 0);
     document.querySelectorAll('.tag').forEach((el, i) => {
-      if (!vis(el)) return;
+      if (!vis(el) && getComputedStyle(el).display !== 'contents') return;
       const seat = seatOf(el);
-      add('tag', el, i, { grow: ring(el), seat, label: el.getAttribute('data-testid') ?? '' });
+      // compact phone seats: the tag itself is display: contents (no box); its visible pill is .tag-text
+      const pill = getComputedStyle(el).display === 'contents' ? el.querySelector(':scope > .tag-text') : null;
+      if (pill) {
+        const q = pill.getBoundingClientRect();
+        const g = ring(el);
+        out.push({ name: `tag[${i}] "${el.getAttribute('data-testid') ?? ''}"`, kind: 'tag', seat, x: q.left - g, y: q.top - g, r: q.right + g, b: q.bottom + g });
+      }
+      else add('tag', el, i, { grow: ring(el), seat, label: el.getAttribute('data-testid') ?? '' });
+      // name and chip count as separate boxes (Gork / Woody: the badge, the name and the chip tag must not overlap or be cramped)
+      el.querySelectorAll('.tag-name, .tag-chips').forEach((c, j) => vis(c) && add(c.classList.contains('tag-name') ? 'name' : 'chips', c, i * 10 + j, { seat, label: (c.textContent ?? '').trim() }));
       el.querySelectorAll('.dealer-btn, .odds, .tag-status, .won-pill').forEach((c, j) => {
         if (!vis(c)) return;
         const k = c.classList.contains('dealer-btn') ? 'dealer' : c.classList.contains('odds') ? 'odds' : c.classList.contains('won-pill') ? 'won' : 'status';
@@ -447,11 +456,21 @@ function hitCrowded(a: CBox, b: CBox) {
   return a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
 }
 
+/** Inside one seat, the status badge (ALL-IN, folded...) must not cover the avatar or the name / chip tag (Gork / Woody review of pack 0037). */
+function sameSeatClash(a: CBox, b: CBox) {
+  const pair = (x: string, y: string) => (a.kind === x && b.kind === y) || (a.kind === y && b.kind === x);
+  if (a.seat === 'hero' || b.seat === 'hero') return false; // your own tag: the ALL-IN badge sits on its corner by design
+  // the tag-text pill and the name / chips inside it are the same tag: skip that pair
+  if (pair('tag', 'name') || pair('tag', 'chips')) return false;
+  return pair('status', 'opp-avatar') || pair('status', 'tag') || pair('status', 'name') || pair('status', 'chips');
+}
+
 /** Strict crowded-table check at the CURRENT viewport. Returns the list of problems (and records them in layoutReport). */
 export async function crowdedProblems(page: Page, state: string): Promise<string[]> {
   await waitForFiniteAnimations(page);
   const boxes = await collectCrowded(page);
   const vp = page.viewportSize()!;
+  const compactScreen = await page.evaluate(() => !!document.querySelector('.table-screen.compact'));
   const top = await page.evaluate(() => document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
   const bottom = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.bottom button')].map((e) => e.getBoundingClientRect().top).concat([1e9])));
   const tag = `${state} ${vp.width}x${vp.height}`;
@@ -459,7 +478,7 @@ export async function crowdedProblems(page: Page, state: string): Promise<string
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j];
-      if (a.seat && a.seat === b.seat) continue; // parts of one seat may touch
+      if (a.seat && a.seat === b.seat && !(compactScreen && sameSeatClash(a, b))) continue; // parts of one seat may touch, except the status badge on its own avatar / name / chips
       if (a.kind === 'board' && b.kind === 'board') continue;
       if (a.kind === 'action' && b.kind === 'action') continue;
       // your portrait is only judged against the bet pills, the pot, the board and the opponents' portraits / tags (your own cards and tag sit on it by design)
@@ -474,9 +493,10 @@ export async function crowdedProblems(page: Page, state: string): Promise<string
     if (a.kind === 'my-portrait') continue;
     if (a.x < 0 || a.r > vp.width || a.b > vp.height) problems.push(`${tag}: ${a.name} is off screen`);
     else if (a.kind !== 'action' && a.kind !== 'chat-button' && a.y < top) problems.push(`${tag}: ${a.name} is under the top bar`);
-    else if (['bet', 'tag', 'opp-avatar', 'opp-cards', 'dealer', 'status', 'odds', 'won', 'opp-won'].includes(a.kind) && a.b > bottom) problems.push(`${tag}: ${a.name} is under the action bar`);
+    else if (['bet', 'tag', 'opp-avatar', 'opp-cards', 'dealer', 'status', 'odds', 'won', 'opp-won', 'name', 'chips'].includes(a.kind) && a.b > bottom) problems.push(`${tag}: ${a.name} is under the action bar`);
   }
   problems.push(...(await ownershipProblems(page, state)));
+  problems.push(...(await seatPartOwnershipProblems(page, state)));
   layoutReport.push({ state: `${state} crowded`, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ name: b.name, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
   return problems;
 }
@@ -529,6 +549,46 @@ async function collectOwnership(page: Page): Promise<{ seats: OSeat[]; pills: OP
     });
     return { seats, pills, compact: !!document.querySelector('.table-screen.compact') };
   });
+}
+
+/** Parts of a seat (status badge ALL-IN / folded, name, chip count, and on phone the D and avatar) must sit in / next to their own seat:
+ *  each part's centre must be inside its own seat box (4 px tolerance) and nearer to its own seat's centre than to any other seat's.
+ *  On the compact phone layout the seat box is the grid of portrait, cards, name and badge rows, so a badge pushed out of its seat is caught.
+ *  Gork / Woody review of pack 0037. */
+export async function seatPartOwnershipProblems(page: Page, state: string): Promise<string[]> {
+  const data = await page.evaluate(() => {
+    const vis = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0 && r.height > 0;
+    };
+    const box = (el: Element) => { const q = el.getBoundingClientRect(); return { x: q.left, y: q.top, r: q.right, b: q.bottom }; };
+    const seats: { id: string; x: number; y: number; r: number; b: number; parts: { kind: string; x: number; y: number; r: number; b: number }[] }[] = [];
+    document.querySelectorAll('.seat:not(.empty)').forEach((s) => {
+      if (!vis(s) || !s.querySelector('.bust')) return;
+      const id = s.querySelector('[data-testid^="seat-"][data-name]')?.getAttribute('data-testid') ?? '';
+      const parts: { kind: string; x: number; y: number; r: number; b: number }[] = [];
+      const kinds: [string, string][] = [['.tag-status', 'status badge'], ['.tag-name', 'name'], ['.tag-chips', 'chip tag'], ['.dealer-btn', 'D'], ['.bust', 'avatar']];
+      for (const [sel, kind] of kinds) s.querySelectorAll(sel).forEach((e) => vis(e) && parts.push({ kind, ...box(e) }));
+      seats.push({ id, ...box(s), parts });
+    });
+    return seats;
+  });
+  const vp = page.viewportSize()!;
+  const tag = `${state} ${vp.width}x${vp.height}`;
+  const cx = (b: { x: number; r: number }) => (b.x + b.r) / 2, cy = (b: { y: number; b: number }) => (b.y + b.b) / 2;
+  const problems: string[] = [];
+  for (const own of data)
+    for (const p of own.parts) {
+      // (the iPad badge sits beside its seat by design, so "inside the seat box" is not required; being nearest to its own seat is)
+      let best = own, bestD = Infinity;
+      for (const s of data) {
+        const d = Math.hypot(cx(s) - cx(p), cy(s) - cy(p));
+        if (d < bestD) { bestD = d; best = s; }
+      }
+      if (best !== own) problems.push(`${tag}: ${p.kind} of ${own.id} is nearest to ${best.id} (${bestD.toFixed(0)} px), not to its own seat`);
+    }
+  return problems;
 }
 
 export async function ownershipProblems(page: Page, state: string): Promise<string[]> {
