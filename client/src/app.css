@@ -589,7 +589,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.landscape .bust { width: var(--seat-bust); height: var(--seat-bust); }
 .table-screen.portrait .bust { width: var(--seat-bust-phone); height: var(--seat-bust-phone); }
 /* Opponent seats: thinner neon win ring (1 px white + 3 px pink, was 2 + 5; reach 4 px) so the rings of a winner's cards and tag keep a gap. */
-.seat > .tag.neon::after, .seat .card.neon::after { box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--accent), 0 0 14px 4px rgba(255, 63, 174, .55), 0 0 26px rgba(58, 209, 255, .4); }
+.seat > .tag.neon::after, .seat .card.neon::after { inset: 0; box-shadow: 0 0 0 1px #fff, 0 0 0 4px var(--accent), 0 0 14px 4px rgba(255, 63, 174, .55), 0 0 26px rgba(58, 209, 255, .4); } /* still thicker than the .hi gold ring (3 px): winflash.spec checks it; reach 4 px (inset 0) */
 /* Hero ALL-IN badge: above the hero tag, clear of its painted edge (top was -24 px: the badge sat on the neon ring at the tag's top-right). */
 .hero-tag > .tag > .tag-status { top: auto; bottom: calc(100% + var(--badge-clear)); }
 .hero-tag > .tag.neon > .tag-status { bottom: calc(100% + var(--neon-reach) + var(--badge-clear)); }
@@ -607,11 +607,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait:not(.compact) .seat > .tag:has(> .tag-status) > .odds { left: 4px; transform: none; }
 /* Phone: your hole cards move a little left so they clear your name tag (and its ring at showdown) in the right-hand column. */
 .table-screen.portrait .hero-cards { left: calc(38% - var(--hero-cards-shift)); }
-/* Compact phone (6-9 players): tiny cards and a 16 px tag, so the neon ring is thinner there (1 px white + 2 px pink, was 2 + 5), and the
+/* Compact phone (6-9 players): tiny cards and a 16 px tag, so the neon ring is thinner there (unchanged ring here), and the
    cards row, the tag and the badge row under it get a few px of clearance. */
-.table-screen.compact { --seat-neon-reach: 3px; }
-.table-screen.compact .tag.neon::after, .table-screen.compact .card.neon::after { box-shadow: 0 0 0 1px #fff, 0 0 0 2px var(--accent), 0 0 10px 3px rgba(255, 63, 174, .55); }
-.table-screen.compact .seat:not(.empty) { row-gap: 8px; padding-bottom: 22px; } /* seat box = 34 + 8 + 16 + 22 = 80 = COMPACT_PITCH in betpos.ts */
+.table-screen.compact .seat:not(.empty) { row-gap: 10px; padding-bottom: 24px; } /* seat box = 34 + 10 + 16 + 24 = 84 = COMPACT_PITCH in betpos.ts */
 .table-screen.compact .seat > .tag { margin-top: 0; }
 .table-screen.compact .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); }
 .table-screen.compact .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
@@ -620,3 +618,5 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait:not(.compact) .center { top: calc(54% + var(--center-drop, 16px)); }
 /* Hero badge beside the tag (iPad): one line (it wrapped to "ALL-/IN" when placed outside the tag's width). */
 .hero-tag > .tag > .tag-status { white-space: nowrap; }
+/* Compact 8-9 players: rows are 84 px apart now (was 70), so the pot / board column moves down by the same 3 rows x 4 px. */
+.table-screen.portrait.compact[data-ring='8'] .center, .table-screen.portrait.compact[data-ring='9'] .center { top: calc(63% + 12px); }
