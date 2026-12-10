@@ -11,6 +11,7 @@ process.env.E2E_PORT = String(PORT); // workers inherit the same port
 const DB = `data/e2e-${Date.now()}.db`;
 export default defineConfig({
   testDir: 'tests/e2e',
+  testIgnore: '**/superseded/**', // old one-test friends.spec.ts is kept there, not run (see tests/e2e/FRIENDS-SPLIT-COVERAGE.md)
   timeout: 240_000,
   workers: 1,
   reporter: [['list']],
