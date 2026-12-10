@@ -439,9 +439,9 @@ export function TableScreen() {
         </div>
         <div class="center">
           {h && (h.potTotal > 0 || h.pot > 0) && (
-            <div class={'pill pot' + (fmtChips(slide.potShown).length >= 5 ? ' pot-long' : '')} data-testid="pot">
+            <div class={'pill pot' + (fmtChips(h.potTotal).length >= 5 ? ' pot-long' : '')} data-testid="pot">
               <img class="chip-img" src={art('chips_stack')} alt="" />
-              {S.potN(slide.potShown)}
+              {S.potN(h.live ? h.potTotal : h.potTotal)}
             </div>
           )}
           <div class="board" data-testid="board">
