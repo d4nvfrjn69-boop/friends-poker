@@ -336,8 +336,11 @@ export async function checkBadgesOnScreen(page: Page, state: string) {
 }
 
 /** Paul S4: the hero's won pill ("+N") must not touch the hero's ALL-IN badge. If `wideText` is given, the hero pill's text is
- *  replaced by it first (layout only) so a wide amount such as +25,000 is tested. No resize. */
-export async function checkHeroWonPill(page: Page, state: string, wideText?: string) {
+ *  replaced by it first (layout only) so a wide amount such as +25,000 is tested. No resize.
+ *  vanishOk (round 2, loop run 10 flake): the pill and badge only exist during the short result phase. When the caller saw them
+ *  a moment earlier but they are gone by this measurement (a slow box let the next hand start), return `vanished: true`
+ *  instead of failing; the caller must then NOT count the state as checked. When both are present the checks are as strict as ever. */
+export async function checkHeroWonPill(page: Page, state: string, wideText?: string, opts: { vanishOk?: boolean } = {}) {
   const r = await page.evaluate((wide) => {
     const pill = document.querySelector('.hero-tag .won-pill') as HTMLElement | null;
     const allin = document.querySelector('.hero-tag .tag-status.allin') as HTMLElement | null;
@@ -351,6 +354,7 @@ export async function checkHeroWonPill(page: Page, state: string, wideText?: str
     return { pill: box(pill), allin: box(allin), dealer: box(dealer) };
   }, wideText ?? null);
   const vp = page.viewportSize()!;
+  if (opts.vanishOk && (!r.pill || !r.allin)) return { ...r, vanished: true as const };
   const problems: string[] = [];
   if (!r.pill) problems.push(`${state} ${vp.width}x${vp.height}: no hero won pill`);
   if (!r.allin) problems.push(`${state} ${vp.width}x${vp.height}: no hero ALL-IN badge`);
@@ -360,5 +364,5 @@ export async function checkHeroWonPill(page: Page, state: string, wideText?: str
   if (r.pill && r.dealer && hit(r.pill, r.dealer)) problems.push(`${state} ${vp.width}x${vp.height}: hero won pill "${r.pill.text}" ${f(r.pill)} <-> hero dealer button ${f(r.dealer)}`);
   layoutReport.push({ state: `${state} hero-won-pill`, size: `${vp.width}x${vp.height}`, elements: 2, overlaps: problems, boxes: [] });
   expect(problems, 'hero won pill vs ALL-IN badge').toEqual([]);
-  return r;
+  return { ...r, vanished: false as const };
 }
