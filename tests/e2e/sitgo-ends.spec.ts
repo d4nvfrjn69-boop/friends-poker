@@ -1,0 +1,146 @@
+// Sit & Go end rules on screen (Paul r1 S5, round 2), deterministic: the table view is faked over a mocked WebSocket
+// (page.routeWebSocket, same view shape as server/view.ts), so no 36-minute blind schedule or idle run is needed.
+// States: last level with the overtime countdown; finished by the overtime cap (places by chip count); cancelled because
+// nobody played for SNG_IDLE_HANDS hands. Shots at 1194x834 and 390x844; the status bar must stay inside the screen.
+import { test, expect, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkLayout } from './layout.ts';
+import { SNG_IDLE_HANDS, SNG_LEVELS, prizeAmounts } from '../../shared/sitgo.ts';
+import { S } from '../../shared/strings.ts';
+
+const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
+mkdirSync(SHOTS, { recursive: true });
+const IPAD = { width: 1194, height: 834 };
+const PHONE = { width: 390, height: 844 };
+const LAST = SNG_LEVELS[SNG_LEVELS.length - 1];
+
+function sngView(status: 'running' | 'finished' | 'cancelled', endReason: string | null) {
+  const finish =
+    status === 'finished'
+      ? [
+          { place: 1, name: 'Ace', prize: prizeAmounts(3, 500)[0], clipped: 0 },
+          { place: 2, name: 'Player2', prize: 0, clipped: 0 },
+          { place: 3, name: 'Player3', prize: 0, clipped: 0 },
+        ]
+      : [];
+  return {
+    status, entry: 500, stack: 3000, seats: 3, seated: 3, level: SNG_LEVELS.length, levels: SNG_LEVELS.length, sb: LAST.sb, bb: LAST.bb,
+    next: null, nextInMs: null, endInMs: status === 'running' ? 7 * 60_000 + 59_000 : null, endReason,
+    left: status === 'running' ? 3 : status === 'finished' ? 1 : 0, pool: 1500,
+    prizes: prizeAmounts(3, 500).map((amount, i) => ({ place: i + 1, amount })), finish,
+    me: { place: status === 'finished' ? 1 : null, prize: status === 'finished' ? 1500 : null, clipped: status === 'finished' ? 0 : null },
+  };
+}
+/** Same shape as the table view the server sends (server/view.ts); 3 seated players, hand 1 live, nobody to act. */
+function fakeTable3() {
+  const seats = Array.from({ length: 3 }, (_, i) => ({
+    seat: i, playerId: `p${i}`, name: i === 0 ? 'Ace' : `Player${i + 1}`, stack: 2000, connected: true, sittingOut: false, away: false, leaving: false,
+    inHand: true, folded: false, allIn: false, committed: 0, lastAction: null, cards: i === 0 ? ['As', 'Kd'] : null, hasCards: true, isTurn: false, won: 0,
+    bestKey: null, bestCards: null, avatar: 'ava_ace', frame: 'frame_none', odds: null,
+  }));
+  return {
+    id: 'ABCDEFGHIJKLMNOP', name: 'Friday Go', currency: 'SESSION', hostId: 'p0', isHost: false, locked: false,
+    settings: { smallBlind: 50, bigBlind: 100, startingStack: 3000, maxSeats: 3, turnSeconds: 30 },
+    pending: [], running: true, handNo: 40, seats, seatedCount: 3, button: 2, sb: 2, bb: 0, nextCommit: 'c'.repeat(64),
+    hand: {
+      no: 40, street: 'preflop', live: true, board: [], pot: 0, potTotal: 0, currentBet: 0, toAct: null, turnMsLeft: 0, turnMs: 30000,
+      runout: false, pendingRunout: false, commit: 'c'.repeat(64), seedsMixed: 0, odds: null,
+    },
+    result: null, lastFair: null,
+    me: { seat: 0, seated: true, legal: null, busted: false, sittingOut: false },
+    hostPanel: null, watchers: 0, sng: null,
+  };
+}
+function table(status: 'running' | 'finished' | 'cancelled', endReason: string | null) {
+  const t: any = fakeTable3();
+  t.settings = { ...t.settings, smallBlind: LAST.sb, bigBlind: LAST.bb };
+  if (status !== 'running') {
+    t.hand = null;
+    t.running = false;
+    t.seats = t.seats.map(() => null);
+    t.seatedCount = 0;
+    t.me = { seat: null, seated: false, legal: null, busted: false, sittingOut: false };
+  }
+  t.sng = sngView(status, endReason);
+  return t;
+}
+
+async function setup(page: Page) {
+  let current: any = table('running', null);
+  let sock: { send: (m: string) => void } | null = null;
+  const push = (t: any) => {
+    current = t;
+    sock?.send(JSON.stringify({ t: 'table', table: current }));
+  };
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    sock = ws;
+    ws.onMessage((raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.t === 'hello') {
+        ws.send(JSON.stringify({ t: 'me', me: { id: 'p0', name: 'Ace', chips: 10000, canClaim: false, tables: [], locker: { owned: [], equipped: {} } } }));
+        ws.send(JSON.stringify({ t: 'table', table: current }));
+      } else if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong' }));
+    });
+  });
+  return push;
+}
+async function shots(page: Page, name: string) {
+  for (const vp of [IPAD, PHONE]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(SHOTS, `${name}-${vp.width}x${vp.height}.png`) });
+  }
+}
+
+test('Sit & Go end rules on screen: last-level countdown, overtime finish by chip count, idle cancel; 1194x834 and 390x844', async ({ browser }) => {
+  const errors: string[] = [];
+  const ctx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
+  const page = await ctx.newPage();
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+  const push = await setup(page);
+  await page.goto('/t/ABCDEFGHIJKLMNOP');
+
+  // 1. last level: the bar shows the countdown to the overtime end, inside the screen at both sizes
+  await expect(page.getByTestId('sng-next')).toHaveText(/^Game ends in \d+:\d\d$/);
+  for (const vp of [IPAD, PHONE]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(300);
+    const b = await page.getByTestId('sng-bar').boundingBox();
+    expect(b, 'sng bar visible').not.toBeNull();
+    expect(b!.x).toBeGreaterThanOrEqual(0);
+    expect(b!.x + b!.width).toBeLessThanOrEqual(vp.width);
+    const lines = await page.getByTestId('sng-next').evaluate((el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size);
+    expect(lines, `countdown on one line at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+  }
+  await checkLayout(page, 'sitgo-last-level');
+  await shots(page, '36-sitgo-last-level');
+
+  // 2. finished by the overtime cap: places by chip count, the note says so, prizes from the normal table
+  push(table('finished', 'timeCap'));
+  await expect(page.getByTestId('sng-finish')).toBeVisible();
+  await expect(page.getByTestId('sng-timecap')).toHaveText(S.sng.timeCapNote);
+  await expect(page.getByTestId('sng-my-prize')).toHaveText('Prize: 1,500 chips');
+  await expect(page.getByTestId('sng-place-1')).toContainText('1st');
+  await shots(page, '37-sitgo-timecap-finish');
+
+  // 3. cancelled because nobody played: entries returned
+  expect(await page.content()).not.toMatch(/\$|jackpot|big win|\bvip\b|rebuy/i);
+  await page.close();
+  const page2 = await ctx.newPage();
+  page2.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page2.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page2.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+  const push2 = await setup(page2);
+  push2(table('cancelled', 'idle'));
+  await page2.goto('/t/ABCDEFGHIJKLMNOP');
+  await expect(page2.getByTestId('sng-cancelled')).toHaveText(S.sng.idleCancelled(SNG_IDLE_HANDS));
+  await expect(page2.getByTestId('sng-cancelled')).toContainText('10 hands in a row');
+  await shots(page2, '38-sitgo-idle-cancelled');
+
+  expect(await page2.content()).not.toMatch(/\$|jackpot|big win|\bvip\b|rebuy/i);
+  expect(errors, 'console errors / HTTP >= 400').toEqual([]);
+});

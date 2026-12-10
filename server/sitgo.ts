@@ -19,6 +19,13 @@ export interface SngState {
   startedAt: number;
   finish: SngFinish[]; // in order of elimination (last place first), the winner last
   paid: boolean; // prizes were paid (once)
+  /** Hands in a row (up to the last one) in which no seated player acted themselves. Missing in states saved before r2 = 0. */
+  idleHands?: number;
+  /** Server time the overtime cap ends the game: set when the last blind level begins (its start + SNG_OVERTIME_LEVELS level
+   *  lengths). Missing until then. The hand in progress at that time is the last one. */
+  endsAt?: number;
+  /** Why it ended: one player left, the overtime cap (places by chip count), or nobody played (cancelled, entries returned). */
+  endReason?: 'lastPlayer' | 'timeCap' | 'idle';
 }
 
 export const escrowId = (tableId: string) => `escrow:sng:${tableId}`;
@@ -32,4 +39,12 @@ export function assignPlaces(aliveBefore: number, busted: { playerId: string; st
   const order = [...busted].sort((a, b) => b.start - a.start || a.seat - b.seat);
   const first = aliveBefore - order.length + 1;
   return order.map((b, i) => ({ playerId: b.playerId, place: first + i }));
+}
+
+/**
+ * Overtime cap: places for the players still in, by chip count. More chips finishes higher; equal chips -> lower seat number
+ * higher (the same tie rule as SNG-F4). `firstPlace` is the best place still open (always 1 when the cap ends the game).
+ */
+export function rankByChips(players: { playerId: string; stack: number; seat: number }[], firstPlace = 1): { playerId: string; place: number }[] {
+  return [...players].sort((a, b) => b.stack - a.stack || a.seat - b.seat).map((p, i) => ({ playerId: p.playerId, place: firstPlace + i }));
 }

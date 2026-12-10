@@ -213,14 +213,18 @@ test('S3+S4: left-dealer D fully on screen at 390x844; wide hero won pill (+25,0
           // the wide hero won pill is an iPad (1194x834) issue: wait for a showdown where the iPad page's own player won all-in
           const bits = await H.evaluate(() => ({ pill: !!document.querySelector('.hero-tag .won-pill'), allin: !!document.querySelector('.hero-tag .tag-status.allin') }));
           if (bits.pill && bits.allin && heroWide < 1) {
-            await checkHeroWonPill(H, 'showdown hero won', '+25,000');
-            await H.screenshot({ path: join(SHOTS, '31-hero-won-wide-1194x834.png') });
-            const cb = await C.evaluate(() => ({ pill: !!document.querySelector('.hero-tag .won-pill'), allin: !!document.querySelector('.hero-tag .tag-status.allin') }));
-            if (cb.pill && cb.allin) {
-              await checkHeroWonPill(C, 'showdown hero won', '+25,000');
-              await C.screenshot({ path: join(SHOTS, '31-hero-won-wide-390x844.png') });
+            // vanishOk: the pill/badge live only for the result phase; if the box is so slow that they are gone by the time of the
+            // measurement, that showdown is not counted (the loop waits for the next one). Present = checked strictly.
+            const rh = await checkHeroWonPill(H, 'showdown hero won', '+25,000', { vanishOk: true });
+            if (!rh.vanished) {
+              await H.screenshot({ path: join(SHOTS, '31-hero-won-wide-1194x834.png') });
+              const cb = await C.evaluate(() => ({ pill: !!document.querySelector('.hero-tag .won-pill'), allin: !!document.querySelector('.hero-tag .tag-status.allin') }));
+              if (cb.pill && cb.allin) {
+                const rc = await checkHeroWonPill(C, 'showdown hero won', '+25,000', { vanishOk: true });
+                if (!rc.vanished) await C.screenshot({ path: join(SHOTS, '31-hero-won-wide-390x844.png') });
+              }
+              heroWide++;
             }
-            heroWide++;
           }
         }
         // rebuy if busted

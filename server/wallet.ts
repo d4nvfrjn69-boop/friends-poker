@@ -133,24 +133,38 @@ export class Wallet {
     return this.transfer('sngEntry', 'Sit & Go entry', playerId, tableId, walletId(playerId), escrow, entry);
   }
 
-  /** Sit & Go refund (left before the start, cancelled, or the server restarted): the entry goes back from the escrow. */
-  sngRefund(escrow: string, tableId: string, playerId: string, entry: number) {
-    return this.transfer('sngRefund', 'Sit & Go entry returned', 'system', tableId, escrow, walletId(playerId), entry);
+  /** Sit & Go refund (left before the start, cancelled, or the server restarted): the entry goes back from the escrow,
+   *  capped at ECONOMY.maxChipBalance like every other credit. A clipped part goes to the system sink with its own ledger tx. */
+  sngRefund(escrow: string, tableId: string, playerId: string, entry: number): { credited: number; clipped: number } {
+    return this.escrowCredit('sngRefund', 'Sit & Go entry returned', escrow, tableId, playerId, entry);
   }
 
   /** Sit & Go prize: paid ONLY from the tournament escrow (never minted), clipped at the cap. The clipped part is logged in
    *  the ledger reason and moved to a system sink, never to another player. */
   payFromEscrow(escrow: string, ref: string, playerId: string, amount: number): { credited: number; clipped: number } {
+    return this.escrowCredit('sngPrize', 'Sit & Go prize', escrow, ref, playerId, amount);
+  }
+
+  /** One capped credit from a Sit & Go escrow to a player's daily wallet, in one DB transaction. Fails closed on a bad
+   *  amount, a missing or non-PLAY escrow/wallet, or an escrow that cannot cover the amount. */
+  private escrowCredit(kind: 'sngPrize' | 'sngRefund', label: string, escrow: string, ref: string, playerId: string, amount: number): { credited: number; clipped: number } {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new WalletError('badAmount');
-    const room = Math.max(0, this.maxChipBalance - this.balance(walletId(playerId)));
-    const credited = Math.min(amount, room);
-    const clipped = amount - credited;
-    if (credited > 0) this.transfer('sngPrize', clipped > 0 ? `Sit & Go prize (clipped ${clipped} at cap ${this.maxChipBalance})` : 'Sit & Go prize', 'system', ref, escrow, walletId(playerId), credited);
-    if (clipped > 0) {
-      this.ensureAccount(issuerId('sngclip'), 'system', 'issuer', 'PLAY', true);
-      this.transfer('sngClip', `Sit & Go prize clipped at cap ${this.maxChipBalance}`, 'system', ref, escrow, issuerId('sngclip'), clipped);
-    }
-    return { credited, clipped };
+    if (typeof playerId !== 'string' || !playerId || typeof escrow !== 'string' || !escrow.startsWith('escrow:sng:')) throw new WalletError('badRef');
+    const e = this.account(escrow);
+    const w = this.account(walletId(playerId));
+    if (!e || e.currency !== 'PLAY' || !w || w.currency !== 'PLAY' || w.kind !== 'wallet') throw new WalletError('noAccount');
+    if (e.balance < amount) throw new WalletError('insufficientChips');
+    return this.store.tx(() => {
+      const room = Math.max(0, this.maxChipBalance - this.balance(walletId(playerId)));
+      const credited = Math.min(amount, room);
+      const clipped = amount - credited;
+      if (credited > 0) this.transfer(kind, clipped > 0 ? `${label} (clipped ${clipped} at cap ${this.maxChipBalance})` : label, 'system', ref, escrow, walletId(playerId), credited);
+      if (clipped > 0) {
+        this.ensureAccount(issuerId('sngclip'), 'system', 'issuer', 'PLAY', true);
+        this.transfer('sngClip', `${label} clipped at cap ${this.maxChipBalance}: ${clipped} for ${playerId}`, 'system', ref, escrow, issuerId('sngclip'), clipped);
+      }
+      return { credited, clipped };
+    });
   }
 
   /** Pot settlement for one finished hand: only seat accounts at that table, only players

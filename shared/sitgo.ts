@@ -23,6 +23,13 @@ export const SNG_LEVELS: readonly { sb: number; bb: number }[] = [
   { sb: 1000, bb: 2000 },
 ];
 
+/** End rule (SITGO-SPEC SNG-F8): after this many hands in a row in which no seated player acted themselves (everyone offline,
+ *  timed out or auto-folded), the Sit & Go is cancelled and every entry is returned from the escrow. */
+export const SNG_IDLE_HANDS = 10;
+/** Hard cap (SITGO-SPEC SNG-F9): once the last blind level has run for this many level lengths (2 x 4 min = 8 min by default),
+ *  the hand in progress is the last one; places for the players still in are by chip count, paid by the normal prize table. */
+export const SNG_OVERTIME_LEVELS = 2;
+
 export type SngStatus = 'registering' | 'running' | 'finished' | 'cancelled';
 
 export const isEntry = (v: unknown): v is (typeof ENTRY_OPTIONS)[number] => typeof v === 'number' && (ENTRY_OPTIONS as readonly number[]).includes(v);

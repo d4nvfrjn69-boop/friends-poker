@@ -1,7 +1,9 @@
 # Third-party software and art
 
 All versions pinned exactly (package.json + committed package-lock.json, `.npmrc` save-exact + ignore-scripts).
-`npm audit`: 0 vulnerabilities (checked Dec 8, 2026, 8:20 PM PST, after moving vitest 3.2.7 -> 4.1.12 to clear a critical tinypool advisory).
+No package was added, removed or changed for Sit & Go, the layout fix or the Sit & Go round 2 fixes (package.json and package-lock.json are identical to main 72c143f).
+`npm audit --omit=dev` (what ships): 0 vulnerabilities, re-checked Dec 9, 2026 at 8:56 PM PST in the sitgo-merge worktree (round 2).
+Full `npm audit` (dev tools included), same time: still 5 moderate, all in one dev-only build chain: css-what (new advisories GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff; CSS selector parsing, stack overflow or scope escape in code that parses untrusted selectors) <- css-select <- node-html-parser <- vite-prerender-plugin <- @preact/preset-vite. It runs only when building the client on a developer machine; none of it is in the shipped www/ or the server. The advisories were published after the Dec 8 audit (it was 0 then). The only fix npm offers is a breaking downgrade of @preact/preset-vite to 2.9.4, which was not done (no dependency change in this pack); a decision for later.
 License texts: `licenses/`.
 
 ## Shipped in the app (runtime)

@@ -1,5 +1,5 @@
 // Personal stats (bragging only): hands played, hands won, win rate, best hand, and
-// "chips won" = Sit & Go prize chips only (PLAY ledger). Room chips (SESSION) never count
+// "Sit & Go prize chips" = prize chips credited (PLAY ledger, gross: entries are not subtracted; the label says "prize chips"). Room chips (SESSION) never count
 // toward stats or any leaderboard. There is no tipper list or tipper leaderboard anywhere.
 import { Store } from './db.ts';
 import type { HandRecord } from './history.ts';
