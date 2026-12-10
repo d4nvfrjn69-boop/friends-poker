@@ -57,6 +57,10 @@ for (const vp of SIZES) {
       const problems: string[] = [];
       const counts: string[] = [];
       const run = async (state: string, shot?: string) => {
+        // every pill that should be there is really shown (the layout check skips hidden elements)
+        const shown = await page.evaluate(() => [...document.querySelectorAll('.bet')].filter((e) => getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0).length);
+        const want = await page.locator('.bet').count();
+        if (shown !== want) problems.push(`${n} seats ${state} ${vp.width}x${vp.height}: ${want - shown} bet pill(s) not shown`);
         const p = await crowdedProblems(page, `${n} seats ${state}`);
         if (shot) await page.screenshot({ path: join(SHOTS, `39-crowded-${n}seats-${shot}-${vp.width}x${vp.height}.png`) });
         counts.push(`${state}: ${p.length}`);
