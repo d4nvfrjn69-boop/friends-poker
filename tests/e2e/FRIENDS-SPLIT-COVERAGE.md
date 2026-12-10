@@ -2,7 +2,7 @@
 
 The old single test `three friends: invite, approve, play all-in + side pot, chat, host settings, reconnect, daily, verify, history, shop, avatar, legal`
 (about 10 features in one 77-119 s test) is kept in the project repo as `tests/e2e/superseded/friends.spec.ts` (not run: `testIgnore` in
-playwright.config.ts; not in this tarball: tools/pack.sh leaves `superseded/` out). Line numbers below are lines of that old file.
+playwright.config.ts; it IS in the tarball since the sng-session pack, so the coverage unit test runs in the unpack too; only the top-level `superseded/` is left out). Line numbers below are lines of that old file.
 It was split into six short specs. Each makes its own small room (`openRoom` in `friends-kit.ts`, except spec 1 which does the full invite
 flow by hand), closes each friend's browser context as soon as their part is over, and ends with: no console error, no HTTP status >= 400.
 

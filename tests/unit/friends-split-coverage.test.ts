@@ -1,5 +1,5 @@
 // Nothing dropped by the friends.spec.ts split: every action / assertion / shot / layout-check line of the old single test
-// (tests/e2e/superseded/friends.spec.ts, kept in the project repo, not in the tarball) must appear verbatim in the new specs
+// (tests/e2e/superseded/friends.spec.ts, kept in the repo and packed in the tarball, never run) must appear verbatim in the new specs
 // (friends-N-*.spec.ts + friends-kit.ts), apart from the listed rewrites (see tests/e2e/FRIENDS-SPLIT-COVERAGE.md).
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -17,7 +17,10 @@ describe('friends split coverage', () => {
   it('the six new specs exist', () => {
     expect(NEW_FILES.filter((f) => f.endsWith('.spec.ts')).length).toBe(6);
   });
-  it.skipIf(!existsSync(OLD))('every action, assertion, shot and layout check of the old test is in the new specs', () => {
+  it('the old test is present (repo and tarball), so the line check below never skips', () => {
+    expect(existsSync(OLD)).toBe(true);
+  });
+  it('every action, assertion, shot and layout check of the old test is in the new specs', () => {
     const now = new Set(NEW_FILES.flatMap((f) => readFileSync(join(E2E, f), 'utf8').split('\n')).map(norm));
     const missing = readFileSync(OLD, 'utf8')
       .split('\n')
