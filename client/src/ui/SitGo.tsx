@@ -1,7 +1,7 @@
 // Sit & Go UI: lobby create panel, in-table status bar, finish screen. Every word comes from shared/strings.ts (S.sng.*).
 import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
-import { ENTRY_OPTIONS, SNG_DEFAULT_ENTRY, SNG_MIN_SEATS, SNG_MAX_SEATS, SNG_IDLE_HANDS } from '../../../shared/sitgo.ts';
+import { SNG_MIN_SEATS, SNG_MAX_SEATS, SNG_IDLE_HANDS } from '../../../shared/sitgo.ts';
 import { send, useStore, navigate } from '../store.ts';
 import { Modal } from './bits.tsx';
 
@@ -10,11 +10,10 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** Lobby panel: create a private Sit & Go (name, players, entry). */
+/** Lobby panel: create a private Sit & Go (name, players). Table chips only: nothing is staked. */
 export function SitGoCreate() {
   const [name, setName] = useState(S.sng.tag);
   const [seats, setSeats] = useState(3);
-  const [entry, setEntry] = useState<number>(SNG_DEFAULT_ENTRY);
   const seatChoices = Array.from({ length: SNG_MAX_SEATS - SNG_MIN_SEATS + 1 }, (_, i) => SNG_MIN_SEATS + i);
   return (
     <section class="panel" data-testid="sng-create-panel">
@@ -22,7 +21,7 @@ export function SitGoCreate() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          send({ t: 'createSitGo', name: name.trim(), seats, entry });
+          send({ t: 'createSitGo', name: name.trim(), seats });
         }}
       >
         <label class="field">
@@ -40,16 +39,6 @@ export function SitGoCreate() {
               ))}
             </select>
           </label>
-          <label class="field">
-            {S.sng.entryLabel}
-            <select value={entry} data-testid="sng-entry" onChange={(e) => setEntry(Number((e.target as HTMLSelectElement).value))}>
-              {ENTRY_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {S.chipCount(n)}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
         <p class="dim small">{S.sng.lobbyNote}</p>
         <button class="btn primary" data-testid="sng-create">
@@ -60,23 +49,22 @@ export function SitGoCreate() {
   );
 }
 
-/** Status bar on the table: entry and prizes while waiting; level, blinds, time to the next level and players left while running. */
+/** Status bar on the table: the table-chip stack while waiting; level, blinds, time to the next level and players left while running. */
 export function SitGoBar({ t }: { t: any }) {
   const st = useStore();
   const g = t.sng;
   if (!g || g.status === 'cancelled') return null;
-  const prizes = g.prizes.map((p: any) => S.sng.prizeRow(p.place, p.amount)).join(' · ');
   const remaining = g.nextInMs == null ? null : Math.max(0, g.nextInMs - (Date.now() - st.tableAt));
   const endIn = g.endInMs == null ? null : Math.max(0, g.endInMs - (Date.now() - st.tableAt));
   return (
     <div class="sng-bar" data-testid="sng-bar" data-status={g.status} role="status" aria-label={S.sng.infoLabel}>
       {g.status === 'registering' ? (
         <>
-          <div class="sng-line strong" data-testid="sng-entry-line">
-            {S.sng.entryLine(g.entry)}
+          <div class="sng-line strong" data-testid="sng-stack-line">
+            {S.sng.stackLine(g.stack)}
           </div>
-          <div class="sng-line" data-testid="sng-prizes">
-            {prizes}
+          <div class="sng-line" data-testid="sng-table-chips-note">
+            {S.sng.tableChipsNote}
           </div>
         </>
       ) : (
@@ -104,7 +92,7 @@ export function SitGoBar({ t }: { t: any }) {
   );
 }
 
-/** Finish (or cancelled) screen. Final places and prize chips; nothing else is awarded. */
+/** Finish (or cancelled) screen. Final places only; nothing is paid out and no daily chips are used. */
 export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
   const g = t.sng;
   if (!g || (g.status !== 'finished' && g.status !== 'cancelled' && !g.paused)) return null;
@@ -132,14 +120,13 @@ export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
       {me.place != null && (
         <h3 data-testid="sng-you">{S.sng.youFinished(me.place)}</h3>
       )}
-      {me.prize != null && me.prize > 0 ? <p data-testid="sng-my-prize">{S.sng.prizeLine(me.prize)}</p> : <p class="dim">{S.sng.noPrize}</p>}
-      {me.clipped > 0 && <p class="dim small">{S.sng.clippedNote}</p>}
+      <p class="dim small" data-testid="sng-result-note">{S.sng.resultNote}</p>
       {g.endReason === 'timeCap' && <p class="dim small" data-testid="sng-timecap">{S.sng.timeCapNote}</p>}
       <h3>{S.sng.placesTitle}</h3>
       <ol class="sng-places" data-testid="sng-places">
         {g.finish.map((f: any) => (
           <li key={f.place} data-testid={`sng-place-${f.place}`}>
-            {f.prize > 0 ? S.sng.placeRowPrize(f.place, f.name, f.prize) : S.sng.placeRow(f.place, f.name)}
+            {S.sng.placeRow(f.place, f.name)}
           </li>
         ))}
       </ol>

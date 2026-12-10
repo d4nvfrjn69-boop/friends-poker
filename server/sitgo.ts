@@ -1,35 +1,33 @@
-// Sit & Go state and pure helpers. All chip movement stays in wallet.ts; the wiring is in game.ts.
+// Sit & Go state and pure helpers. Table (SESSION) chips only: nothing here or in game.ts ever touches a daily (PLAY) balance.
+// Chip movement stays in wallet.ts; the wiring is in game.ts.
 import type { SngStatus } from '../shared/sitgo.ts';
 
 export interface SngFinish {
   playerId: string;
   name: string;
   place: number;
-  prize: number; // chips credited to the wallet (after the cap)
-  clipped: number; // part of the prize that the chip cap cut off
 }
 
 export interface SngState {
   status: SngStatus;
-  entry: number;
   seats: number;
   entrants: { playerId: string; name: string }[];
   level: number; // 0-based index into SNG_LEVELS
   levelEndsAt: number; // ms, server clock; 0 before the start
   startedAt: number;
   finish: SngFinish[]; // in order of elimination (last place first), the winner last
-  paid: boolean; // prizes were paid (once)
   /** Hands in a row (up to the last one) in which no seated player acted themselves. Missing in states saved before r2 = 0. */
   idleHands?: number;
   /** Server time the overtime cap ends the game: set when the last blind level begins (its start + SNG_OVERTIME_LEVELS level
    *  lengths). Missing until then. The hand in progress at that time is the last one. */
   endsAt?: number;
-  /** Why it ended: one player left, the overtime cap (places by chip count), or nobody played (cancelled, entries returned). */
+  /** Why it ended: one player left, the overtime cap (places by chip count), or nobody played (cancelled, nothing recorded). */
   endReason?: 'lastPlayer' | 'timeCap' | 'idle';
 }
 
-export const escrowId = (tableId: string) => `escrow:sng:${tableId}`;
-export const sngPayRef = (tableId: string) => `sng:${tableId}`;
+/** Account-id prefix of the tournament escrow that builds before the table-chips-only change created (daily chips were held there).
+ *  Nothing creates or touches such an account any more; recovery only logs a non-empty one (never credits it to anyone). */
+export const LEGACY_ESCROW_PREFIX = 'escrow:sng:';
 
 /**
  * Places for the players who just busted. `aliveBefore` = players with chips at the start of the hand.

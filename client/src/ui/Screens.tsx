@@ -218,8 +218,6 @@ function StatsPanel({ onClose }: { onClose: () => void }) {
           <strong>{s.winRate}%</strong>
           <span class="dim">{S.statsBest}</span>
           <strong>{s.bestHand ? S.hands[s.bestHand] : '—'}</strong>
-          <span class="dim">{S.statsChipsWon}</span>
-          <strong>{S.chipCount(s.chipsWon)}</strong>
         </div>
       )}
       <p class="dim small">{S.statsNote}</p>

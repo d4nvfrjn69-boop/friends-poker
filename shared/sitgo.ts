@@ -1,10 +1,7 @@
-// Sit & Go fixed numbers (SITGO-SPEC.md). Play chips only. One place for every number; the server enforces them.
+// Sit & Go fixed numbers (SITGO-SPEC.md). Table (session) chips only: nothing is staked, no daily chips are used. One place for every number; the server enforces them.
 export const SNG_MIN_SEATS = 2;
 export const SNG_MAX_SEATS = 6;
-/** Entry options in daily play chips. */
-export const ENTRY_OPTIONS = [250, 500, 1000, 2000] as const;
-export const SNG_DEFAULT_ENTRY = 500;
-/** Tournament (session) chips every player starts with. */
+/** Table (session) chips every player starts with. They exist only at that table and are reset when it ends. */
 export const SNG_STACK = 3000;
 export const SNG_TURN_SECONDS = 30;
 /** Server-config default for one blind level; tests and e2e may shorten it with POKER_SNG_LEVEL_MS (never from a client). */
@@ -24,29 +21,12 @@ export const SNG_LEVELS: readonly { sb: number; bb: number }[] = [
 ];
 
 /** End rule (SITGO-SPEC SNG-F8): after this many hands in a row in which no seated player acted themselves (everyone offline,
- *  timed out or auto-folded), the Sit & Go is cancelled and every entry is returned from the escrow. */
+ *  timed out or auto-folded), the Sit & Go is cancelled (no places are recorded). */
 export const SNG_IDLE_HANDS = 10;
 /** Hard cap (SITGO-SPEC SNG-F9): once the last blind level has run for this many level lengths (2 x 4 min = 8 min by default),
- *  the hand in progress is the last one; places for the players still in are by chip count, paid by the normal prize table. */
+ *  the hand in progress is the last one; places for the players still in are by table-chip count. */
 export const SNG_OVERTIME_LEVELS = 2;
 
 export type SngStatus = 'registering' | 'running' | 'finished' | 'cancelled';
 
-export const isEntry = (v: unknown): v is (typeof ENTRY_OPTIONS)[number] => typeof v === 'number' && (ENTRY_OPTIONS as readonly number[]).includes(v);
 export const isSngSeats = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= SNG_MIN_SEATS && v <= SNG_MAX_SEATS;
-
-/** Percent of the pool by finishing place. 2-3 players: winner takes all; 4-5: 65/35; 6: 50/30/20. */
-export function payoutShares(players: number): number[] {
-  if (!isSngSeats(players)) throw new Error('badPlayers');
-  if (players <= 3) return [100];
-  if (players <= 5) return [65, 35];
-  return [50, 30, 20];
-}
-
-/** Prize in chips by place (index 0 = 1st). Pool = entry x players, no rake. Shares round down; the remainder goes to 1st. */
-export function prizeAmounts(players: number, entry: number): number[] {
-  const pool = players * entry;
-  const out = payoutShares(players).map((p) => Math.floor((pool * p) / 100));
-  out[0] += pool - out.reduce((a, b) => a + b, 0);
-  return out;
-}

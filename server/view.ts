@@ -4,7 +4,7 @@
 import { cardToString } from './engine/cards.ts';
 import { visibleHoles } from './history.ts';
 import type { Room } from './game.ts';
-import { SNG_LEVELS, SNG_STACK, prizeAmounts } from '../shared/sitgo.ts';
+import { SNG_LEVELS, SNG_STACK } from '../shared/sitgo.ts';
 
 export interface SeatView {
   seat: number;
@@ -31,7 +31,7 @@ export interface SeatView {
   odds: { win: number; tie: number; equity: number } | null;
 }
 
-/** Sit & Go state for one viewer: no deck, no cards, no seeds. Names, places and chip prizes only. */
+/** Sit & Go state for one viewer: no deck, no cards, no seeds. Names and places only (table chips; nothing is paid out). */
 function sngView(room: Room, viewerId: string | null, now: number) {
   const g = room.sng!;
   const L = SNG_LEVELS[g.level];
@@ -39,11 +39,10 @@ function sngView(room: Room, viewerId: string | null, now: number) {
   const running = g.status === 'running';
   const seated = room.table.seats.filter(Boolean).length;
   const left = g.status === 'registering' ? seated : running ? g.entrants.length - g.finish.length : g.status === 'finished' ? 1 : 0;
-  const finish = [...g.finish].sort((a, b) => a.place - b.place).map((f) => ({ place: f.place, name: f.name, prize: f.prize, clipped: f.clipped }));
+  const finish = [...g.finish].sort((a, b) => a.place - b.place).map((f) => ({ place: f.place, name: f.name }));
   const mine = viewerId ? g.finish.find((f) => f.playerId === viewerId) : undefined;
   return {
     status: g.status,
-    entry: g.entry,
     stack: SNG_STACK,
     seats: g.seats,
     seated,
@@ -57,10 +56,8 @@ function sngView(room: Room, viewerId: string | null, now: number) {
     endReason: g.endReason ?? null,
     paused: room.sngPaused,
     left,
-    pool: g.seats * g.entry,
-    prizes: prizeAmounts(g.seats, g.entry).map((amount, i) => ({ place: i + 1, amount })),
     finish,
-    me: { place: mine ? mine.place : null, prize: mine && g.status === 'finished' ? mine.prize : null, clipped: mine && g.status === 'finished' ? mine.clipped : null },
+    me: { place: mine ? mine.place : null },
   };
 }
 

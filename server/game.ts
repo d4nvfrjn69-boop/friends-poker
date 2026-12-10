@@ -20,8 +20,8 @@ import { ITEM, CATALOG } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
 import { isQuickChatId } from '../shared/quickchat.ts';
 import { currencyAllowed } from './realmoney.ts';
-import { SngState, SngFinish, escrowId, sngPayRef, assignPlaces, rankByChips } from './sitgo.ts';
-import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, SNG_IDLE_HANDS, SNG_OVERTIME_LEVELS, prizeAmounts } from '../shared/sitgo.ts';
+import { SngState, SngFinish, LEGACY_ESCROW_PREFIX, assignPlaces, rankByChips } from './sitgo.ts';
+import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, SNG_IDLE_HANDS, SNG_OVERTIME_LEVELS } from '../shared/sitgo.ts';
 
 export interface Conn {
   id: string;
@@ -73,7 +73,7 @@ export class Room {
   sng: SngState | null = null;
   /** Sit & Go: a seated player acted themselves (an accepted 'act' message) in the current hand. Reset at each deal. */
   sngActed = false;
-  /** Sit & Go: the end (payout or idle cancel) failed and was rolled back. The tournament is stopped, the entries stay in the escrow
+  /** Sit & Go: the end (recording the result or the idle cancel) failed and was rolled back. The tournament is stopped
    *  (the saved state is still 'running') and the next server start returns them. Players see a notice. Memory only. */
   sngPaused = false;
   /** Normal (full) deadline of the current turn; the turn timer may be shorter while the player is away. */
@@ -401,7 +401,7 @@ export class GameServer {
         let id = randomId(16);
         while (this.store.table(id)) id = randomId(16);
         const settings = { smallBlind: SNG_LEVELS[0].sb, bigBlind: SNG_LEVELS[0].bb, startingStack: SNG_STACK, maxSeats: m.seats, turnSeconds: SNG_TURN_SECONDS };
-        const state: SngState = { status: 'registering', entry: m.entry, seats: m.seats, entrants: [], level: 0, levelEndsAt: 0, startedAt: 0, finish: [], paid: false };
+        const state: SngState = { status: 'registering', seats: m.seats, entrants: [], level: 0, levelEndsAt: 0, startedAt: 0, finish: [] };
         this.store.tx(() => {
           this.store.createTable(id, name, pid, settings, 'PLAY');
           this.store.setMember(id, pid, 'approved');
@@ -726,9 +726,8 @@ export class GameServer {
         if (m.seat >= sng.seats) return this.err(c, 'badSeat'), true;
         if (t.seats[m.seat]) return this.err(c, 'seatTaken'), true;
         if (this.sngActiveFor(pid, room)) return this.err(c, 'sngBusy'), true;
-        // Entry: daily play chips into the tournament escrow; stack: tournament (session) chips. One transaction: all or nothing.
+        // Table (session) chips only: the stack comes from this table's session issuer. No daily chips are debited or staked. One transaction: all or nothing.
         this.store.tx(() => {
-          this.wallet.sngEnter(escrowId(room.id), room.id, pid, sng.entry);
           this.wallet.grantRoomChips(room.id, room.session, pid, SNG_STACK, 'sit');
           this.store.addSeat(room.id, m.seat, pid);
         });
@@ -766,7 +765,7 @@ export class GameServer {
         if (pid !== room.hostId) return this.err(c, 'hostOnly'), true;
         if (t.seatOf(m.playerId) < 0) return false;
         if (sng.status !== 'registering') return this.err(c, 'sngFixed'), true;
-        this.sngUnseat(room, m.playerId); // entry returned; the normal kick/ban handling continues
+        this.sngUnseat(room, m.playerId); // seat given up; the normal kick/ban handling continues
         return false;
       }
     }
@@ -782,12 +781,11 @@ export class GameServer {
     return false;
   }
 
-  /** Before the start only: the seat is given up and the entry returns from the escrow. */
+  /** Before the start only: the seat is given up and its table chips go back to the session issuer. No daily chips move. */
   private sngUnseat(room: Room, playerId: string) {
     const sng = room.sng!;
     if (sng.status !== 'registering' || room.table.seatOf(playerId) < 0) return;
     this.store.tx(() => {
-      this.wallet.sngRefund(escrowId(room.id), room.id, playerId, sng.entry);
       this.wallet.resetRoomChips(room.id, room.session, playerId);
       this.store.deleteSeat(room.id, playerId);
     });
@@ -796,7 +794,7 @@ export class GameServer {
     this.store.saveSitgo(room.id, sng);
   }
 
-  /** Host cancels before the start: every entry is returned. */
+  /** Host cancels before the start: every seat is given up. */
   private sngCancel(room: Room) {
     const sng = room.sng!;
     for (const e of [...sng.entrants]) this.sngUnseat(room, e.playerId);
@@ -806,31 +804,25 @@ export class GameServer {
     this.broadcast(room);
   }
 
-  /** After a server restart no Sit & Go can continue (table chips are not saved): every entry is returned from the escrow, once.
-   *  A tournament saved as finished but not paid (only possible with a database written before the payout became atomic)
-   *  is paid now from its escrow by the saved places, at most once. */
+  /** After a server restart no Sit & Go can continue (table chips are not saved): it is closed as cancelled and every table-chip seat
+   *  account goes back to its session issuer. Daily chips are never touched. A finished or cancelled tournament has nothing left to do (its
+   *  result and the table-chip reset were saved in one transaction). Escrow accounts left by builds from before the table-chips-only change are only logged, never credited to anyone. */
   private recoverSitGos() {
     for (const { tableId, state } of this.store.activeSitgos()) {
       try {
-        if (state.status === 'finished') {
-          this.store.tx(() => {
-            this.sngPayState(tableId, state, () => this.resetAllSeats(tableId));
-            this.store.clearSeats(tableId);
-          });
-          continue;
-        }
         this.store.tx(() => {
-          for (const e of state.entrants) this.wallet.sngRefund(escrowId(tableId), tableId, e.playerId, state.entry);
           this.resetAllSeats(tableId);
           this.store.clearSeats(tableId);
           state.status = 'cancelled';
           this.store.saveSitgo(tableId, state);
         });
       } catch (e) {
-        // Fail closed: nothing moved (the transaction rolled back); the escrow stays held for a person to look at.
+        // Fail closed: nothing moved (the transaction rolled back); the table stays as it is for a person to look at.
         this.opts.log('sit and go recovery refused', tableId, e);
       }
     }
+    for (const a of this.store.all<{ id: string; balance: number }>("SELECT id, balance FROM accounts WHERE id LIKE ? AND balance <> 0", LEGACY_ESCROW_PREFIX + '%'))
+      this.opts.log('sit and go: old escrow account left untouched (no daily chips are moved by this build)', a.id, a.balance);
   }
 
   /** Every room-chip seat account of a table (any session) back to its issuer. */
@@ -882,9 +874,10 @@ export class GameServer {
 
   /** After each hand: players at 0 chips are out (places recorded); one player left ends the tournament. Two end rules
    *  stop a Sit & Go that would otherwise never end (SITGO-SPEC SNG-F8 / SNG-F9):
-   *  - SNG_IDLE_HANDS hands in a row with no player acting themselves: cancelled, every entry returned from the escrow;
-   *  - the last level has run SNG_OVERTIME_LEVELS level lengths: places by chip count, paid by the normal prize table.
-   *  The end is saved and paid in ONE database transaction: either all of it happens or none of it (then a restart refunds). */
+   *  - SNG_IDLE_HANDS hands in a row with no player acting themselves: cancelled;
+   *  - the last level has run SNG_OVERTIME_LEVELS level lengths: places by table-chip count.
+   *  The end is saved and the table chips are reset in ONE database transaction: either all of it happens or none of it (then a restart
+   *  closes the tournament as cancelled). Only table (SESSION) chips are involved: no daily chip balance is read, debited or credited. */
   private sngAfterHand(room: Room) {
     const cur = room.sng!;
     if (cur.status !== 'running') return;
@@ -899,7 +892,7 @@ export class GameServer {
       if (s && s.playerId === pid && s.stack === 0 && !sng.finish.some((f) => f.playerId === pid)) busted.push({ playerId: pid, start: rec.players.find((p) => p.seat === seat)!.start, seat });
     }
     const name = (pid: string) => sng.entrants.find((e) => e.playerId === pid)?.name ?? '?';
-    for (const p of assignPlaces(alive + busted.length, busted)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place, prize: 0, clipped: 0 });
+    for (const p of assignPlaces(alive + busted.length, busted)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place });
     sng.idleHands = room.sngActed ? 0 : (sng.idleHands ?? 0) + 1;
     const overtimeOver = typeof sng.endsAt === 'number' && sng.endsAt > 0 && this.now() >= sng.endsAt;
     const end: SngState['endReason'] | null = alive <= 1 ? 'lastPlayer' : sng.idleHands >= SNG_IDLE_HANDS ? 'idle' : overtimeOver ? 'timeCap' : null;
@@ -910,22 +903,22 @@ export class GameServer {
     }
     if (end === 'idle') return this.sngCancelRunning(room, sng);
     // Places for the players still in: the last one standing is 1st; at the overtime cap, by chip count.
-    for (const p of rankByChips(aliveSeats)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place, prize: 0, clipped: 0 });
+    for (const p of rankByChips(aliveSeats)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place });
     sng.status = 'finished';
     sng.endReason = end;
     try {
       this.store.tx(() => {
         this.store.saveSitgo(room.id, sng);
-        this.sngPayState(room.id, sng, () => {
+        this.sngSettleState(room.id, sng, () => {
           for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
         });
         this.store.clearSeats(room.id);
       });
     } catch (e) {
-      // Nothing was saved or paid (one transaction). Stop dealing; the saved state is still 'running', so the next server
-      // start returns every entry from the escrow (SNG-E6). Fail closed: no chips move twice.
-      this.opts.log('sit and go payout failed', room.id, e);
-      this.sngPause(room, 'payout');
+      // Nothing was saved (one transaction). Stop dealing; the saved state is still 'running', so the next server
+      // start closes it as cancelled (SNG-E6). Fail closed: the result is only ever recorded once and complete.
+      this.opts.log('sit and go finish failed', room.id, e);
+      this.sngPause(room, 'finish');
       return;
     }
     room.sng = sng;
@@ -933,16 +926,12 @@ export class GameServer {
     for (const e of sng.entrants) this.sendMe(e.playerId);
   }
 
-  /** Cancel a running Sit & Go (SNG-F8, nobody plays): every entry returned from the escrow (capped like every credit),
-   *  session chips reset, state saved, all in one transaction. */
+  /** Cancel a running Sit & Go (SNG-F8, nobody plays): session chips reset, state saved, all in one transaction. No daily chips move. */
   private sngCancelRunning(room: Room, sng: SngState) {
     sng.status = 'cancelled';
     sng.endReason = 'idle';
-    const escrow = escrowId(room.id);
     try {
       this.store.tx(() => {
-        for (const e of sng.entrants) this.wallet.sngRefund(escrow, room.id, e.playerId, sng.entry);
-        if (this.wallet.balance(escrow) !== 0) throw new WalletError('escrowNotEmpty');
         for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
         this.store.clearSeats(room.id);
         this.store.saveSitgo(room.id, sng);
@@ -957,13 +946,12 @@ export class GameServer {
     for (const e of sng.entrants) this.sendMe(e.playerId);
   }
 
-  /** The end of a Sit & Go failed (rolled back, nothing paid or refunded): stop dealing, keep the escrow as it is, log it, and tell
-   *  every entrant (and anyone watching) that the tournament is paused and their entry chips are safe until the restart. */
-  private sngPause(room: Room, what: 'payout' | 'cancel') {
+  /** The end of a Sit & Go failed (rolled back, nothing saved): stop dealing, log it, and tell every entrant (and anyone watching)
+   *  that the tournament is paused. Daily chips were never involved. The next server start closes it as cancelled. */
+  private sngPause(room: Room, what: 'finish' | 'cancel') {
     this.sngStop(room);
     room.sngPaused = true;
-    const escrow = escrowId(room.id);
-    this.opts.log('sit and go paused', room.id, { what, escrow: this.wallet.balance(escrow), entrants: room.sng?.entrants.length ?? 0, note: 'entries stay in the escrow; the next server start returns them' });
+    this.opts.log('sit and go paused', room.id, { what, entrants: room.sng?.entrants.length ?? 0, note: 'no daily chips involved; the next server start closes it as cancelled' });
     const ids = new Set((room.sng?.entrants ?? []).map((e) => e.playerId));
     for (const c of this.conns) if (c.playerId && (ids.has(c.playerId) || room.conns.has(c))) c.send({ t: 'notice', code: 'sngPaused' });
     this.broadcast(room);
@@ -975,51 +963,33 @@ export class GameServer {
     room.running = false;
   }
 
-  /** Pays the fixed prize table from the tournament escrow, once. Session chips are reset. Public so tests can try to repeat it. */
-  sngPayout(room: Room) {
+  /** Records the result of a finished Sit & Go and resets its table chips. Public so tests can try to repeat it (a repeat is harmless: the
+   *  reset is idempotent and there is nothing to pay). */
+  sngSettle(room: Room) {
     const sng = room.sng;
     if (!sng) throw new WalletError('notFinished');
     this.store.tx(() => {
-      this.sngPayState(room.id, sng, () => {
+      this.sngSettleState(room.id, sng, () => {
         for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
       });
       this.store.clearSeats(room.id);
     });
   }
 
-  /** The payout itself (call inside a transaction). Idempotent: refuses a second run, and a tournament whose payout is
-   *  already in the ledger is only marked paid (when its escrow is empty), never paid again. Fails closed on any odd state. */
-  private sngPayState(tableId: string, sng: SngState, resetSeats: () => void) {
+  /** Checks a finished state. Fails closed on any odd state: not finished, finishers and entrants not the same set, places not exactly 1..N,
+   *  a finisher who is not an entrant of THIS tournament (Paul r1 hardening). Nothing is recorded unless the whole result is sound. */
+  private sngCheckFinish(sng: SngState) {
     if (sng.status !== 'finished' || !Array.isArray(sng.finish) || !Array.isArray(sng.entrants) || sng.finish.length !== sng.entrants.length) throw new WalletError('notFinished');
-    if (sng.paid) throw new WalletError('alreadyPaid');
     const places = sng.finish.map((f) => f.place).sort((x, y) => x - y);
     if (places.some((p, i) => p !== i + 1) || new Set(sng.finish.map((f) => f.playerId)).size !== sng.finish.length) throw new WalletError('badPlaces');
-    // every finisher must be an entrant of THIS tournament (Paul r1 hardening): a place for anyone else fails closed, nothing is paid
     const entrantIds = new Set(sng.entrants.map((e) => e.playerId));
     if (entrantIds.size !== sng.entrants.length || sng.finish.some((f) => typeof f.playerId !== 'string' || !entrantIds.has(f.playerId))) throw new WalletError('badPlaces');
-    const escrow = escrowId(tableId);
-    const ref = sngPayRef(tableId);
-    const already = this.store.get<{ n: number }>("SELECT COUNT(*) AS n FROM ledger_tx WHERE ref = ? AND kind IN ('sngPrize','sngClip')", ref);
-    if (Number(already?.n ?? 0) > 0) {
-      if (this.wallet.balance(escrow) !== 0) throw new WalletError('partialPayout');
-      for (const f of sng.finish) {
-        const rows = this.store.all<{ reason: string; delta: number }>(
-          "SELECT t.reason, e.delta FROM ledger_tx t JOIN ledger_entries e ON e.tx_id = t.id WHERE t.ref = ? AND t.kind = 'sngPrize' AND e.account_id = ?", ref, walletId(f.playerId));
-        f.prize = rows.reduce((a, r) => a + Number(r.delta), 0);
-      }
-    } else {
-      const prizes = prizeAmounts(sng.entrants.length, sng.entry);
-      const byPlace = [...sng.finish].sort((a, b) => a.place - b.place);
-      prizes.forEach((amount, i) => {
-        const f = byPlace[i];
-        const r = this.wallet.payFromEscrow(escrow, ref, f.playerId, amount);
-        f.prize = r.credited;
-        f.clipped = r.clipped;
-      });
-      if (this.wallet.balance(escrow) !== 0) throw new WalletError('escrowNotEmpty');
-    }
+  }
+
+  /** The end of a finished Sit & Go (call inside a transaction): validate, reset the table chips (SESSION only), save. */
+  private sngSettleState(tableId: string, sng: SngState, resetSeats: () => void) {
+    this.sngCheckFinish(sng);
     resetSeats();
-    sng.paid = true;
     this.store.saveSitgo(tableId, sng);
   }
 

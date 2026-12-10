@@ -1,6 +1,6 @@
 // Input validation for everything a client can send. Anything unexpected is rejected.
 import { ActionType } from './engine/hand.ts';
-import { isEntry, isSngSeats } from '../shared/sitgo.ts';
+import { isSngSeats } from '../shared/sitgo.ts';
 import { hasBadWord } from '../shared/filter.ts';
 import { CLIENT_SEED_RE } from '../shared/fairness.ts';
 
@@ -43,7 +43,7 @@ export type ClientMsg =
   | { t: 'signup'; name: string }
   | { t: 'rename'; name: string }
   | { t: 'createTable'; name: string; settings: unknown }
-  | { t: 'createSitGo'; name: string; seats: number; entry: number }
+  | { t: 'createSitGo'; name: string; seats: number }
   | { t: 'openTable'; id: string }
   | { t: 'useInvite'; token?: string; code?: string }
   | { t: 'leaveTable' }
@@ -101,9 +101,9 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'createTable':
       return typeof o.name === 'string' && o.name.length <= 64 ? { t: 'createTable', name: o.name, settings: o.settings } : null;
     case 'createSitGo':
-      // Only name, seats and entry. No level length, stack, prize or blind field exists: those are fixed server-side.
-      return typeof o.name === 'string' && o.name.length <= 64 && isSngSeats(o.seats) && isEntry(o.entry) && Object.keys(o).length === 4
-        ? { t: 'createSitGo', name: o.name, seats: o.seats, entry: o.entry }
+      // Only name and seats. No entry, stake, level length, stack, prize or blind field exists: nothing is staked and the rest is fixed server-side.
+      return typeof o.name === 'string' && o.name.length <= 64 && isSngSeats(o.seats) && Object.keys(o).length === 3
+        ? { t: 'createSitGo', name: o.name, seats: o.seats }
         : null;
     case 'settings':
       return { t: 'settings', settings: o.settings };
