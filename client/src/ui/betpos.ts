@@ -19,7 +19,7 @@ export function ringFor(k: number, m: number, seated: boolean, portrait: boolean
 /** iPad, 8-9 players. Anchor (x%, y% of the stage) of each opponent seat, in ring order from the one next to you on the left; a seat is about
  *  128 x 186 px and is drawn 62% above its anchor. They are placed so that no seat touches another, the board, the pot or your cards at
  *  1194 x 834 with the action bar up (the shortest stage); `T` is the seat at the top centre, used when there are 7 opponents. */
-const DENSE: Record<string, [number, number]> = { s1: [17, 82], s2: [6.5, 66], s3: [11, 30], s4: [30, 20], T: [50, 20], s5: [70, 20], s6: [89, 30], s7: [93.5, 66], s8: [83, 82] };
+const DENSE: Record<string, [number, number]> = { s1: [20, 82], s2: [6.5, 66], s3: [11, 26], s4: [33, 20], T: [50, 20], s5: [67, 20], s6: [89, 26], s7: [93.5, 66], s8: [80, 82] };
 const DENSE_ORDER: Record<number, string[]> = {
   8: ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'],
   7: ['s1', 's2', 's3', 'T', 's6', 's7', 's8'],
@@ -59,7 +59,8 @@ export function seatPos(k: number, m: number, portrait: boolean, special = true)
   const x = portrait ? Math.max(24, Math.min(76, x0)) : x0;
   const y = 50 + ry * Math.sin(a);
   // a seat is drawn 62% of its height above its anchor: keep the anchor low enough that the top of the seat stays below the top bar
-  const minTop = Math.round((portrait ? 164 : 186) * 0.62) + 2;
+  // seat height: was 164 / 186; +5 on iPad (the --seat-* clearance tokens in app.css); phone tuned with the same tokens
+  const minTop = Math.round((portrait ? 164 : 191) * 0.62) + 2;
   return { x, y, style: { left: x + '%', top: `max(${y}%, ${minTop}px)` } as Record<string, string>, compact: false, dense: false };
 }
 

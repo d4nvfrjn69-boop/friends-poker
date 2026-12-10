@@ -686,3 +686,62 @@ function paintsSomething(e: Element) {
   }
   return problems;
 }
+
+/** Gork's review of the polish 0920 shots (Dec 10): ENFORCED clearance rules, measured on the PAINTED boxes (the neon win ring of a tag or
+ *  card reaches 6 px past its box: ::after inset -1 px + 5 px spread; the gold best-cards ring of .card.hi reaches 3 px):
+ *  (the ring sizes are read from the computed styles, see ring() below)
+ *  1) FACE: no card (hole, revealed, board) covers any face: the face/head area of a portrait is its box minus 20% on each side, from the top
+ *     down to FACE_BOTTOM of its height (the art is bottom-aligned, so the chin of the lowest-drawn face sits above that line).
+ *  2) BADGE: a status badge (ALL-IN etc.) never overlaps any name tag and keeps TAG_CLEAR px from it (its own tag too).
+ *  3) CARD-TAG: a card keeps TAG_CLEAR px from every name tag.
+ *  Runs on ONE page at its current viewport. Returns the problems (the caller asserts). */
+export const FACE_BOTTOM = 0.85;
+export const TAG_CLEAR = 3;
+export async function tagClearanceProblems(page: Page, state: string): Promise<string[]> {
+  await waitForFiniteAnimations(page);
+  const vp = page.viewportSize()!;
+  const tag = `${state} ${vp.width}x${vp.height}`;
+  const d = await page.evaluate(([faceBottom]) => {
+    const vis = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0 && r.height > 0 && !el.closest('.bet-ghost');
+    };
+    const who = (el: Element) => {
+      const seat = el.closest('.seat');
+      if (seat) return (seat.querySelector('.tag') as HTMLElement | null)?.dataset.name ?? 'seat';
+      if (el.closest('.hero-tag, .hero-cards, .hero')) return 'hero';
+      if (el.closest('.board')) return 'board';
+      return '?';
+    };
+    // how far a ring paints past the box: the solid (unblurred) spread of the element's own box-shadow and of its ::after ring (plus the
+    // ::after's negative inset). Blurred glows are not counted. E.g. the neon ring: inset -1 px + 5 px spread = 6 px; .card.hi: 3 px.
+    const spread = (sh: string) => Math.max(0, ...(sh === 'none' ? [] : sh.split(/,(?![^(]*\))/).filter((x) => !/inset/.test(x)).map((x) => {
+      const n = (x.replace(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+\b(?!\()/gi, ' ').match(/-?[\d.]+(?=px)|\b0\b/g) ?? []).map(Number);
+      return n.length >= 4 && n[2] === 0 ? n[3] : 0; // offset-x offset-y blur spread: only an unblurred spread is a solid ring
+    })));
+    const ring = (el: Element) => {
+      const own = spread(getComputedStyle(el).boxShadow);
+      const a = getComputedStyle(el, '::after');
+      const after = a.content && a.content !== 'none' && a.position === 'absolute' ? spread(a.boxShadow) + Math.max(0, -parseFloat(a.top) || 0) : 0;
+      return Math.max(own, after);
+    };
+    const box = (el: Element, grow = 0) => { const r = el.getBoundingClientRect(); return { x: r.left - grow, y: r.top - grow, r: r.right + grow, b: r.bottom + grow }; };
+    const faces = [...document.querySelectorAll('.seat .bust')].filter(vis).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { who: who(el), x: r.left + r.width * 0.2, r: r.right - r.width * 0.2, y: r.top, b: r.top + r.height * (faceBottom as number) };
+    });
+    const cards = [...document.querySelectorAll('.card')].filter((el) => vis(el) && !el.classList.contains('slot')).map((el) => ({ who: who(el), text: el.getAttribute('data-card') ?? 'back', ...box(el, ring(el)) }));
+    const tags = [...document.querySelectorAll('.seat > .tag, .hero-tag > .tag')].filter(vis).map((el) => ({ who: who(el), ...box(el, ring(el)) }));
+    const badges = [...document.querySelectorAll('.tag-status')].filter(vis).map((el) => ({ who: who(el), text: (el.textContent ?? '').trim(), ...box(el) }));
+    return { faces, cards, tags, badges };
+  }, [FACE_BOTTOM]);
+  const hit = (a: { x: number; y: number; r: number; b: number }, b: { x: number; y: number; r: number; b: number }, gap = 0) => a.x < b.r + gap && b.x < a.r + gap && a.y < b.b + gap && b.y < a.b + gap;
+  const gapOf = (a: { x: number; y: number; r: number; b: number }, b: { x: number; y: number; r: number; b: number }) => Math.max(b.x - a.r, a.x - b.r, b.y - a.b, a.y - b.b);
+  const problems: string[] = [];
+  for (const f of d.faces) for (const c of d.cards) if (hit(c, f)) problems.push(`${tag}: card ${c.text || '?'} of ${c.who} covers the face of ${f.who} (card painted top ${Math.round(c.y)}, face area ends ${Math.round(f.b)})`);
+  for (const b of d.badges) for (const t of d.tags) if (hit(b, t, TAG_CLEAR)) problems.push(`${tag}: badge "${b.text}" of ${b.who} ${hit(b, t) ? 'overlaps' : 'is closer than ' + TAG_CLEAR + ' px to'} the name tag of ${t.who} (gap ${gapOf(b, t).toFixed(1)} px)`);
+  for (const c of d.cards) for (const t of d.tags) if (hit(c, t, TAG_CLEAR)) problems.push(`${tag}: card ${c.text || '?'} of ${c.who} ${hit(c, t) ? 'overlaps' : 'is closer than ' + TAG_CLEAR + ' px to'} the name tag of ${t.who} (gap ${gapOf(c, t).toFixed(1)} px)`);
+  layoutReport.push({ state: `clearance ${state}`, size: `${vp.width}x${vp.height}`, elements: d.faces.length + d.cards.length + d.tags.length + d.badges.length, overlaps: problems, boxes: [] });
+  return problems;
+}

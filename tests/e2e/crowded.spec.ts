@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeTable, resultTable, showdownAll } from './fake-table.ts';
 import { openMocked } from './mock-ws.ts';
-import { crowdedProblems, statusBadgeProblems } from './layout.ts';
+import { crowdedProblems, statusBadgeProblems, tagClearanceProblems } from './layout.ts';
 
 // Every test makes its own contexts with browser.newContext (a mocked socket page each). Playwright only closes them when the worker
 // ends, so ~60 open pages kept animating and starved the later tests (loop 2357, load 100). Close them after each test.
@@ -183,6 +183,31 @@ for (const vp of [{ width: 1194, height: 834 }]) {
       const p = [...(await statusBadgeProblems(page, `${n} all-in seats`)), ...(await crowdedProblems(page, `${n} all-in seats`))];
       console.log(`STATUS-BADGES ${n} all-in seats ${vp.width}x${vp.height}: ${badges} badges, ${p.length} problems`);
       expect(p, `status badges ${n} all-in seats ${vp.width}x${vp.height}`).toEqual([]);
+    });
+  }
+}
+
+// Gork's review of the polish 0920 shots (Dec 10), ENFORCED at both sizes: revealed cards never cover a face; an ALL-IN badge never
+// overlaps any name tag (the hero's included); cards and badges keep TAG_CLEAR px from every name tag. States: showdown with the win-flash
+// ring (every hand face up, two winners) and every seat all-in (every seat shows the ALL-IN badge).
+for (const vp of SIZES) {
+  for (const n of [2, 3, 6, 8, 9]) {
+    test(`clearance: ${n} seats, ${vp.width}x${vp.height}: no card on a face, no badge or card on a name tag (showdown ring, all-in)`, async ({ browser }) => {
+      const { page, show } = await openMocked(browser, false);
+      await page.setViewportSize(vp);
+      const problems: string[] = [];
+      show(fakeTable(n, WIDE, true));
+      await expect(page.locator('.tag-status.allin')).toHaveCount(n);
+      await page.waitForTimeout(600);
+      problems.push(...(await tagClearanceProblems(page, `${n} all-in seats`)));
+      show(fakeTable(n, 0, false));
+      await page.waitForTimeout(300);
+      show(showdownAll(n));
+      await expect(page.locator('.tag.neon').first()).toBeVisible();
+      await page.waitForTimeout(1700); // the pulse (1.5 s) has ended: the ring is at rest
+      problems.push(...(await tagClearanceProblems(page, `${n} seats showdown+ring`)));
+      console.log(`CLEARANCE ${n} seats ${vp.width}x${vp.height}: ${problems.length} problems`);
+      expect(problems, `clearance ${n} seats ${vp.width}x${vp.height}`).toEqual([]);
     });
   }
 }

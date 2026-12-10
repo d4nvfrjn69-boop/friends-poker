@@ -573,3 +573,45 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.dense[data-ring='8'] .seat.top.side-right > .tag > .tag-status { top: 50%; bottom: auto; left: calc(100% + 4px); right: auto; transform: translateY(-50%); }
 /* Hero name tag: same, the ALL-IN badge sat 8 px into the top of the hero name pill (iPad 1194x834, 9 all-in). */
 .hero-tag > .tag > .tag-status { top: -24px; }
+
+/* ---- Clearance fixes (Gork's review of the polish 0920 shots, Dec 10; ENFORCED by tagClearanceProblems in tests/e2e/layout.ts) ----
+   Tokens, so the card-anim merge can re-tune them in one place. The neon win ring reaches 6 px past a tag or card, so clearances are
+   counted from the painted ring, not the box.
+   --seat-cards-overlap: how far an opponent's hole cards may go up into the portrait (was 18 px: on a low-drawn face the cards
+     covered the mouth and chin; the face area is the top 85% of the portrait).
+   --seat-tag-gap: space between an opponent's hole cards and the name tag (was 4 px: the rings of a winner's cards and tag touched).
+   --badge-clear: space between an ALL-IN badge and the painted edge of any name tag. */
+:root { --seat-cards-overlap: 8px; --seat-tag-gap: 11px; --badge-clear: 4px; --neon-reach: 6px; --seat-neon-reach: 4px; --hero-cards-shift: 14px; --seat-bust: 84px; --seat-bust-phone: 72px; }
+.table-screen.portrait { --seat-cards-overlap: 6px; }
+.seat-cards { margin-top: calc(-1 * var(--seat-cards-overlap)); }
+.seat > .tag { margin-top: var(--seat-tag-gap); padding-top: 4px; padding-bottom: 4px; }
+/* Portraits a little smaller (96 -> 88 iPad, 84 -> 78 phone) so the seat is no taller than before with the new clearances. */
+.table-screen.landscape .bust { width: var(--seat-bust); height: var(--seat-bust); }
+.table-screen.portrait .bust { width: var(--seat-bust-phone); height: var(--seat-bust-phone); }
+/* Opponent seats: thinner neon win ring (1 px white + 3 px pink, was 2 + 5; reach 4 px) so the rings of a winner's cards and tag keep a gap. */
+.seat > .tag.neon::after, .seat .card.neon::after { box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--accent), 0 0 14px 4px rgba(255, 63, 174, .55), 0 0 26px rgba(58, 209, 255, .4); }
+/* Hero ALL-IN badge: above the hero tag, clear of its painted edge (top was -24 px: the badge sat on the neon ring at the tag's top-right). */
+.hero-tag > .tag > .tag-status { top: auto; bottom: calc(100% + var(--badge-clear)); }
+.hero-tag > .tag.neon > .tag-status { bottom: calc(100% + var(--neon-reach) + var(--badge-clear)); }
+/* iPad 2-7 players: the hero badge goes beside your tag on its inner (left) side, vertically centred: above it, it hit the name tag of the
+   lower-right seat (6 players, action bar up). There is room between your cards and your tag. */
+.table-screen.landscape:not(.dense) .hero-tag > .tag > .tag-status { top: 50%; bottom: auto; left: auto; right: calc(100% + var(--badge-clear)); transform: translateY(-50%); }
+.table-screen.landscape:not(.dense) .hero-tag > .tag.neon > .tag-status { bottom: auto; right: calc(100% + var(--neon-reach) + var(--badge-clear)); }
+/* iPad 8-9 players: the badge under the name tag gets the same clearance. */
+.table-screen.dense .seat > .tag > .tag-status, .table-screen.dense .seat.side-left > .tag > .tag-status, .table-screen.dense .seat.side-right > .tag > .tag-status { top: calc(100% + var(--badge-clear)); }
+.table-screen.dense .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
+/* Phone, 2-5 players: the badge sat INSIDE the tag on the name line. It now goes under the tag at its right end; the all-in odds pill
+   moves to the left end under the tag so the two sit side by side. */
+.table-screen.portrait:not(.compact) .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); right: 4px; }
+.table-screen.portrait:not(.compact) .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
+.table-screen.portrait:not(.compact) .seat > .tag:has(> .tag-status) > .odds { left: 4px; transform: none; }
+/* Phone: your hole cards move a little left so they clear your name tag (and its ring at showdown) in the right-hand column. */
+.table-screen.portrait .hero-cards { left: calc(38% - var(--hero-cards-shift)); }
+/* Compact phone (6-9 players): tiny cards and a 16 px tag, so the neon ring is thinner there (1 px white + 2 px pink, was 2 + 5), and the
+   cards row, the tag and the badge row under it get a few px of clearance. */
+.table-screen.compact { --seat-neon-reach: 3px; }
+.table-screen.compact .tag.neon::after, .table-screen.compact .card.neon::after { box-shadow: 0 0 0 1px #fff, 0 0 0 2px var(--accent), 0 0 10px 3px rgba(255, 63, 174, .55); }
+.table-screen.compact .seat:not(.empty) { row-gap: 9px; padding-bottom: 24px; }
+.table-screen.compact .seat > .tag { margin-top: 0; }
+.table-screen.compact .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); }
+.table-screen.compact .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
