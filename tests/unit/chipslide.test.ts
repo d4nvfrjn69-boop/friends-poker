@@ -43,4 +43,12 @@ describe('chip slide: what happens to the bets when a round ends', () => {
     const shrunk = customTable([500, 300], []);
     expect(g(a, shrunk)).toEqual([]);
   });
+  it('stale field: returned from the previous round is not used on the next round\'s sweep', () => {
+    const a = customTable([1000, 300], [1]); // preflop bets
+    // the server still carries the flop round's tag (or no tag at all): not the round that just ended -> no animation
+    expect(g(a, customTable([1000, 300], [1], 'over', { 0: 700 }, 'flop'))).toEqual([]);
+    expect(g(a, customTable([1000, 300], [1], 'over', { 0: 700 }, null))).toEqual([]);
+    // the same field with the right tag is used
+    expect(g(a, customTable([1000, 300], [1], 'over', { 0: 700 }, 'preflop'))).toEqual(['0:700:seat', '0:300:pot', '1:300:pot']);
+  });
 });
