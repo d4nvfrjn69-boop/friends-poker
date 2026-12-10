@@ -28,7 +28,8 @@ function expected(n: number, kind: Kind) {
   switch (kind) {
     case 'hero': return { seats: [0], cards: ['As', 'Kd', 'Th', 'Js', 'Qs'] };
     case 'opp': return { seats: [opp], cards: ['Ah', 'Kh', 'Th', 'Js', 'Qs'] };
-    case 'split': return { seats: [0, opp], cards: ['Ah', 'Kd', 'Qs', 'Jc', 'Ts'] }; // the board plays: the five board cards, no hole card
+    // split board 4c 5d 6h 9s Kd (fixture fix 5dd2d28): the winners' straight 4-8 = board 4c 5d 6h + hero 7s 8s + opp 7h 8d
+    case 'split': return { seats: [0, opp], cards: ['4c', '5d', '6h', '7h', '7s', '8d', '8s'] };
     case 'fold': return { seats: [0], cards: [] as string[] }; // fold-win: the seat only, no card
   }
 }
