@@ -6,10 +6,11 @@
 // The uncalled-return test ends the hand (fold-win) with one bet that nobody called: that part slides back to the player's own
 // stack, the called part slides to the pot.
 // The slide is paused by an in-page MutationObserver the moment the first ghost appears, so the assertions never race the 380 ms.
-import { test, expect, type Page, type Browser } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeTable, customTable } from './fake-table.ts';
+import { openMocked } from './mock-ws.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -23,27 +24,6 @@ const CASES = [
 
 type R = { x: number; y: number; w: number; h: number };
 const center = (r: R) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-
-async function openMocked(browser: Browser, reducedMotion: boolean) {
-  const ctx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
-  await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
-  const page = await ctx.newPage();
-  let current: unknown = null;
-  let sock: { send: (m: string) => void } | null = null;
-  const show = (table: unknown) => { current = table; sock?.send(JSON.stringify({ t: 'table', table })); };
-  await page.routeWebSocket(/\/ws$/, (ws) => {
-    sock = ws;
-    ws.onMessage((raw) => {
-      const m = JSON.parse(String(raw));
-      if (m.t === 'hello') {
-        ws.send(JSON.stringify({ t: 'me', me: { id: 'p0', name: 'Ace', chips: 10000, canClaim: false, tables: [], locker: { owned: [], equipped: {} } } }));
-        if (current) show(current);
-      } else if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong' }));
-    });
-  });
-  await page.goto('/t/ABCDEFGHIJKLMNOP');
-  return { page, show };
-}
 
 const rects = (page: Page, sel: string) =>
   page.evaluate((q) => [...document.querySelectorAll(q)].map((e) => { const r = e.getBoundingClientRect(); return { id: (e as HTMLElement).dataset.testid ?? '', x: r.left, y: r.top, w: r.width, h: r.height }; }), sel);

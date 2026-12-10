@@ -67,3 +67,66 @@ export function customTable(committed: number[], folded: number[], settled: fals
   }
   return v;
 }
+
+/** A finished hand (result showing), for the neon win flash tests. Same shape as the server's view after a hand ends.
+ *  kind: 'hero' = the hero wins a showdown with a straight (opponent shown, loses with a pair)
+ *        'opp'  = the opponent at seat 3 (or seat 1 heads-up) wins and the hero loses
+ *        'split'= the board plays for both the hero and that opponent: split pot, two winners
+ *        'fold' = every opponent folded, the hero wins: no cards are shown, no best cards. */
+export function resultTable(n: number, kind: 'hero' | 'opp' | 'split' | 'fold') {
+  const v = fakeTable(n, 0, false, false) as any;
+  const opp = n === 2 ? 1 : 3;
+  const pot = 2400;
+  v.seats.forEach((s: any, i: number) => {
+    s.committed = 0;
+    s.lastAction = null;
+    s.isTurn = false;
+    s.allIn = i === 0;
+    const shown = kind !== 'fold' && (i === 0 || i === opp);
+    if (i !== 0 && !shown) {
+      s.folded = true;
+      s.inHand = false;
+      s.hasCards = false;
+      s.cards = null;
+    }
+  });
+  const hero = v.seats[0], o = v.seats[opp];
+  let board = ['2c', '7d', 'Th', 'Js', 'Qs'];
+  let winners = [0];
+  if (kind === 'hero') {
+    hero.cards = ['As', 'Kd']; hero.bestKey = 'straight'; hero.bestCards = ['As', 'Kd', 'Qs', 'Js', 'Th'];
+    o.cards = ['9c', '9d']; o.bestKey = 'pair'; o.bestCards = ['9c', '9d', 'Qs', 'Js', 'Th'];
+  } else if (kind === 'opp') {
+    winners = [opp];
+    hero.cards = ['3c', '4d']; hero.bestKey = 'highCard'; hero.bestCards = ['Qs', 'Js', 'Th', '7d', '4d'];
+    o.cards = ['Ah', 'Kh']; o.bestKey = 'straight'; o.bestCards = ['Ah', 'Kh', 'Qs', 'Js', 'Th'];
+  } else if (kind === 'split') {
+    board = ['Ah', 'Kd', 'Qs', 'Jc', 'Ts'];
+    winners = [0, opp];
+    hero.cards = ['2c', '3d']; hero.bestKey = 'straight'; hero.bestCards = board.slice();
+    o.cards = ['4c', '5d']; o.bestKey = 'straight'; o.bestCards = board.slice();
+  } else {
+    board = ['2c', '7d', 'Th'];
+    hero.cards = ['As', 'Kd'];
+  }
+  for (const w of winners) v.seats[w].won = kind === 'split' ? pot / 2 : pot;
+  // the dealer button sits on a seat whose cards are shown (hero heads-up, the shown opponent at 6 seats). A button on a FOLDED seat
+  // (no hole cards drawn) overlaps its neighbour's avatar / the board in this layout even without the flash: see the report.
+  v.button = n === 2 ? 0 : opp;
+  v.sb = v.button;
+  v.bb = (v.button + 1) % n;
+  v.hand.street = 'complete';
+  v.hand.live = false;
+  v.hand.board = board;
+  v.hand.pot = 0;
+  v.hand.potTotal = pot;
+  v.hand.toAct = null;
+  v.hand.returned = {};
+  v.hand.returnedStreet = null;
+  v.me.legal = null;
+  v.result = {
+    byFold: kind === 'fold',
+    pots: [{ amount: pot, winners, handKey: kind === 'fold' ? null : kind === 'opp' ? 'straight' : kind === 'split' ? 'straight' : 'straight', uncalled: false }],
+  };
+  return v;
+}
