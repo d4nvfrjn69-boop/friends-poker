@@ -46,3 +46,22 @@ export function betStyle(k: number, n: number, portrait: boolean): Record<string
   if (!portrait && y < 35) y = Math.min(y, 26);
   return rightEdge ? { right: '2%', top: y + '%' } : { left: x + '%', top: y + '%' };
 }
+/** The bet pills the table shows for this view: seat, amount and position, in the same ring order as the render. */
+export function betSlots(t: any, portrait: boolean): { seat: number; committed: number; style: Record<string, string> }[] {
+  const n = t.seats.length;
+  const seated = t.me.seat >= 0;
+  const base = seated ? t.me.seat : 0;
+  const order: number[] = [];
+  for (let d = 0; d < n; d++) {
+    const i = (base + d) % n;
+    if (!seated || t.seats[i]) order.push(i);
+  }
+  const m = Math.max(order.length, 2);
+  const out: { seat: number; committed: number; style: Record<string, string> }[] = [];
+  order.forEach((i, k) => {
+    const s = t.seats[i];
+    if (!s || !s.committed) return;
+    out.push({ seat: s.seat, committed: s.committed, style: betStyle(seated && i === t.me.seat ? 0 : k, m, portrait) });
+  });
+  return out;
+}
