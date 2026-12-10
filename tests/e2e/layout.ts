@@ -470,6 +470,81 @@ export async function crowdedProblems(page: Page, state: string): Promise<string
     else if (a.kind !== 'action' && a.kind !== 'chat-button' && a.y < top) problems.push(`${tag}: ${a.name} is under the top bar`);
     else if (['bet', 'tag', 'opp-avatar', 'opp-cards', 'dealer', 'status', 'odds', 'won', 'opp-won'].includes(a.kind) && a.b > bottom) problems.push(`${tag}: ${a.name} is under the action bar`);
   }
+  problems.push(...(await ownershipProblems(page, state)));
   layoutReport.push({ state: `${state} crowded`, size: `${vp.width}x${vp.height}`, elements: boxes.length, overlaps: problems, boxes: boxes.map((b) => ({ name: b.name, x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), b: Math.round(b.b) })) });
+  return problems;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Bet-pill ownership (DPSE-37 follow-up). A bet pill (or a chip-slide ghost at its start) must belong, visibly, to its own seat:
+//  (1) every layout: of all the seats on the table (opponents' seat boxes and the hero's cards + tag), the one whose centre is nearest to
+//      the pill's centre must be the pill's own seat;
+//  (2) phone compact layout, column seats: the pill's vertical centre is inside its own seat box's vertical span, and the pill is on the
+//      inner side of that seat (left column: pill to the right of the seat; right column: pill to the left).
+// No slack. The hero's pill is not a column seat.
+// ---------------------------------------------------------------------------------------------------------------------------------
+type OSeat = { id: string; x: number; y: number; r: number; b: number; col: '' | 'left' | 'right' };
+type OPill = { id: string; x: number; y: number; r: number; b: number };
+
+async function collectOwnership(page: Page): Promise<{ seats: OSeat[]; pills: OPill[]; compact: boolean }> {
+  return page.evaluate(() => {
+    const vis = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0 && r.height > 0;
+    };
+    const seats: OSeat[] = [];
+    const idOf = (el: Element) => el.querySelector('[data-testid^="seat-"][data-name]')?.getAttribute('data-testid') ?? '';
+    document.querySelectorAll('.seat:not(.empty)').forEach((s) => {
+      if (!vis(s)) return;
+      const q = s.getBoundingClientRect();
+      const col = s.classList.contains('compact') ? (s.classList.contains('side-left') ? 'left' : s.classList.contains('side-right') ? 'right' : '') : '';
+      seats.push({ id: idOf(s), x: q.left, y: q.top, r: q.right, b: q.bottom, col });
+    });
+    const heroTag = document.querySelector('.hero-tag .tag');
+    if (heroTag && vis(heroTag)) {
+      const q = heroTag.getBoundingClientRect();
+      let x = q.left, y = q.top, r = q.right, b = q.bottom;
+      const cards = document.querySelector('.hero-cards');
+      if (cards && cards.children.length && vis(cards)) {
+        const c = cards.getBoundingClientRect();
+        x = Math.min(x, c.left); y = Math.min(y, c.top); r = Math.max(r, c.right); b = Math.max(b, c.bottom);
+      }
+      seats.push({ id: heroTag.getAttribute('data-testid') ?? '', x, y, r, b, col: '' });
+    }
+    const pills: OPill[] = [];
+    document.querySelectorAll('.bet').forEach((p) => {
+      if (!vis(p)) return;
+      const t = p.getAttribute('data-testid') ?? '';
+      const m = /^bet-(?:ghost-)?(\d+)/.exec(t);
+      if (!m) return;
+      const q = p.getBoundingClientRect();
+      pills.push({ id: m[1], x: q.left, y: q.top, r: q.right, b: q.bottom });
+    });
+    return { seats, pills, compact: !!document.querySelector('.table-screen.compact') };
+  });
+}
+
+export async function ownershipProblems(page: Page, state: string): Promise<string[]> {
+  const { seats, pills } = await collectOwnership(page);
+  const vp = page.viewportSize()!;
+  const tag = `${state} ${vp.width}x${vp.height}`;
+  const problems: string[] = [];
+  const cx = (b: { x: number; r: number }) => (b.x + b.r) / 2, cy = (b: { y: number; b: number }) => (b.y + b.b) / 2;
+  for (const p of pills) {
+    const own = seats.find((s) => s.id === `seat-${p.id}`);
+    if (!own) { problems.push(`${tag}: bet pill of seat ${p.id} has no seat box`); continue; }
+    let best: OSeat | null = null, bestD = Infinity;
+    for (const s of seats) {
+      const d = Math.hypot(cx(s) - cx(p), cy(s) - cy(p));
+      if (d < bestD) { bestD = d; best = s; }
+    }
+    if (best && best.id !== own.id) problems.push(`${tag}: bet pill of seat ${p.id} is nearest to ${best.id} (${bestD.toFixed(0)} px), not to its own seat`);
+    if (own.col) {
+      if (!(cy(p) >= own.y && cy(p) <= own.b)) problems.push(`${tag}: bet pill of seat ${p.id} (centre y ${cy(p).toFixed(0)}) is not in its seat's row (seat y ${own.y.toFixed(0)}-${own.b.toFixed(0)})`);
+      const inner = own.col === 'left' ? p.x >= own.r : p.r <= own.x;
+      if (!inner) problems.push(`${tag}: bet pill of seat ${p.id} is not on the inner side of its ${own.col}-column seat`);
+    }
+  }
   return problems;
 }
