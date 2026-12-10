@@ -1,7 +1,7 @@
 // Sit & Go UI: lobby create panel, in-table status bar, finish screen. Every word comes from shared/strings.ts (S.sng.*).
 import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
-import { ENTRY_OPTIONS, SNG_DEFAULT_ENTRY, SNG_MIN_SEATS, SNG_MAX_SEATS } from '../../../shared/sitgo.ts';
+import { ENTRY_OPTIONS, SNG_DEFAULT_ENTRY, SNG_MIN_SEATS, SNG_MAX_SEATS, SNG_IDLE_HANDS } from '../../../shared/sitgo.ts';
 import { send, useStore, navigate } from '../store.ts';
 import { Modal } from './bits.tsx';
 
@@ -67,6 +67,7 @@ export function SitGoBar({ t }: { t: any }) {
   if (!g || g.status === 'cancelled') return null;
   const prizes = g.prizes.map((p: any) => S.sng.prizeRow(p.place, p.amount)).join(' · ');
   const remaining = g.nextInMs == null ? null : Math.max(0, g.nextInMs - (Date.now() - st.tableAt));
+  const endIn = g.endInMs == null ? null : Math.max(0, g.endInMs - (Date.now() - st.tableAt));
   return (
     <div class="sng-bar" data-testid="sng-bar" data-status={g.status} role="status" aria-label={S.sng.infoLabel}>
       {g.status === 'registering' ? (
@@ -89,7 +90,7 @@ export function SitGoBar({ t }: { t: any }) {
             <span data-testid="sng-blinds">{S.sng.blindsLine(g.sb, g.bb)}</span>
             {' · '}
             <span data-testid="sng-next">
-              {g.status === 'finished' ? S.sng.finishTitle : remaining != null && g.next ? S.sng.nextLevel(clock(remaining), g.next.sb, g.next.bb) : S.sng.lastLevel}
+              {g.status === 'finished' ? S.sng.finishTitle : remaining != null && g.next ? S.sng.nextLevel(clock(remaining), g.next.sb, g.next.bb) : endIn != null ? S.sng.lastLevelEnds(clock(endIn)) : S.sng.lastLevel}
             </span>
           </div>
           {g.status === 'running' && g.me.place != null && (
@@ -110,7 +111,7 @@ export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
   if (g.status === 'cancelled')
     return (
       <Modal title={S.sng.tag} onClose={onClose} testid="sng-finish">
-        <p data-testid="sng-cancelled">{S.sng.cancelled}</p>
+        <p data-testid="sng-cancelled">{g.endReason === 'idle' ? S.sng.idleCancelled(SNG_IDLE_HANDS) : S.sng.cancelled}</p>
         <button class="btn primary" onClick={() => navigate('/')}>
           {S.sng.backToLobby}
         </button>
@@ -124,6 +125,7 @@ export function SitGoFinish({ t, onClose }: { t: any; onClose: () => void }) {
       )}
       {me.prize != null && me.prize > 0 ? <p data-testid="sng-my-prize">{S.sng.prizeLine(me.prize)}</p> : <p class="dim">{S.sng.noPrize}</p>}
       {me.clipped > 0 && <p class="dim small">{S.sng.clippedNote}</p>}
+      {g.endReason === 'timeCap' && <p class="dim small" data-testid="sng-timecap">{S.sng.timeCapNote}</p>}
       <h3>{S.sng.placesTitle}</h3>
       <ol class="sng-places" data-testid="sng-places">
         {g.finish.map((f: any) => (

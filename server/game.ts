@@ -20,8 +20,8 @@ import { ITEM, CATALOG } from '../shared/catalog.ts';
 import { maskBadWords } from '../shared/filter.ts';
 import { isQuickChatId } from '../shared/quickchat.ts';
 import { currencyAllowed } from './realmoney.ts';
-import { SngState, SngFinish, escrowId, sngPayRef, assignPlaces } from './sitgo.ts';
-import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, prizeAmounts } from '../shared/sitgo.ts';
+import { SngState, SngFinish, escrowId, sngPayRef, assignPlaces, rankByChips } from './sitgo.ts';
+import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, SNG_IDLE_HANDS, SNG_OVERTIME_LEVELS, prizeAmounts } from '../shared/sitgo.ts';
 
 export interface Conn {
   id: string;
@@ -44,6 +44,8 @@ export interface GameOptions {
   inviteHours?: number;
   /** Length of one Sit & Go blind level in ms. Server config only (POKER_SNG_LEVEL_MS); never settable by a client. */
   sngLevelMs?: number;
+  /** Sit & Go: how soon after the reconnect grace an away player's turn is played for them (check, else fold). Default 1200. */
+  sngAwayActMs?: number;
   signupsPerIpPerDay?: number;
   dailyPerIpPerDay?: number;
   log?: (...a: unknown[]) => void;
@@ -69,6 +71,10 @@ export class Room {
   levelTimer: NodeJS.Timeout | null = null;
   /** Sit & Go state (null for cash tables). */
   sng: SngState | null = null;
+  /** Sit & Go: a seated player acted themselves (an accepted 'act' message) in the current hand. Reset at each deal. */
+  sngActed = false;
+  /** Normal (full) deadline of the current turn; the turn timer may be shorter while the player is away. */
+  turnFullDeadline = 0;
   runoutTimer: NodeJS.Timeout | null = null;
   lastHandIds = new Map<number, string>();
   timeouts = new Map<string, number>();
@@ -141,6 +147,7 @@ export class GameServer {
       graceMs: opts.graceMs ?? 45000,
       inviteHours: opts.inviteHours ?? 24,
       sngLevelMs: opts.sngLevelMs ?? SNG_LEVEL_MS_DEFAULT,
+      sngAwayActMs: opts.sngAwayActMs ?? 1200,
       signupsPerIpPerDay: opts.signupsPerIpPerDay ?? 8,
       dailyPerIpPerDay: opts.dailyPerIpPerDay ?? 5,
       log: opts.log ?? (() => {}),
@@ -197,7 +204,10 @@ export class GameServer {
   disconnect(c: Conn) {
     this.dbg('conn-', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, room: c.room?.id ?? null, total: this.conns.size - 1 });
     this.conns.delete(c);
-    if (c.playerId && !this.isOnline(c.playerId)) this.offlineSince.set(c.playerId, this.now());
+    if (c.playerId && !this.isOnline(c.playerId)) {
+      this.offlineSince.set(c.playerId, this.now());
+      this.sngRetimeFor(c.playerId, true); // Sit & Go: a player who goes away during their turn does not keep the full turn time
+    }
     const room = c.room;
     if (room) {
       this.dbg('room-conn-', { conn: c.id.slice(0, 8), player: c.playerId?.slice(0, 8) ?? null, room: room.id, why: 'socket closed', roomConns: room.conns.size - 1 });
@@ -258,8 +268,9 @@ export class GameServer {
   private markOnline(c: Conn, playerId: string) {
     c.playerId = playerId;
     this.dbg('online', { conn: c.id.slice(0, 8), player: playerId.slice(0, 8), wasOfflineMs: this.offlineSince.has(playerId) ? this.now() - this.offlineSince.get(playerId)! : null });
-    this.offlineSince.delete(playerId);
+    const wasOffline = this.offlineSince.delete(playerId);
     this.lastIp.set(playerId, c.ip);
+    if (wasOffline) this.sngRetimeFor(playerId, false); // back in time: the normal turn deadline applies again
     // Back from a disconnect: clear "away" that the disconnect caused.
     for (const r of this.rooms.values()) {
       const i = r.table.seatOf(playerId);
@@ -512,6 +523,7 @@ export class GameServer {
         const r = t.act(pid, m.action, m.amount);
         if (!r.ok) return this.err(c, r.error);
         room.timeouts.set(pid, 0);
+        room.sngActed = true;
         return this.afterChange(room);
       }
       case 'seed': {
@@ -791,20 +803,38 @@ export class GameServer {
     this.broadcast(room);
   }
 
-  /** After a server restart no Sit & Go can continue (table chips are not saved): every entry is returned from the escrow, once. */
+  /** After a server restart no Sit & Go can continue (table chips are not saved): every entry is returned from the escrow, once.
+   *  A tournament saved as finished but not paid (only possible with a database written before the payout became atomic)
+   *  is paid now from its escrow by the saved places, at most once. */
   private recoverSitGos() {
     for (const { tableId, state } of this.store.activeSitgos()) {
-      this.store.tx(() => {
-        for (const e of state.entrants) this.wallet.sngRefund(escrowId(tableId), tableId, e.playerId, state.entry);
-        for (const a of this.store.all<{ id: string; owner: string }>("SELECT id, owner FROM accounts WHERE kind = 'seat' AND id LIKE ?", `seat:${tableId}:%`)) {
-          const bal = this.wallet.balance(a.id);
-          const sess = a.id.split(':')[2];
-          if (bal > 0) this.wallet.resetRoomChips(tableId, Number(sess), a.owner);
+      try {
+        if (state.status === 'finished') {
+          this.store.tx(() => {
+            this.sngPayState(tableId, state, () => this.resetAllSeats(tableId));
+            this.store.clearSeats(tableId);
+          });
+          continue;
         }
-        this.store.clearSeats(tableId);
-        state.status = 'cancelled';
-        this.store.saveSitgo(tableId, state);
-      });
+        this.store.tx(() => {
+          for (const e of state.entrants) this.wallet.sngRefund(escrowId(tableId), tableId, e.playerId, state.entry);
+          this.resetAllSeats(tableId);
+          this.store.clearSeats(tableId);
+          state.status = 'cancelled';
+          this.store.saveSitgo(tableId, state);
+        });
+      } catch (e) {
+        // Fail closed: nothing moved (the transaction rolled back); the escrow stays held for a person to look at.
+        this.opts.log('sit and go recovery refused', tableId, e);
+      }
+    }
+  }
+
+  /** Every room-chip seat account of a table (any session) back to its issuer. */
+  private resetAllSeats(tableId: string) {
+    for (const a of this.store.all<{ id: string; owner: string }>("SELECT id, owner FROM accounts WHERE kind = 'seat' AND id LIKE ?", `seat:${tableId}:%`)) {
+      const sess = Number(a.id.split(':')[2]);
+      if (this.wallet.balance(a.id) > 0) this.wallet.resetRoomChips(tableId, sess, a.owner);
     }
   }
 
@@ -840,19 +870,26 @@ export class GameServer {
       room.table.changeSettings(next);
       this.store.saveSettings(room.id, next);
     }
+    if (sng.level === SNG_LEVELS.length - 1 && !sng.endsAt) sng.endsAt = this.now() + SNG_OVERTIME_LEVELS * this.opts.sngLevelMs;
     sng.levelEndsAt = this.now() + this.opts.sngLevelMs;
     this.store.saveSitgo(room.id, sng);
     this.sngArmLevelTimer(room);
     this.broadcast(room);
   }
 
-  /** After each hand: players at 0 chips are out (places recorded); one player left ends the tournament. */
+  /** After each hand: players at 0 chips are out (places recorded); one player left ends the tournament. Two end rules
+   *  stop a Sit & Go that would otherwise never end (SITGO-SPEC SNG-F8 / SNG-F9):
+   *  - SNG_IDLE_HANDS hands in a row with no player acting themselves: cancelled, every entry returned from the escrow;
+   *  - the last level has run SNG_OVERTIME_LEVELS level lengths: places by chip count, paid by the normal prize table.
+   *  The end is saved and paid in ONE database transaction: either all of it happens or none of it (then a restart refunds). */
   private sngAfterHand(room: Room) {
-    const sng = room.sng!;
-    if (sng.status !== 'running') return;
+    const cur = room.sng!;
+    if (cur.status !== 'running') return;
+    const sng: SngState = structuredClone(cur);
     const t = room.table;
     const rec = room.lastRecord!;
-    const alive = t.seats.filter((s) => s && s.stack > 0).length;
+    const aliveSeats = t.seats.flatMap((s, seat) => (s && s.stack > 0 ? [{ playerId: s.playerId, stack: s.stack, seat }] : []));
+    const alive = aliveSeats.length;
     const busted: { playerId: string; start: number; seat: number }[] = [];
     for (const [seat, pid] of room.lastHandIds) {
       const s = t.seats[seat];
@@ -860,27 +897,99 @@ export class GameServer {
     }
     const name = (pid: string) => sng.entrants.find((e) => e.playerId === pid)?.name ?? '?';
     for (const p of assignPlaces(alive + busted.length, busted)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place, prize: 0, clipped: 0 });
-    if (alive === 1) {
-      const w = t.seats.find((s) => s && s.stack > 0)!;
-      sng.finish.push({ playerId: w.playerId, name: name(w.playerId), place: 1, prize: 0, clipped: 0 });
-      sng.status = 'finished';
-      if (room.levelTimer) clearTimeout(room.levelTimer);
-      room.levelTimer = null;
-      room.running = false;
+    sng.idleHands = room.sngActed ? 0 : (sng.idleHands ?? 0) + 1;
+    const overtimeOver = typeof sng.endsAt === 'number' && sng.endsAt > 0 && this.now() >= sng.endsAt;
+    const end: SngState['endReason'] | null = alive <= 1 ? 'lastPlayer' : sng.idleHands >= SNG_IDLE_HANDS ? 'idle' : overtimeOver ? 'timeCap' : null;
+    if (!end) {
+      room.sng = sng;
       this.store.saveSitgo(room.id, sng);
-      this.sngPayout(room);
-      for (const e of sng.entrants) this.sendMe(e.playerId);
-    } else this.store.saveSitgo(room.id, sng);
+      return;
+    }
+    if (end === 'idle') return this.sngCancelRunning(room, sng);
+    // Places for the players still in: the last one standing is 1st; at the overtime cap, by chip count.
+    for (const p of rankByChips(aliveSeats)) sng.finish.push({ playerId: p.playerId, name: name(p.playerId), place: p.place, prize: 0, clipped: 0 });
+    sng.status = 'finished';
+    sng.endReason = end;
+    try {
+      this.store.tx(() => {
+        this.store.saveSitgo(room.id, sng);
+        this.sngPayState(room.id, sng, () => {
+          for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
+        });
+        this.store.clearSeats(room.id);
+      });
+    } catch (e) {
+      // Nothing was saved or paid (one transaction). Stop dealing; the saved state is still 'running', so the next server
+      // start returns every entry from the escrow (SNG-E6). Fail closed: no chips move twice.
+      this.opts.log('sit and go payout failed', room.id, e);
+      this.sngStop(room);
+      return;
+    }
+    room.sng = sng;
+    this.sngStop(room);
+    for (const e of sng.entrants) this.sendMe(e.playerId);
+  }
+
+  /** Cancel a running Sit & Go (SNG-F8, nobody plays): every entry returned from the escrow (capped like every credit),
+   *  session chips reset, state saved, all in one transaction. */
+  private sngCancelRunning(room: Room, sng: SngState) {
+    sng.status = 'cancelled';
+    sng.endReason = 'idle';
+    const escrow = escrowId(room.id);
+    try {
+      this.store.tx(() => {
+        for (const e of sng.entrants) this.wallet.sngRefund(escrow, room.id, e.playerId, sng.entry);
+        if (this.wallet.balance(escrow) !== 0) throw new WalletError('escrowNotEmpty');
+        for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
+        this.store.clearSeats(room.id);
+        this.store.saveSitgo(room.id, sng);
+      });
+    } catch (e) {
+      this.opts.log('sit and go idle cancel failed', room.id, e);
+      this.sngStop(room);
+      return;
+    }
+    room.sng = sng;
+    this.sngStop(room);
+    for (const e of sng.entrants) this.sendMe(e.playerId);
+  }
+
+  private sngStop(room: Room) {
+    if (room.levelTimer) clearTimeout(room.levelTimer);
+    room.levelTimer = null;
+    room.running = false;
   }
 
   /** Pays the fixed prize table from the tournament escrow, once. Session chips are reset. Public so tests can try to repeat it. */
   sngPayout(room: Room) {
     const sng = room.sng;
-    if (!sng || sng.status !== 'finished' || sng.finish.length !== sng.entrants.length) throw new WalletError('notFinished');
-    if (sng.paid) throw new WalletError('alreadyPaid');
-    const escrow = escrowId(room.id);
-    const ref = sngPayRef(room.id);
+    if (!sng) throw new WalletError('notFinished');
     this.store.tx(() => {
+      this.sngPayState(room.id, sng, () => {
+        for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
+      });
+      this.store.clearSeats(room.id);
+    });
+  }
+
+  /** The payout itself (call inside a transaction). Idempotent: refuses a second run, and a tournament whose payout is
+   *  already in the ledger is only marked paid (when its escrow is empty), never paid again. Fails closed on any odd state. */
+  private sngPayState(tableId: string, sng: SngState, resetSeats: () => void) {
+    if (sng.status !== 'finished' || !Array.isArray(sng.finish) || !Array.isArray(sng.entrants) || sng.finish.length !== sng.entrants.length) throw new WalletError('notFinished');
+    if (sng.paid) throw new WalletError('alreadyPaid');
+    const places = sng.finish.map((f) => f.place).sort((x, y) => x - y);
+    if (places.some((p, i) => p !== i + 1) || new Set(sng.finish.map((f) => f.playerId)).size !== sng.finish.length) throw new WalletError('badPlaces');
+    const escrow = escrowId(tableId);
+    const ref = sngPayRef(tableId);
+    const already = this.store.get<{ n: number }>("SELECT COUNT(*) AS n FROM ledger_tx WHERE ref = ? AND kind IN ('sngPrize','sngClip')", ref);
+    if (Number(already?.n ?? 0) > 0) {
+      if (this.wallet.balance(escrow) !== 0) throw new WalletError('partialPayout');
+      for (const f of sng.finish) {
+        const rows = this.store.all<{ reason: string; delta: number }>(
+          "SELECT t.reason, e.delta FROM ledger_tx t JOIN ledger_entries e ON e.tx_id = t.id WHERE t.ref = ? AND t.kind = 'sngPrize' AND e.account_id = ?", ref, walletId(f.playerId));
+        f.prize = rows.reduce((a, r) => a + Number(r.delta), 0);
+      }
+    } else {
       const prizes = prizeAmounts(sng.entrants.length, sng.entry);
       const byPlace = [...sng.finish].sort((a, b) => a.place - b.place);
       prizes.forEach((amount, i) => {
@@ -890,11 +999,10 @@ export class GameServer {
         f.clipped = r.clipped;
       });
       if (this.wallet.balance(escrow) !== 0) throw new WalletError('escrowNotEmpty');
-      for (const e of sng.entrants) this.wallet.resetRoomChips(room.id, room.session, e.playerId);
-      this.store.clearSeats(room.id);
-      sng.paid = true;
-      this.store.saveSitgo(room.id, sng);
-    });
+    }
+    resetSeats();
+    sng.paid = true;
+    this.store.saveSitgo(tableId, sng);
   }
 
   /** Before the next deal: out players leave the table; after the finish the table is emptied (the standings stay in the state). */
@@ -1074,6 +1182,7 @@ export class GameServer {
       return;
     }
     if (t.handNo !== handNo) throw new Error('hand number drift');
+    room.sngActed = false;
     const h = t.hand!;
     room.nextSeed = newServerSeed();
     room.nextCommit = commitOf(room.nextSeed);
@@ -1113,15 +1222,42 @@ export class GameServer {
     if (room.turnTimer && room.timerKey === key) return;
     if (room.turnTimer) clearTimeout(room.turnTimer);
     room.timerKey = key;
-    let ms = t.settings.turnSeconds * 1000;
-    if (room.sng) {
-      // Sit & Go: a player who stayed disconnected past the reconnect grace is auto-played (check, else fold) shortly after their turn starts.
-      const seat = t.seats[h.toAct!];
-      const since = seat ? this.offlineSince.get(seat.playerId) : undefined;
-      if (since !== undefined && this.now() - since >= this.opts.graceMs) ms = Math.min(ms, 1200);
+    const now = this.now();
+    room.turnFullDeadline = now + t.settings.turnSeconds * 1000;
+    room.turnDeadline = this.sngTurnDeadline(room) ?? room.turnFullDeadline;
+    room.turnTimer = setTimeout(() => this.fireTimeout(room, key), Math.max(0, room.turnDeadline - now));
+  }
+
+  /** Sit & Go only: the deadline for the player to act. Away (disconnected) players are played for SNG_AWAY_ACT_MS after
+   *  their reconnect grace ends, or at the normal deadline if that is sooner; connected players get the normal deadline.
+   *  Returns null for cash tables (their timer is unchanged). */
+  private sngTurnDeadline(room: Room): number | null {
+    const t = room.table;
+    const h = t.hand;
+    if (!room.sng || room.sng.status !== 'running' || !h || h.isComplete || h.toAct == null) return null;
+    const seat = t.seats[h.toAct];
+    if (!seat) return null;
+    const since = this.offlineSince.get(seat.playerId);
+    if (since === undefined) return room.turnFullDeadline;
+    return Math.min(room.turnFullDeadline, Math.max(this.now(), since + this.opts.graceMs) + this.opts.sngAwayActMs);
+  }
+
+  /** A player went away or came back: re-time a live Sit & Go turn of theirs. Going away can only shorten the timer;
+   *  coming back can only lengthen it again (up to the normal deadline), never cut it. */
+  private sngRetimeFor(playerId: string, away: boolean) {
+    for (const room of this.rooms.values()) {
+      const h = room.table.hand;
+      if (!room.sng || room.sng.status !== 'running' || !room.turnTimer || !h || h.isComplete || h.pendingRunout || h.toAct == null) continue;
+      if (room.table.seats[h.toAct]?.playerId !== playerId) continue;
+      const d = this.sngTurnDeadline(room);
+      if (d === null || (away ? d >= room.turnDeadline : d <= room.turnDeadline)) continue;
+      clearTimeout(room.turnTimer);
+      const key = room.timerKey;
+      room.turnDeadline = d;
+      room.turnTimer = setTimeout(() => this.fireTimeout(room, key), Math.max(0, d - this.now()));
+      this.dbg('sng-retime', { room: room.id, player: playerId.slice(0, 4), inMs: d - this.now() });
+      this.broadcast(room);
     }
-    room.turnDeadline = this.now() + ms;
-    room.turnTimer = setTimeout(() => this.fireTimeout(room, key), ms);
   }
 
   private fireTimeout(room: Room, key: string, force = false) {

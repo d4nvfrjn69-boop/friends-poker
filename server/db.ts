@@ -234,10 +234,11 @@ export class Store {
   saveSitgo(tableId: string, state: SngState) {
     this.run('INSERT INTO sitgo (table_id, state) VALUES (?, ?) ON CONFLICT(table_id) DO UPDATE SET state = excluded.state', tableId, JSON.stringify(state));
   }
+  /** Sit & Gos a server start must settle: not finished yet (refund), or finished but not paid (pay once). */
   activeSitgos(): { tableId: string; state: SngState }[] {
     return this.all<{ table_id: string; state: string }>('SELECT table_id, state FROM sitgo')
       .map((r) => ({ tableId: r.table_id, state: JSON.parse(r.state) as SngState }))
-      .filter((x) => x.state.status === 'registering' || x.state.status === 'running');
+      .filter((x) => x.state.status === 'registering' || x.state.status === 'running' || (x.state.status === 'finished' && x.state.paid !== true));
   }
 
   // ---- invites ----
