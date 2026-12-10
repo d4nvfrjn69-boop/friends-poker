@@ -23,10 +23,10 @@ const centre = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
  *    back to the line-to-pot search.
  *  - all other seats: on the line from the seat to the pot, just outside the seat's box, sliding further along the line and then sideways.
  *  Every pill must also be nearer (centre distance) to its own seat than to any other seat. */
-export function placeBets(stage: { w: number; h: number }, obstacles: Rect[], pot: { x: number; y: number }, bets: BetIn[], margin = 3, seats: SeatBox[] = []): { pos: Map<number, Pos>; tighten: boolean } {
+export function placeBets(stage: { w: number; h: number }, obstacles: Rect[], pot: { x: number; y: number }, bets: BetIn[], margin = 3, seats: SeatBox[] = [], deferRows = false): { pos: Map<number, Pos>; tighten: number[] } {
   const out = new Map<number, Pos>();
   const placed: Rect[] = [];
-  let tighten = false;
+  const tighten: number[] = [];
   const fits = (r: Rect) => r.x >= 2 && r.y >= 2 && r.x + r.w <= stage.w - 2 && r.y + r.h <= stage.h - 2;
   const clear = (r: Rect) => !obstacles.some((o) => hit(r, o, margin)) && !placed.some((o) => hit(r, o, margin));
   const own = (r: Rect, seat: number) => {
@@ -57,8 +57,9 @@ export function placeBets(stage: { w: number; h: number }, obstacles: Rect[], po
     const ok = spots.every((r, i) => fits(r) && clear(r) && own(r, row[i].seat)) && !(spots.length === 2 && hit(spots[0], spots[1], margin));
     if (ok) { row.forEach((b, i) => put(b.seat, spots[i])); continue; }
     // the row does not fit as it is: ask for slimmer pills, and let the line-to-pot search place these pills if that is not enough
-    tighten = true;
-    later.push(...row);
+    for (const b of row) tighten.push(b.seat);
+    // deferRows: the caller will make these pills slimmer and ask again; otherwise they fall back to the line-to-pot search
+    if (!deferRows) later.push(...row);
   }
 
   // ---- the other seats: line from the seat to the pot
@@ -193,3 +194,9 @@ export const placedBets = new Map<number, Record<string, string>>();
 export function styleOfBet(seat: number): Record<string, string> | null {
   return placedBets.get(seat) ?? null;
 }
+
+/** Slim level (0 = normal) of each bet pill, decided per compact row on every layout pass (see useBetLayout). The chip-slide ghosts read it
+ *  when they are created, so a ghost looks exactly like the pill it replaces. */
+export const betTight = new Map<number, number>();
+export const MAX_TIGHT = 3;
+export const tightClass = (seat: number) => (betTight.get(seat) ? ` bet-tight-${betTight.get(seat)}` : '');

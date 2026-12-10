@@ -179,7 +179,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .quick { display: flex; gap: 8px; justify-content: center; }
 .btn.chip-btn { min-width: 76px; border-radius: 999px; font-size: var(--fs-small); }
 .slider-row { display: flex; align-items: center; gap: 8px; }
-.slider-wrap { flex: 1; }
+.slider-wrap { flex: 1; min-width: 0; } /* wide raise amounts (six digits and more) must not push the + button off the screen */
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: var(--tap); background: transparent; border: 0; padding: 0; }
 input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, #b03cff, #ff3fae); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: #ff8fd2; border: 3px solid #fff; box-shadow: var(--glow-pink); }
@@ -537,6 +537,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* iPad: a right-hand seat's status badge goes on its inner (left) side, not past the screen edge */
 .table-screen.landscape .seat.side-right > .tag > .tag-status { left: auto; right: calc(100% + 4px); }
 .table-screen.landscape.dense .seat.side-right > .tag > .tag-status { right: -8px; }
-/* Slimmer bet pills (DPSE-37 follow-up): set by the bet layout when the two pills of one compact row would collide. Less padding and gap only;
-   the text stays 14 px and the full number is shown. */
-.stage.bet-tight .bet { gap: 2px; padding: 2px 4px 2px 1px; }
+/* Slimmer bet pills (DPSE-37 follow-up), per pill and per compact row, decided again on every layout pass (never sticky):
+   1 = less padding / gap; 2 = also a smaller chip icon; 3 = also no chip icon. The text stays 14 px and the full number is shown. */
+.bet.bet-tight-1 { gap: 2px; padding: 2px 4px 2px 1px; }
+.bet.bet-tight-2 { gap: 1px; padding: 1px 3px 1px 1px; }
+.bet.bet-tight-2 .chip-img { height: 18px; }
+.bet.bet-tight-3 { gap: 1px; padding: 1px 2px 1px 1px; }
+.bet.bet-tight-3 .chip-img { display: none; }

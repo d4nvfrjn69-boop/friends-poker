@@ -13,7 +13,7 @@ import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, compactSeats, denseSeats, ringFor } from './betpos.ts';
-import { measureTable, placeBets, placedBets, type Pos } from './betlayout.ts';
+import { measureTable, placeBets, placedBets, betTight, tightClass, MAX_TIGHT, type Pos } from './betlayout.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
 import { winnersOf, winCards, usePulse } from './winflash.ts';
 
@@ -101,7 +101,7 @@ function Bet({ s, pos }: { s: any; pos: Pos | undefined }) {
   // until the table has been measured the pill is in the document (so it can be measured) but not shown
   const style = pos ? { left: pos.x + 'px', top: pos.y + 'px' } : { left: '0px', top: '0px', visibility: 'hidden' };
   return (
-    <div class="bet" style={style} data-testid={`bet-${s.seat}`}>
+    <div class={'bet' + tightClass(s.seat)} style={style} data-testid={`bet-${s.seat}`}>
       <img class="chip-img" src={art('chip_pink')} alt="" />
       <span>{fmtChips(s.committed)}</span>
     </div>
@@ -111,6 +111,7 @@ function Bet({ s, pos }: { s: any; pos: Pos | undefined }) {
 /** Where every bet pill goes: measured from the real boxes on the table after every render (see betlayout.ts), before the browser paints. */
 function useBetLayout(stage: HTMLElement | null) {
   const [pos, setPos] = useState<Map<number, Pos>>(new Map());
+  const [, setTight] = useState<Map<number, number>>(new Map());
   const [, bump] = useState(0);
   const key = useRef('');
   useEffect(() => {
@@ -127,22 +128,47 @@ function useBetLayout(stage: HTMLElement | null) {
   useLayoutEffect(() => {
     const el = stage;
     if (!el) return;
-    const m = measureTable(el);
-    const lone = { x: m.stage.w / 2, y: m.stage.h / 2, w: 1, h: 1 };
-    const seatBoxes = [...m.boxes].map(([seat, box]) => ({ seat, box }));
-    const res = placeBets(m.stage, m.obstacles, m.pot, m.pills.map((p) => ({ ...p, from: m.boxes.get(p.seat) ?? m.seats.get(p.seat) ?? lone, col: m.cols.get(p.seat) })), 3, seatBoxes);
-    // two pills of one compact row would collide: make the pills slimmer (less padding / gap) and measure again before anything is painted
-    if (res.tighten && !el.classList.contains('bet-tight')) { el.classList.add('bet-tight'); bump((n) => n + 1); return; }
+    const lone = { x: 0, y: 0, w: 1, h: 1 };
+    const pillEls = () => [...el.querySelectorAll<HTMLElement>('.bet:not(.bet-ghost)')];
+    const setLevel = (e: HTMLElement, lvl: number) => {
+      e.classList.remove('bet-tight-1', 'bet-tight-2', 'bet-tight-3', 'bet-tight-4');
+      if (lvl > 0) e.classList.add(`bet-tight-${lvl}`);
+    };
+    // Start every pass from the normal pill size, so a slimmer pill is only used while it is needed (never sticky).
+    el.classList.remove('bet-tight');
+    for (const e of pillEls()) setLevel(e, 0);
+    const levels = new Map<number, number>();
+    const seatOfEl = (e: HTMLElement) => Number((e.dataset.testid ?? '').replace('bet-', ''));
+    let res: { pos: Map<number, Pos>; tighten: number[] } = { pos: new Map(), tighten: [] };
+    // compact rows that do not fit: make the pills of THAT row slimmer, one level at a time, and measure again (all before paint)
+    for (let round = 0; round <= MAX_TIGHT * 2 + 1; round++) {
+      const m = measureTable(el);
+      lone.x = m.stage.w / 2; lone.y = m.stage.h / 2; lone.w = 1; lone.h = 1;
+      const seatBoxes = [...m.boxes].map(([seat, box]) => ({ seat, box }));
+      const bets = m.pills.map((p) => ({ ...p, from: m.boxes.get(p.seat) ?? m.seats.get(p.seat) ?? lone, col: m.cols.get(p.seat) }));
+      res = placeBets(m.stage, m.obstacles, m.pot, bets, 3, seatBoxes, true);
+      const canRaise = res.tighten.filter((seat) => (levels.get(seat) ?? 0) < MAX_TIGHT);
+      if (canRaise.length === 0) {
+        if (res.tighten.length) res = placeBets(m.stage, m.obstacles, m.pot, bets, 3, seatBoxes, false); // slimmest already: last resort, line-to-pot
+        break;
+      }
+      for (const seat of canRaise) levels.set(seat, (levels.get(seat) ?? 0) + 1);
+      for (const e of pillEls()) setLevel(e, levels.get(seatOfEl(e)) ?? 0);
+    }
     const next = res.pos;
-    const k = JSON.stringify([...next]);
+    betTight.clear();
+    for (const [seat, l] of levels) if (l > 0) betTight.set(seat, l);
+    const k = JSON.stringify([[...next], [...levels]]);
     if (k === key.current) return;
     key.current = k;
     placedBets.clear();
     for (const [seat, p] of next) placedBets.set(seat, { left: p.x + 'px', top: p.y + 'px' });
     setPos(next);
+    setTight(new Map(betTight)); // re-render so the pills (and the chip-slide ghosts) get their slim class from React, not only from the DOM
   });
   return pos;
 }
+
 
 function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: number; t: any; portrait: boolean; sp: boolean }) {
   const p = seatPos(k, n, portrait, sp);

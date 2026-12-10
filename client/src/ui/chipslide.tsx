@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fmtChips } from '../../../shared/strings.ts';
 import { art } from './art.ts';
 import { betSlots } from './betpos.ts';
+import { betTight } from './betlayout.ts';
 
 
 /** Slide time. */
@@ -27,6 +28,7 @@ export interface Ghost {
   amount: number;
   style: Record<string, string>;
   target: GhostTarget;
+  tight?: number; // slim level of the pill it replaces (copied when the ghost is made)
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -83,8 +85,9 @@ export function endedBets(prev: any, next: any, styleOf?: (seat: number) => Reco
   const out: Omit<Ghost, 'id'>[] = [];
   for (const b of betSlots(prev, styleOf)) {
     const back = returned.get(b.seat) ?? 0;
-    if (back > 0) out.push({ seat: b.seat, amount: back, style: b.style, target: 'seat' });
-    if (b.committed - back > 0) out.push({ seat: b.seat, amount: b.committed - back, style: b.style, target: 'pot' });
+    const tight = betTight.get(b.seat) ?? 0;
+    if (back > 0) out.push({ seat: b.seat, amount: back, style: b.style, target: 'seat', tight });
+    if (b.committed - back > 0) out.push({ seat: b.seat, amount: b.committed - back, style: b.style, target: 'pot', tight });
   }
   return out;
 }
@@ -159,7 +162,7 @@ export function SlideGhosts({ ghosts, drop }: { ghosts: Ghost[]; drop: (id: numb
   return (
     <div ref={root} class="slide-ghosts" aria-hidden="true">
       {stackSplit(ghosts).map(({ g, dy }) => (
-        <div key={g.id} class="bet bet-ghost" style={dy ? { ...g.style, marginTop: dy } : g.style} data-ghost={g.id} data-seat={g.seat} data-target={g.target} data-testid={`bet-ghost-${g.seat}${g.target === 'seat' ? '-back' : ''}`} onAnimationEnd={() => drop(g.id)}>
+        <div key={g.id} class={'bet bet-ghost' + (g.tight ? ` bet-tight-${g.tight}` : '')} style={dy ? { ...g.style, marginTop: dy } : g.style} data-ghost={g.id} data-seat={g.seat} data-target={g.target} data-testid={`bet-ghost-${g.seat}${g.target === 'seat' ? '-back' : ''}`} onAnimationEnd={() => drop(g.id)}>
           <img class="chip-img" src={art('chip_pink')} alt="" />
           <span>{fmtChips(g.amount)}</span>
         </div>
