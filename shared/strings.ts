@@ -312,7 +312,7 @@ export const S = {
     'Contact: [contact email — Woody to choose]. Until then, through the table host who invited you.',
   ],
   termsBody: [
-    'Play money only. Chips have no cash value and can’t be bought, sold, transferred, cashed out, exchanged or won as prizes. No real-money gambling.',
+    'Play money only. Chips have no cash value and can’t be bought, sold, cashed out, or exchanged for money or anything of value. Chips move between players only through play at a table, including Sit & Go prizes, which are paid in chips. No real-money gambling.',
     'You must be 18 or older.',
     'Private tables are for people you invite. No bots. Be kind in chat; hosts can mute, remove or ban players.',
     'Cosmetics (looks only) may be offered later for real money. They never give chips, odds or any game advantage, are never random, and can’t be traded, gifted, sold or cashed out. Cosmetics are never given as rewards for winning hands, pots or tournaments.',
@@ -428,7 +428,7 @@ export const S = {
     realMoneyOff: 'Not available. This is a play-money app.',
     alreadyOwned: 'You already own that.',
     atCap: 'You are at the chip limit, so no daily chips today.',
-    noPlayerTransfers: 'Chips can’t be moved between players.',
+    noPlayerTransfers: 'Chips move between players only through play at a table.',
     notPaid: 'Nothing was charged.',
     badSeed: 'Device seed not accepted.',
     badTableName: 'Table name must be 2–24 characters, and polite.',
