@@ -154,7 +154,7 @@ for (const vp of [IPAD, PHONE]) {
     const potBefore = await potText(page);
     await arm(page);
 
-    show(customTable([1000, 300], [1], 'over')); // fold-win
+    show(customTable([1000, 300], [1], 'over', { 0: 700 })); // fold-win, the server says 700 came back to the hero
     await expect.poll(() => page.evaluate(() => (window as unknown as { __ghostsSeen: number }).__ghostsSeen)).toBe(3);
 
     const start = await rects(page, '.bet-ghost');

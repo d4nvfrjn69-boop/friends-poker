@@ -25,6 +25,7 @@ export function fakeTable(n: number, bet: number, bar: boolean, settled: false |
     pending: [], running: true, handNo: 1, seats, seatedCount: n, button: n - 1, sb: n - 1, bb: 0, nextCommit: 'c'.repeat(64),
     hand: {
       no: 1, street: over ? 'complete' : settled ? 'flop' : 'preflop', live: !over, board: settled ? ['2c', '7d', 'Th'] : [], pot: potTotal, potTotal, currentBet: bet, toAct: bar ? 0 : null, turnMsLeft: 0, turnMs: 600000,
+      returned: {},
       runout: false, pendingRunout: false, commit: 'c'.repeat(64), seedsMixed: 0, odds: null,
     },
     result: over ? { byFold: true, pots: [{ amount: potTotal, winners: [0], handKey: null, uncalled: false }] } : null, lastFair: null,
@@ -36,7 +37,7 @@ export function fakeTable(n: number, bet: number, bar: boolean, settled: false |
 
 /** A custom view: `committed` = this round's bet of each seat (index = seat), `folded` = seats that folded.
  *  settled as in fakeTable. The pot is the sum of the bets (the pill shows the pot including live bets). */
-export function customTable(committed: number[], folded: number[], settled: false | 'street' | 'over' = false) {
+export function customTable(committed: number[], folded: number[], settled: false | 'street' | 'over' = false, returned: Record<number, number> | null = {}) {
   const v = fakeTable(committed.length, 0, false, false) as any;
   v.seats.forEach((s: any, i: number) => {
     s.committed = committed[i];
@@ -49,6 +50,9 @@ export function customTable(committed: number[], folded: number[], settled: fals
   v.hand.pot = pot;
   v.hand.potTotal = pot;
   v.me.legal = null;
+  // the server's field: seat -> uncalled chips returned in the round that just ended (null = an old server that does not send it)
+  if (returned === null) delete v.hand.returned;
+  else v.hand.returned = returned;
   if (settled) {
     for (const s of v.seats) s.committed = 0;
     if (settled === 'street') {
