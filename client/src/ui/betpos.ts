@@ -1,67 +1,75 @@
-// Seat and bet pill positions of the table (percent of the stage). Shared by the live bet pills (Table.tsx) and the chip-slide
-// ghosts (chipslide.tsx), so a ghost always starts exactly where its bet pill was.
+// Seat positions of the table, and the list of bet pills for the chip slide. The bet pills' own places are computed in betlayout.ts from the
+// real boxes on the table; the chip-slide ghosts start exactly where those pills were.
+import { styleOfBet } from './betlayout.ts';
 
-export function seatPos(k: number, n: number, portrait: boolean) {
-  const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
+/** Phone tables with this many players (you included) or more use the compact seat: two columns of small seats down the sides. */
+export const COMPACT_FROM = 6;
+export const COMPACT_TO = 9;
+export const compactSeats = (m: number, portrait: boolean) => portrait && m >= COMPACT_FROM && m <= COMPACT_TO;
+/** iPad tables with this many players or more use the dense seat positions (hand-placed, see DENSE) and a narrower tag. */
+export const DENSE_FROM = 8;
+export const denseSeats = (m: number, portrait: boolean) => !portrait && m >= DENSE_FROM && m <= 9;
+/** Someone who is only watching has no seat of their own: the compact / dense layouts leave your place at the bottom free, like a seated
+ *  table with one more player, so the opponents' ring position k of m becomes k + 1 of m + 1. Everything else is laid out as before. */
+export function ringFor(k: number, m: number, seated: boolean, portrait: boolean) {
+  if (seated) return { k, m, special: true };
+  if (compactSeats(m + 1, portrait) || denseSeats(m + 1, portrait)) return { k: k + 1, m: m + 1, special: true };
+  return { k, m, special: false }; // watching a table too big for the special layouts: the plain ring
+}
+/** iPad, 8-9 players. Anchor (x%, y% of the stage) of each opponent seat, in ring order from the one next to you on the left; a seat is about
+ *  128 x 186 px and is drawn 62% above its anchor. They are placed so that no seat touches another, the board, the pot or your cards at
+ *  1194 x 834 with the action bar up (the shortest stage); `T` is the seat at the top centre, used when there are 7 opponents. */
+const DENSE: Record<string, [number, number]> = { s1: [17, 82], s2: [6.5, 66], s3: [11, 30], s4: [30, 20], T: [50, 20], s5: [70, 20], s6: [89, 30], s7: [93.5, 66], s8: [83, 82] };
+const DENSE_ORDER: Record<number, string[]> = {
+  8: ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'],
+  7: ['s1', 's2', 's3', 'T', 's6', 's7', 's8'],
+};
+
+/** Compact phone layout: rows of 58 px from the top of the stage; the left column gets the first half of the opponents (from the
+ *  bottom row up), the right column the rest (from the top row down). So 8 opponents are 4 + 4, 5 opponents are 3 + 2. */
+const COMPACT_ROW0 = 4;
+const COMPACT_PITCH = 58;
+export function compactSlot(k: number, m: number) {
+  const opp = m - 1;
+  const left = Math.ceil(opp / 2);
+  if (k <= left) return { col: 'left' as const, row: left - k };
+  return { col: 'right' as const, row: k - left - 1 };
+}
+
+/** Where the seat at ring position k of m players is: `x` / `y` in percent of the stage (the classes use them), `style` is what the seat gets.
+ *  Normal seats sit on an ellipse; a seat at the very top never goes under the top bar (its top edge is at least 0).
+ *  Compact seats sit in a column (see above): x in percent, top in px. */
+export function seatPos(k: number, m: number, portrait: boolean, special = true) {
+  if (special && compactSeats(m, portrait)) {
+    const { col, row } = compactSlot(k, m);
+    const x = col === 'left' ? 14.4 : 85.6; // seat 100 px wide: 6 px from the screen edge (room for the win-flash ring)
+    const top = COMPACT_ROW0 + row * COMPACT_PITCH;
+    return { x, y: 10 + row * 8, style: { left: x + '%', top: top + 'px' } as Record<string, string>, compact: true, dense: false };
+  }
+  if (special && denseSeats(m, portrait)) {
+    const [x, y] = DENSE[DENSE_ORDER[m - 1][k - 1]];
+    return { x, y, style: { left: x + '%', top: y + '%' } as Record<string, string>, compact: false, dense: true };
+  }
+  const a = Math.PI / 2 + (k * 2 * Math.PI) / m;
   const rx = portrait ? 41 : 43;
   const ry = portrait ? 40 : 41;
-  const x = 50 + rx * Math.cos(a);
+  const x0 = 50 + rx * Math.cos(a);
   // On a phone keep tags fully on screen.
-  return { x: portrait ? Math.max(24, Math.min(76, x)) : x, y: 50 + ry * Math.sin(a) };
+  const x = portrait ? Math.max(24, Math.min(76, x0)) : x0;
+  const y = 50 + ry * Math.sin(a);
+  // a seat is drawn 62% of its height above its anchor: keep the anchor low enough that the top of the seat stays below the top bar
+  const minTop = Math.round((portrait ? 164 : 186) * 0.62) + 2;
+  return { x, y, style: { left: x + '%', top: `max(${y}%, ${minTop}px)` } as Record<string, string>, compact: false, dense: false };
 }
 
-/** Style (percent offsets inside .stage) of the bet pill of the player at ring position k of n. */
-export function betStyle(k: number, n: number, portrait: boolean): Record<string, string> {
-  const p = seatPos(k, n, portrait);
-  let x = 50 + (p.x - 50) * 0.58;
-  let y = 50 + (p.y - 50) * 0.5;
-  if (portrait) {
-    // Phone: bet pills sit beside the pot, in the gap between the opponent's name tag and the pot.
-    const side = p.x - 50;
-    if (side < -4) {
-      x = 2;
-      y = 44;
-    } else if (side > 4) {
-      x = 84;
-      y = 44;
-    } else if (p.y < 50) {
-      // heads-up opponent at the top centre: beside the pot, like the side opponents (not on top of the board)
-      x = 84;
-      y = 44;
-    } else {
-      // your own bet: just under the board, above your cards (it used to sit on the empty board slots)
-      x = 50;
-      y = 66.3;
-    }
-  } else if (k === 0) {
-    // iPad/landscape: your own bet sits in the gap between the board and your hole cards (at 70.5 it sat on top of your cards)
-    y = 62;
-  }
-  // Wide pot pill vs side/top bet pills: bets are anchored by their top-left corner (the deal animation's final `transform: none`
-  // replaces the translate in .bet), so a 5-digit bet at x=84% ran off a 390 px screen. Right-hand bets on the phone are anchored
-  // by their RIGHT edge instead, so they always end 2% from the screen edge whatever the amount.
-  const rightEdge = portrait && x === 84;
-  // Landscape: bets of the seats at the top (y < 35%) stay above the pot pill (its top edge is at about 33.5% of the stage,
-  // higher while the odds / result lines are showing), whatever the width of the pot.
-  if (!portrait && y < 35) y = Math.min(y, 26);
-  return rightEdge ? { right: '2%', top: y + '%' } : { left: x + '%', top: y + '%' };
-}
-/** The bet pills the table shows for this view: seat, amount and position, in the same ring order as the render. */
-export function betSlots(t: any, portrait: boolean): { seat: number; committed: number; style: Record<string, string> }[] {
-  const n = t.seats.length;
-  const seated = t.me.seat >= 0;
-  const base = seated ? t.me.seat : 0;
-  const order: number[] = [];
-  for (let d = 0; d < n; d++) {
-    const i = (base + d) % n;
-    if (!seated || t.seats[i]) order.push(i);
-  }
-  const m = Math.max(order.length, 2);
+/** The bet pills the table shows for this view: seat, amount and the place each pill has now (see betlayout.ts). A pill whose place is
+ *  not known yet is left out (so a chip slide never starts from the wrong spot). `styleOf` is injectable for tests. */
+export function betSlots(t: any, styleOf: (seat: number) => Record<string, string> | null = styleOfBet): { seat: number; committed: number; style: Record<string, string> }[] {
   const out: { seat: number; committed: number; style: Record<string, string> }[] = [];
-  order.forEach((i, k) => {
-    const s = t.seats[i];
-    if (!s || !s.committed) return;
-    out.push({ seat: s.seat, committed: s.committed, style: betStyle(seated && i === t.me.seat ? 0 : k, m, portrait) });
-  });
+  for (const s of t.seats) {
+    if (!s || !s.committed) continue;
+    const style = styleOf(s.seat);
+    if (style) out.push({ seat: s.seat, committed: s.committed, style });
+  }
   return out;
 }

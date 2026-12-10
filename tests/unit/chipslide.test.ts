@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { endedBets, betsEnded } from '../../client/src/ui/chipslide.tsx';
 import { customTable } from '../e2e/fake-table.ts';
 
-const g = (prev: any, next: any) => endedBets(prev, next, false).map((x) => `${x.seat}:${x.amount}:${x.target}`);
+const g = (prev: any, next: any) => endedBets(prev, next, () => ({})).map((x) => `${x.seat}:${x.amount}:${x.target}`);
 
 describe('chip slide: what happens to the bets when a round ends', () => {
   it('next street: every bet was swept into the pot', () => {

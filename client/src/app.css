@@ -155,7 +155,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .emote-float { position: absolute; top: -70px; left: 50%; width: 64px; height: 64px; transform: translateX(-50%); animation: floatup 2.4s ease-out forwards; pointer-events: none; display: grid; place-items: center; font-size: 42px; }
 .emote-float img { width: 64px; height: 64px; object-fit: contain; }
 @keyframes floatup { 0% { opacity: 0; transform: translate(-50%, 20px) scale(.5); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -40px); } }
-.bet { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 4px; background: var(--pill); padding: 2px 10px 2px 2px; border-radius: 999px; font-weight: 700; font-size: var(--fs-small); z-index: 2; animation: deal .3s ease-out both; }
+.bet { position: absolute; transform: none; display: flex; align-items: center; gap: 4px; background: var(--pill); padding: 2px 10px 2px 2px; border-radius: 999px; font-weight: 700; font-size: var(--fs-small); z-index: 2; animation: deal .3s ease-out both; }
 .bet .chip-img { height: 24px; }
 /* Chip slide: a ghost is a copy of the bet pill that just ended; chipslide.tsx sets --dx/--dy (to the pot pill) and the animation. */
 .bet.bet-ghost { animation: none; transform: none; /* same top-left anchoring as the live pill, whose deal animation ends in transform: none */ pointer-events: none; z-index: 2; will-change: transform, opacity; }
@@ -496,3 +496,44 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .center > .board { pointer-events: none; }
 .seat { pointer-events: none; }
 .seat > * { pointer-events: auto; }
+
+/* ---------------------------------------------------------------------------------------------------------------------------------
+   Compact seats (phone, 6+ players). Two columns of small seats down the left and right edge (rows 58 px apart, see betpos.ts), the
+   channel between them is kept free for the bet pills. A seat is 104 x 51 px:  [portrait 34][hole cards 22x31 x2]  over  [name | chips].
+   Text is 12 px (name) and 11 px (chips); the chips line shows the full number without the unit word. The D, the status badge (ALL-IN,
+   folded...), the won pill and the quick-chat bubble sit on / beside the seat's own parts.
+   --------------------------------------------------------------------------------------------------------------------------------- */
+.table-screen.compact .seat:not(.empty) { transform: translateX(-50%); display: grid; grid-template-columns: 34px 1fr; grid-template-areas: "bust cards" "tag tag"; align-items: center; width: 100px; row-gap: 1px; justify-items: start; }
+.table-screen.compact .seat > .bust { grid-area: bust; width: 34px; height: 34px; box-shadow: var(--frame, 0 0 0 2px #e9dcff), 0 4px 8px rgba(0,0,0,.5); }
+.table-screen.compact .seat > .seat-cards { grid-area: cards; margin: 0 0 0 3px; min-height: 0; gap: 0; }
+.table-screen.compact .seat > .seat-cards .card { width: 22px; height: 31px; border-radius: 4px; font-size: 8.2px; }
+.table-screen.compact .seat > .seat-cards .card + .card { margin-left: -6px; }
+.table-screen.compact .seat > .tag { grid-area: tag; width: 100px; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 5px; height: 16px; border-radius: 8px; gap: 0; }
+.table-screen.compact .seat > .tag .ava { display: none; }
+.table-screen.compact .seat > .tag .tag-text { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; width: 100%; min-width: 0; }
+.table-screen.compact .seat > .tag .tag-name { font-size: 12px; line-height: 14px; max-width: 48px; }
+.table-screen.compact .seat > .tag .tag-chips { font-size: 11px; line-height: 14px; }
+/* status badge over the lower half of the portrait */
+.table-screen.compact .seat > .tag > .tag-status { top: -17px; bottom: auto; left: 0; right: auto; transform: none; font-size: 11px; line-height: 13px; padding: 1px 6px; z-index: 3; }
+/* D at the right end of the portrait / cards row, level with the portrait */
+.table-screen.compact .seat > .tag > .dealer-btn { left: 79px; right: auto; top: -29px; width: 18px; height: 18px; font-size: 11px; }
+.table-screen.compact .seat > .tag > .odds { top: calc(100% + 1px); left: 0; }
+/* won pill and quick-chat bubble go on the channel side of the seat */
+.table-screen.compact .seat.side-left > .seat-won { left: calc(100% + 3px); right: auto; top: 6px; font-size: 12px; }
+.table-screen.compact .seat.side-right > .seat-won { right: calc(100% + 3px); left: auto; top: 6px; font-size: 12px; }
+.table-screen.compact .seat.side-left > .qc-bubble.qc-above { left: calc(100% + 4px); right: auto; top: 2px; bottom: auto; transform: none; }
+.table-screen.compact .seat.side-right > .qc-bubble.qc-above { right: calc(100% + 4px); left: auto; top: 2px; bottom: auto; transform: none; }
+
+/* iPad / landscape: the portrait is 96 px (was 118), so the top seat of a heads-up or 6-seat table, the pot pill and the board fit between the
+   top bar and your cards with the action bar up. A seat is then 186 px tall. */
+.table-screen.landscape .bust { width: 96px; height: 96px; }
+
+/* iPad, 8-9 players (dense seats, see betpos.ts): narrower tag with the chips as a number, the status badge on the tag's top-right corner
+   (not beside it, there is no room), and your tag closer to your cards so the seats at the lower corners have the space. */
+.table-screen.dense .seat > .tag { min-width: 0; padding: 4px 10px 4px 4px; gap: 6px; }
+.table-screen.dense .seat > .tag .tag-name { max-width: 84px; font-size: 14px; }
+.table-screen.dense .seat > .tag > .tag-status, .table-screen.dense .seat.side-left > .tag > .tag-status, .table-screen.dense .seat.side-right > .tag > .tag-status { top: -11px; bottom: auto; left: auto; right: -8px; transform: none; z-index: 3; }
+.table-screen.dense .hero-tag { right: -10px; }
+/* iPad: a right-hand seat's status badge goes on its inner (left) side, not past the screen edge */
+.table-screen.landscape .seat.side-right > .tag > .tag-status { left: auto; right: calc(100% + 4px); }
+.table-screen.landscape.dense .seat.side-right > .tag > .tag-status { right: -8px; }

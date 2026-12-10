@@ -76,12 +76,12 @@ export function returnedBySeat(prev: any, next: any): Map<number, number> | null
  * target 'seat' = uncalled, returned to that player (server field hand.returned): slides back to their own stack.
  * A pill that is partly uncalled gives two ghosts of the pill's size, one per destination, each showing its own part.
  */
-export function endedBets(prev: any, next: any, portrait: boolean): Omit<Ghost, 'id'>[] {
+export function endedBets(prev: any, next: any, styleOf?: (seat: number) => Record<string, string> | null): Omit<Ghost, 'id'>[] {
   if (!betsEnded(prev, next)) return [];
   const returned = returnedBySeat(prev, next);
   if (!returned) return [];
   const out: Omit<Ghost, 'id'>[] = [];
-  for (const b of betSlots(prev, portrait)) {
+  for (const b of betSlots(prev, styleOf)) {
     const back = returned.get(b.seat) ?? 0;
     if (back > 0) out.push({ seat: b.seat, amount: back, style: b.style, target: 'seat' });
     if (b.committed - back > 0) out.push({ seat: b.seat, amount: b.committed - back, style: b.style, target: 'pot' });
@@ -103,7 +103,7 @@ export function useChipSlide(t: any, portrait: boolean) {
   if (t && p && p.t !== t) {
     // same layout only; reduced motion: no ghosts at all
     if (p.portrait === portrait && !reducedMotion()) {
-      const ended = endedBets(p.t, t, portrait);
+      const ended = endedBets(p.t, t);
       if (ended.length) ghosts.current = [...ghosts.current, ...ended.map((e) => ({ id: nextId.current++, ...e }))];
     }
   }

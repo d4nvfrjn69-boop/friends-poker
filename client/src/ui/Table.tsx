@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { S, fmtChips } from '../../../shared/strings.ts';
 import { ITEM } from '../../../shared/catalog.ts';
 import { send, useStore, navigate, set } from '../store.ts';
@@ -12,7 +12,8 @@ import { HostPanel, InvitePanel } from './Host.tsx';
 import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
-import { seatPos, betStyle } from './betpos.ts';
+import { seatPos, compactSeats, denseSeats, ringFor } from './betpos.ts';
+import { measureTable, placeBets, placedBets, type Pos } from './betlayout.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
 import { winnersOf, winCards, usePulse } from './winflash.ts';
 
@@ -59,7 +60,7 @@ function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero
   );
 }
 
-function SeatTag({ s, t, me, hideWon, tap }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean }) {
+function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean }) {
   const st = useStore();
   const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
@@ -73,7 +74,7 @@ function SeatTag({ s, t, me, hideWon, tap }: { s: any; t: any; me: boolean; hide
           {me ? ` (${S.you})` : ''}
         </div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
-          {S.roomChips(s.stack)}
+          {short ? fmtChips(s.stack) : S.roomChips(s.stack)}
         </div>
       </div>
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
@@ -95,9 +96,10 @@ function SeatTag({ s, t, me, hideWon, tap }: { s: any; t: any; me: boolean; hide
   );
 }
 
-function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: boolean }) {
+function Bet({ s, pos }: { s: any; pos: Pos | undefined }) {
   if (!s.committed) return null;
-  const style = betStyle(k, n, portrait);
+  // until the table has been measured the pill is in the document (so it can be measured) but not shown
+  const style = pos ? { left: pos.x + 'px', top: pos.y + 'px' } : { left: '0px', top: '0px', visibility: 'hidden' };
   return (
     <div class="bet" style={style} data-testid={`bet-${s.seat}`}>
       <img class="chip-img" src={art('chip_pink')} alt="" />
@@ -106,11 +108,43 @@ function Bet({ s, k, n, portrait }: { s: any; k: number; n: number; portrait: bo
   );
 }
 
-function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; t: any; portrait: boolean }) {
-  const p = seatPos(k, n, portrait);
+/** Where every bet pill goes: measured from the real boxes on the table after every render (see betlayout.ts), before the browser paints. */
+function useBetLayout(stage: HTMLElement | null) {
+  const [pos, setPos] = useState<Map<number, Pos>>(new Map());
+  const [, bump] = useState(0);
+  const key = useRef('');
+  useEffect(() => {
+    const el = stage;
+    if (!el) return;
+    let raf = 0;
+    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => bump((n) => n + 1)); };
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(again) : null;
+    ro?.observe(el);
+    el.addEventListener('animationend', again); // cards and pills that were mid-deal when measured
+    window.addEventListener('resize', again);
+    return () => { ro?.disconnect(); el.removeEventListener('animationend', again); window.removeEventListener('resize', again); cancelAnimationFrame(raf); };
+  }, [stage]);
+  useLayoutEffect(() => {
+    const el = stage;
+    if (!el) return;
+    const m = measureTable(el);
+    const lone = { x: m.stage.w / 2, y: m.stage.h / 2, w: 1, h: 1 };
+    const next = placeBets(m.stage, m.obstacles, m.pot, m.pills.map((p) => ({ ...p, from: m.seats.get(p.seat) ?? lone })));
+    const k = JSON.stringify([...next]);
+    if (k === key.current) return;
+    key.current = k;
+    placedBets.clear();
+    for (const [seat, p] of next) placedBets.set(seat, { left: p.x + 'px', top: p.y + 'px' });
+    setPos(next);
+  });
+  return pos;
+}
+
+function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: number; t: any; portrait: boolean; sp: boolean }) {
+  const p = seatPos(k, n, portrait, sp);
   const top = p.y < 50;
   return (
-    <div class={'seat' + (top ? ' top' : ' low') + (p.y < 20 ? ' apex' : '') + (p.x < 50 ? ' side-left' : ' side-right') + (s.folded ? ' folded' : '')} style={{ left: p.x + '%', top: p.y + '%' }}>
+    <div class={'seat' + (top ? ' top' : ' low') + (p.compact ? ' compact' : p.y < 20 ? ' apex' : '') + (p.x < 50 ? ' side-left' : ' side-right') + (s.folded ? ' folded' : '')} style={p.style}>
       <QuickChatBubble seat={s.seat} place="above" />
       <div class="bust" data-frame={s.frame}>
         {art(s.avatar) ? <img src={art(s.avatar)} alt="" draggable={false} /> : <span class="ava-glyph">{ITEM.get(s.avatar)?.glyph}</span>}
@@ -119,17 +153,17 @@ function OpponentSeat({ s, k, n, t, portrait }: { s: any; k: number; n: number; 
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatTag s={s} t={t} me={false} hideWon tap />
+      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
     </div>
   );
 }
 
-function EmptySeat({ i, k, n, t, portrait }: { i: number; k: number; n: number; t: any; portrait: boolean }) {
-  const p = seatPos(k, n, portrait);
+function EmptySeat({ i, k, n, t, portrait, sp }: { i: number; k: number; n: number; t: any; portrait: boolean; sp: boolean }) {
+  const p = seatPos(k, n, portrait, sp);
   const canSit = !t.me.seated && i < t.settings.maxSeats && (!t.sng || t.sng.status === 'registering');
   return (
-    <div class="seat empty" style={{ left: p.x + '%', top: p.y + '%' }}>
+    <div class="seat empty" style={p.style}>
       {canSit ? (
         <button class="btn sit" data-testid={`sit-${i}`} onClick={() => send({ t: 'sit', seat: i })}>
           {S.sitHere}
@@ -353,7 +387,9 @@ export function TableScreen() {
   const st = useStore();
   const t = st.table;
   const portrait = usePortrait();
+  const [stageEl, setStageEl] = useState<HTMLElement | null>(null);
   const slide = useChipSlide(t, portrait);
+  const betPos = useBetLayout(stageEl);
   const pulse = usePulse(t, st.tableFresh);
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenu, setSeatMenu] = useState<SeatMenuInfo | null>(null);
@@ -369,6 +405,7 @@ export function TableScreen() {
   if (!t) return <div class="center-msg">{st.conn === 'open' ? S.connecting : S.reconnecting}</div>;
   const n = t.seats.length;
   const base = t.me.seat >= 0 ? t.me.seat : 0;
+  const ringN = Math.max(t.me.seat >= 0 ? t.seats.filter(Boolean).length : n + 1, 2); // players on the ring, you included (the count the seats are laid out with)
   const h = t.hand;
   const unread = st.chat.length;
   const status = t.sng
@@ -378,7 +415,7 @@ export function TableScreen() {
     : !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenu?.id ?? null, info: seatMenu, setOpen: (id, info) => setSeatMenu(id && info ? { id, ...info } : null) }}>
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
+    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (compactSeats(ringN, portrait) ? ' compact' : '') + (denseSeats(ringN, portrait) ? ' dense' : '') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰
@@ -404,7 +441,7 @@ export function TableScreen() {
         </span>
       </header>
       {st.conn !== 'open' && <div class="conn-banner">{S.reconnecting}</div>}
-      <div class="stage">
+      <div class="stage" ref={setStageEl}>
         <div class="scene-layer" aria-hidden="true">
           {/* Phone layout B: perspective table, narrow at the far rim, wide at the near rim. Decorative only. */}
           <svg class="ptable" viewBox="0 0 390 620" preserveAspectRatio="none" focusable="false">
@@ -469,13 +506,14 @@ export function TableScreen() {
             if (!seated || t.seats[i]) order.push(i);
           }
           const m = Math.max(order.length, 2);
-          return order.map((i, k) => {
+          return order.map((i, k0) => {
+            const { k, m: mm, special } = ringFor(k0, m, seated, portrait);
             const s = t.seats[i];
-            if (s && seated && i === t.me.seat) return <Bet key={'b' + i} s={s} k={0} n={m} portrait={portrait} />;
+            if (s && seated && i === t.me.seat) return <Bet key={'b' + i} s={s} pos={betPos.get(s.seat)} />;
             return s ? (
-              [<OpponentSeat key={'s' + i} s={s} k={k} n={m} t={t} portrait={portrait} />, <Bet key={'b' + i} s={s} k={k} n={m} portrait={portrait} />]
+              [<OpponentSeat key={'s' + i} s={s} k={k} n={mm} t={t} portrait={portrait} sp={special} />, <Bet key={'b' + i} s={s} pos={betPos.get(s.seat)} />]
             ) : (
-              <EmptySeat key={'e' + i} i={i} k={k} n={m} t={t} portrait={portrait} />
+              <EmptySeat key={'e' + i} i={i} k={k} n={mm} t={t} portrait={portrait} sp={special} />
             );
           });
         })()}
