@@ -6,6 +6,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fakeTable } from './fake-table.ts';
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -22,33 +23,6 @@ const CASES = [
 
 // bar = the hero is to act (action bar up, hero has only the 100 big blind in); otherwise the hero is all in too, no action bar.
 // The stage is taller without the action bar, so the pot pill sits lower: both states are checked.
-function seat(i: number, bet: number, bar: boolean) {
-  const hero = i === 0;
-  const committed = hero && bar ? 100 : bet;
-  return {
-    seat: i, playerId: `p${i}`, name: hero ? 'Ace' : `Player${i + 1}`, stack: 0, connected: true, sittingOut: false, away: false, leaving: false,
-    inHand: true, folded: false, allIn: true, committed, lastAction: 'allIn', cards: null as string[] | null, hasCards: true, isTurn: hero && bar, won: 0,
-    bestKey: null, bestCards: null, avatar: 'ava_ace', frame: 'frame_none', odds: null,
-  };
-}
-export function fakeTable(n: number, bet: number, bar: boolean) {
-  const seats = Array.from({ length: n }, (_, i) => seat(i, bet, bar));
-  seats[0].cards = ['As', 'Kd'];
-  const potTotal = bar ? bet * (n - 1) + 100 : bet * n;
-  return {
-    id: 'ABCDEFGHIJKLMNOP', name: 'Wide Pot', currency: 'SESSION', hostId: 'p0', isHost: false, locked: false,
-    settings: { smallBlind: 50, bigBlind: 100, startingStack: 50000, maxSeats: n, turnSeconds: 600 },
-    pending: [], running: true, handNo: 1, seats, seatedCount: n, button: n - 1, sb: n - 1, bb: 0, nextCommit: 'c'.repeat(64),
-    hand: {
-      no: 1, street: 'preflop', live: true, board: [], pot: potTotal, potTotal, currentBet: bet, toAct: bar ? 0 : null, turnMsLeft: 0, turnMs: 600000,
-      runout: false, pendingRunout: false, commit: 'c'.repeat(64), seedsMixed: 0, odds: null,
-    },
-    result: null, lastFair: null,
-    me: { seat: 0, seated: true, legal: bar ? { canCheck: false, canCall: true, callAmount: bet - 100, canRaise: true, minRaiseTo: bet * 2, maxRaiseTo: bet * 2 } : null, busted: false, sittingOut: false },
-    hostPanel: null, watchers: 0, sng: null,
-  };
-}
-
 type Box = { name: string; x: number; y: number; r: number; b: number };
 const hit = (a: Box, b: Box) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
 const f = (a: Box) => `[${a.x.toFixed(1)}-${a.r.toFixed(1)} x ${a.y.toFixed(1)}-${a.b.toFixed(1)}]`;
