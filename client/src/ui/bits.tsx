@@ -10,18 +10,15 @@ const RANK_NAME: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 
 export function Card({ c, size = 'md', delay = 0, hi = false, dim = false, neon = false }: { c: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; delay?: number; hi?: boolean; dim?: boolean; neon?: boolean }) {
   if (!c) return <div class={`card back ${size}`} style={{ animationDelay: `${delay}ms` }} aria-label="card face down" />;
   const faceArt = art('card_' + c);
-  if (faceArt)
-    return (
-      <div class={`card face img ${size}${hi ? ' hi' : ''}${neon ? ' neon' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={c} data-card={c}>
-        <img src={faceArt} alt="" draggable={false} />
-      </div>
-    );
   const r = c[0];
   const s = c[1];
   const red = s === 'h' || s === 'd';
   const rank = RANK_NAME[r] ?? r;
+  // A card with image art also carries the app-drawn rank and suits (hidden by default). On compact phone seat cards the
+  // image is hidden and the drawn face is shown, because the art would print its rank under 13 px there (app.css).
   return (
-    <div class={`card face ${size} ${red ? 'red' : 'black'}${hi ? ' hi' : ''}${dim ? ' dim' : ''}${neon ? ' neon' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={`${rank} of ${SUIT_NAME[s]}`} data-card={c}>
+    <div class={`card face ${faceArt ? 'img' : ''} ${size} ${red ? 'red' : 'black'}${hi ? ' hi' : ''}${dim ? ' dim' : ''}${neon ? ' neon' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={faceArt ? c : `${rank} of ${SUIT_NAME[s]}`} data-card={c}>
+      {faceArt && <img src={faceArt} alt="" draggable={false} />}
       <span class="cr">{rank}</span>
       <span class="cs">{SUIT[s]}</span>
       <span class="cbig">{SUIT[s]}</span>

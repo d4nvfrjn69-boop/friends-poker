@@ -1,6 +1,7 @@
 // Automated layout check: on the table screen, no two of these elements' bounding boxes may intersect
 // (seat tags incl. dealer button / odds pill, bet pills, pot pill, opponent card backs vs the upper 70% of the opponent avatar, board cards + slots, hole cards, action buttons, emote button).
 import { expect, type Page } from '@playwright/test';
+import { printedRankPx, type RankSample } from '../card-rank.ts';
 
 export const LAYOUT_SIZES = [
   { width: 1194, height: 834 },
@@ -110,9 +111,11 @@ async function waitForFiniteAnimations(page: Page) {
 export const layoutReport: { state: string; size: string; elements: number; overlaps: string[]; boxes: Box[]; cardRanks?: CardRank[] }[] = [];
 
 type CardRank = { card: string; fontPx: number };
-/** Computed font-size of the rank on every visible face-up card (rank span .cr, or the card itself for image cards). */
+/** Printed rank height of every visible face-up card. App-drawn cards: computed font-size of the rank span .cr.
+ *  Image cards (class img whose <img> is displayed): rendered card height x the art's rank-glyph ratio (tests/card-rank.ts).
+ *  A card with image art that shows its drawn face instead (compact phone seat cards) is measured as a drawn card. */
 async function cardRanks(page: Page): Promise<CardRank[]> {
-  return page.evaluate(() =>
+  const samples: RankSample[] = await page.evaluate(() =>
     [...document.querySelectorAll('.card.face')]
       .filter((el) => {
         const cs = getComputedStyle(el);
@@ -120,10 +123,18 @@ async function cardRanks(page: Page): Promise<CardRank[]> {
         return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) !== 0 && r.width > 0;
       })
       .map((el) => {
-        const rank = el.querySelector('.cr') ?? el;
-        return { card: el.getAttribute('data-card') ?? '?', fontPx: Math.round(parseFloat(getComputedStyle(rank).fontSize) * 10) / 10 };
+        const img = el.querySelector(':scope > img');
+        const image = el.classList.contains('img') && !!img && getComputedStyle(img).display !== 'none';
+        const rank = el.querySelector('.cr');
+        return {
+          card: el.getAttribute('data-card') ?? '?',
+          image,
+          cardHeight: (el as HTMLElement).offsetHeight,
+          rankFontPx: rank ? parseFloat(getComputedStyle(rank).fontSize) : 0,
+        };
       }),
   );
+  return samples.map((s) => ({ card: s.card, fontPx: printedRankPx(s) }));
 }
 export const MIN_CARD_RANK_PX = 13;
 
