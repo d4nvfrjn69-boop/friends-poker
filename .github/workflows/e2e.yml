@@ -17,7 +17,7 @@ jobs:
   e2e:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -40,13 +40,35 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ hashFiles('package-lock.json') }}
 
+      - name: Cache apt archives (WebKit system deps)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-webkit-deps-${{ runner.os }}-ubuntu24.04-${{ steps.pw.outputs.version }}
+
+      - name: Seed apt archives from cache
+        run: |
+          sudo mkdir -p /var/cache/apt/archives/partial
+          sudo cp -n ~/apt-archives/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+          ls /var/cache/apt/archives/*.deb 2>/dev/null | wc -l
+
       - name: Install WebKit (with system deps)
         if: steps.pw-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 20
         run: npx playwright install --with-deps webkit
 
       - name: Install WebKit system deps only (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
+        timeout-minutes: 20
         run: npx playwright install-deps webkit
+
+
+      - name: Save downloaded apt archives for cache
+        if: always()
+        run: |
+          mkdir -p ~/apt-archives
+          cp -n /var/cache/apt/archives/*.deb ~/apt-archives/ 2>/dev/null || true
+          ls ~/apt-archives | wc -l
 
       - name: Typecheck
         run: npm run typecheck
@@ -75,7 +97,7 @@ jobs:
   gate:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -102,13 +124,35 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ hashFiles('package-lock.json') }}
 
+      - name: Cache apt archives (WebKit system deps)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-webkit-deps-${{ runner.os }}-ubuntu24.04-${{ steps.pw.outputs.version }}
+
+      - name: Seed apt archives from cache
+        run: |
+          sudo mkdir -p /var/cache/apt/archives/partial
+          sudo cp -n ~/apt-archives/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+          ls /var/cache/apt/archives/*.deb 2>/dev/null | wc -l
+
       - name: Install WebKit (with system deps)
         if: steps.pw-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 20
         run: npx playwright install --with-deps webkit
 
       - name: Install WebKit system deps only (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
+        timeout-minutes: 20
         run: npx playwright install-deps webkit
+
+
+      - name: Save downloaded apt archives for cache
+        if: always()
+        run: |
+          mkdir -p ~/apt-archives
+          cp -n /var/cache/apt/archives/*.deb ~/apt-archives/ 2>/dev/null || true
+          ls ~/apt-archives | wc -l
 
       - name: Typecheck
         run: npm run typecheck
