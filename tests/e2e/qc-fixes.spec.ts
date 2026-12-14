@@ -10,10 +10,19 @@ mkdirSync(SHOTS, { recursive: true });
 const IPAD = { width: 1194, height: 834 };
 const PHONE = { width: 390, height: 844 };
 const consoleErrors: string[] = [];
+const DEBUG = !!process.env.E2E_DEBUG_LOG;
 
 async function newPlayer(browser: Browser, viewport = IPAD) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  if (DEBUG) {
+    await ctx.addInitScript(() => {
+      try {
+        localStorage.setItem('e2eDebug', '1');
+      } catch {}
+    });
+    page.on('console', (m) => m.text().startsWith('E2E-DEBUG') && console.log(`[${new Date().toISOString()}] ${m.text()}`));
+  }
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
   return page;
@@ -57,7 +66,36 @@ async function table(browser: Browser) {
   await H.getByTestId('menu').click();
   await H.getByTestId('host-open').click();
   await H.getByTestId('approve-Bee').click();
+  if (DEBUG) {
+    // Debug-only: right before clicking approve-Cy, log Cy's request row box and the element under its Approve button centre.
+    const info = await H.evaluate(() => {
+      const btn = document.querySelector('[data-testid="approve-Cy"]');
+      const rows = Array.from(document.querySelectorAll('[data-testid="host"] .row')).map((r) => ({ text: (r.textContent ?? '').trim().slice(0, 40), box: r.getBoundingClientRect().toJSON() }));
+      if (!btn) return { at: new Date().toISOString(), approveCy: null, rows };
+      const b = btn.getBoundingClientRect();
+      const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const row = btn.closest('.row');
+      return {
+        at: new Date().toISOString(),
+        approveCy: b.toJSON(),
+        cyRow: row ? { text: (row.textContent ?? '').trim(), box: row.getBoundingClientRect().toJSON() } : null,
+        approveBeeStillThere: !!document.querySelector('[data-testid="approve-Bee"]'),
+        underCentre: el ? `${el.tagName.toLowerCase()}[${el.getAttribute('data-testid') ?? ''}] ${(el.textContent ?? '').trim().slice(0, 20)}` : null,
+        rows,
+      };
+    });
+    console.log('E2E-DEBUG before-approve-Cy ' + JSON.stringify(info));
+  }
   await H.getByTestId('approve-Cy').click();
+  if (DEBUG) {
+    await H.waitForTimeout(300);
+    const after = await H.evaluate(() => ({
+      at: new Date().toISOString(),
+      approveCyStillThere: !!document.querySelector('[data-testid="approve-Cy"]'),
+      memberCy: !!document.querySelector('[data-testid="member-Cy"]'),
+    }));
+    console.log('E2E-DEBUG after-approve-Cy ' + JSON.stringify(after));
+  }
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
   for (const [i, p] of [H, B, C].entries()) {
     // Same as hero-bet: wait until the player is on the table and seated, instead of a one-shot isVisible() check.
