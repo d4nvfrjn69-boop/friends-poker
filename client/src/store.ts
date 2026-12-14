@@ -151,8 +151,37 @@ let retry = 0;
 let retryTimer: number | undefined;
 let lastSeedCommit = '';
 
+// Outgoing messages are never dropped silently. While the socket is not open, or is open but not signed in yet (hello
+// sent, `me` not back), they wait in `outbox` and are sent in order once the connection is signed in and, on a reconnect,
+// the table has been re-opened. Before this, a click while the socket was reconnecting did nothing and nobody was told.
+const outbox: string[] = [];
+let signedIn = false; // this socket has a signed-in player and the rejoin openTable (if any) has been sent
+
 export function send(msg: object) {
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  const data = JSON.stringify(msg);
+  const t = (msg as { t?: string }).t;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    // ping/hello/signup are connection-level: they never wait behind the sign-in of this socket.
+    if (signedIn || t === 'ping' || t === 'hello' || t === 'signup') return void ws.send(data);
+  } else if (t === 'ping') {
+    return; // heartbeat only; the next ping goes out on the open socket
+  }
+  outbox.push(data);
+  if (debugOn()) console.log('E2E-DEBUG send-queued ' + JSON.stringify({ at: new Date().toISOString(), readyState: ws ? ws.readyState : null, msg }));
+}
+
+function flushOutbox() {
+  const sock = ws;
+  if (!sock || sock.readyState !== WebSocket.OPEN || !signedIn) return;
+  while (outbox.length && ws === sock && sock.readyState === WebSocket.OPEN) sock.send(outbox.shift()!);
+}
+
+function debugOn() {
+  try {
+    return ls.get('e2eDebug') === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function navigate(path: string, replace = false) {
@@ -212,7 +241,9 @@ function onMessage(m: any) {
       const rejoin = rejoinOnMe;
       rejoinOnMe = false;
       set({ me: m.me, needSignup: false });
+      signedIn = true; // before the rejoin openTable, so it goes out before any queued action
       if (first || rejoin) afterSignedIn();
+      flushOutbox();
       return;
     }
     case 'table': {
@@ -259,6 +290,7 @@ function onMessage(m: any) {
       return;
     case 'error':
       if (m.code === 'badSession') {
+        outbox.length = 0; // queued actions belong to the session that is gone; never replay them as someone else
         ls.del(TOKEN_KEY);
         set({ needSignup: true, me: null });
       }
@@ -309,11 +341,19 @@ export function connect() {
     startHeartbeat(sock);
     lastSeedCommit = '';
     freshView = true;
+    signedIn = false;
     set({ conn: 'open' });
     const token = ls.get(TOKEN_KEY);
     rejoinOnMe = !!(token && state.me);
     if (token) send({ t: 'hello', token });
-    else set({ needSignup: true });
+    else {
+      set({ needSignup: true });
+      // no session yet: a signup clicked while the socket was still connecting goes out now (its `me` then flushes the rest)
+      for (let i = 0; i < outbox.length; ) {
+        if ((JSON.parse(outbox[i]) as { t?: string }).t === 'signup') sock.send(outbox.splice(i, 1)[0]);
+        else i++;
+      }
+    }
   };
   sock.onmessage = (ev) => {
     try {
@@ -323,6 +363,7 @@ export function connect() {
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
+    signedIn = false;
     set({ conn: 'closed', me: state.me });
     retry = Math.min(retry + 1, 6);
     retryTimer = window.setTimeout(connect, 300 * 2 ** retry);
