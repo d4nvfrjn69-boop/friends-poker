@@ -95,6 +95,14 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
   const [f, setF] = useState({ smallBlind: cur.smallBlind, bigBlind: cur.bigBlind, startingStack: cur.startingStack, maxSeats: cur.maxSeats, turnSeconds: cur.turnSeconds });
   useEffect(() => send({ t: 'review' }), []);
   const hp = t.hostPanel;
+  // Lock table: show the host's own click at once. The box is controlled by the server's `locked`, and the table re-renders
+  // every second, so until the server confirms, a re-render would snap it back to the old value (and a click landing in
+  // that gap looked like it did nothing). `pendingLock` holds the host's choice until the server reports the same value.
+  const serverLocked = !!t.locked;
+  const [pendingLock, setPendingLock] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (pendingLock !== null && serverLocked === pendingLock) setPendingLock(null);
+  }, [serverLocked, pendingLock]);
   if (!hp) return null;
   const num = (k: keyof typeof f, label: string) => (
     <label class="field">
@@ -145,7 +153,16 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
       <section>
         <div class="row">
           <label class="check">
-            <input type="checkbox" checked={!!t.locked} data-testid="lock" onChange={(e) => send({ t: 'lock', on: (e.target as HTMLInputElement).checked })} />
+            <input
+                type="checkbox"
+                checked={pendingLock ?? serverLocked}
+                data-testid="lock"
+                onChange={(e) => {
+                  const on = (e.target as HTMLInputElement).checked;
+                  setPendingLock(on);
+                  send({ t: 'lock', on });
+                }}
+              />
             {S.lockTable}
           </label>
           {!t.sng && (

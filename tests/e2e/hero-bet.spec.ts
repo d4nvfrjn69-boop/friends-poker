@@ -84,8 +84,15 @@ async function setupTable(browser: Browser, players: number) {
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
   const all = [H, ...others];
   for (const [i, p] of all.entries()) {
+    // An approved friend reaches the table only after the approval arrives; on a slow machine that can be after a one-shot
+    // isVisible() check, which then skipped the sit and left the friend watching (CI run 49285094483: no hand ever started).
+    // Wait for the table, then sit if not seated yet, then wait until the seat shows this player's stack.
+    await expect(p.getByTestId('table-name')).toBeVisible();
     const sit = p.getByTestId(`sit-${i}`);
-    if (await sit.isVisible().catch(() => false)) await sit.click();
+    const stack = p.getByTestId(`stack-${i}`);
+    await expect(sit.or(stack).first()).toBeVisible();
+    if (await sit.isVisible()) await sit.click();
+    await expect(stack).toBeVisible();
   }
   await H.getByTestId('deal').click();
   return all;

@@ -60,8 +60,13 @@ async function table(browser: Browser) {
   await H.getByTestId('approve-Cy').click();
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
   for (const [i, p] of [H, B, C].entries()) {
+    // Same as hero-bet: wait until the player is on the table and seated, instead of a one-shot isVisible() check.
+    await expect(p.getByTestId('table-name')).toBeVisible();
     const sit = p.getByTestId(`sit-${i}`);
-    if (await sit.isVisible().catch(() => false)) await sit.click();
+    const stack = p.getByTestId(`stack-${i}`);
+    await expect(sit.or(stack).first()).toBeVisible();
+    if (await sit.isVisible()) await sit.click();
+    await expect(stack).toBeVisible();
   }
   await expect(H.locator('.seat .bust')).toHaveCount(2);
   return { H, B, C };

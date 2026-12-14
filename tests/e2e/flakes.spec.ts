@@ -69,8 +69,14 @@ test('reconnect: after the network drops, both players are back in the table and
   // every socket is closed by the server; the clients reconnect on their own
   expect((await (await H.request.post('/__test/drop-sockets')).json()).dropped).toBeGreaterThanOrEqual(2);
 
-  // condition: the server again has both players' sockets in the table (no fixed wait; the test timeout is the limit)
+  // ws.close() finishes the close handshake later, so right after drop-sockets the old sockets can still be counted.
+  // (siglog loop run 7: the poll saw 2 at once, the host's chat went to a closing socket and was lost.)
+  // Condition 1: the drop really happened, the table has no connections left.
+  await expect.poll(async () => (await roomConns(H, tableId)).count, { timeout: 20_000, message: 'the dropped sockets must leave the table connections' }).toBe(0);
+  // Condition 2: the server again has both players' sockets in the table (no fixed wait; the test timeout is the limit)
   await expect.poll(async () => (await roomConns(H, tableId)).count, { timeout: 20_000, message: 'both players must be back in the table connections' }).toBe(2);
+  // Condition 3: both pages show they are connected again (no Reconnecting banner) before the host sends chat.
+  for (const p of [H, B]) await expect(p.locator('.conn-banner')).toHaveCount(0);
 
   // and the table is live for them: a chat from the host reaches Bee, and the hand can be played to the end
   await H.getByTestId('chat-open').click();
