@@ -153,6 +153,15 @@ let lastSeedCommit = '';
 
 export function send(msg: object) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  // Debug-only (localStorage e2eDebug=1, set by the debug spec run): record a message dropped because the socket isn't open.
+  else if (debugOn()) console.log('E2E-DEBUG send-dropped ' + JSON.stringify({ at: new Date().toISOString(), readyState: ws ? ws.readyState : null, msg }));
+}
+function debugOn() {
+  try {
+    return ls.get('e2eDebug') === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function navigate(path: string, replace = false) {
