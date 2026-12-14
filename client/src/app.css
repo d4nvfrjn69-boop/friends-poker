@@ -666,3 +666,29 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .style-switch h3 { margin: 0 0 6px; font-size: var(--fs); }
 .style-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .style-options .btn { min-height: var(--tap); }
+
+/* Layout sweep 1414 triage (Dec 14): phone-portrait tables with 4 and 5 players. The board row sat on the lower side seats'
+   name tags (4 players) and on their avatars / hole cards (5 players). Only 4- and 5-player portrait tables change; 3 and 6-9 players
+   keep their layout. Positions are anchored in px from the stage bottom, because the stage is shorter while the action bar is up.
+   4 players: the two side seats move 17 px outward and 12 px up; with the action bar up the board goes below the side name tags and
+   the pot goes between the side avatars; otherwise the board goes below the side name tags with the pot above it, clear of the result line and your cards.
+   5 players: the lower side seats move 17 px outward; with the action bar up the board (smaller cards, rank still >= 13 px) goes above the pot,
+   between the top seats' badges and the lower avatars; otherwise the pot / board column moves up above the lower avatars, and the lower seats move down 20 px. */
+.table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-left.low { left: calc(24% - 17px) !important; margin-top: -12px; }
+.table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-right:not(.apex) { left: calc(76% + 17px) !important; margin-top: -12px; }
+.table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar:not(.waiting)) .center { top: auto; bottom: 126px; transform: translate(-50%, 0); }
+.table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar:not(.waiting)) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: -150px; }
+.table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar.waiting) .center { top: auto; bottom: 134px; transform: translate(-50%, 0); }
+.table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-left { left: calc(24% - 17px) !important; }
+.table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-right { left: calc(76% + 17px) !important; }
+.table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar:not(.waiting)) .center { top: auto; bottom: 318px; transform: translate(-50%, 0); }
+.table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar:not(.waiting)) .board > .card.md { width: 40px; height: 52px; }
+.table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar:not(.waiting)) .board { gap: 4px; min-height: 52px; }
+.table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar.waiting) .center { top: auto; bottom: 352px; transform: translate(-50%, 0); }
+.table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar:not(.waiting)) .center { flex-direction: column-reverse; bottom: 273px; }
+.table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar.waiting) .seat.low { margin-top: 20px; }
+.table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar.waiting) .center { bottom: 193px; }
+.table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar.waiting) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: -176px; }
+/* iPad landscape, 7 players: with the action bar up, the lower-right seat's name tag (bottom 574.1) overlapped the top of your name tag
+   (top 567) by 7 px. Your tag moves 10 px down (still inside the stage, bottom 625 < 645). */
+.table-screen.landscape:not(.dense)[data-ring='7']:has(.action-bar:not(.waiting)) .hero-tag { transform: translateY(10px); }
