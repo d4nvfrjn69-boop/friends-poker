@@ -528,15 +528,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.compact .seat > .bust { grid-area: bust; width: 34px; height: 34px; box-shadow: var(--frame, 0 0 0 2px #e9dcff), 0 4px 8px rgba(0,0,0,.5); }
 .table-screen.compact .seat > .seat-cards { grid-area: cards; margin: 0 0 0 3px; min-height: 0; gap: 0; }
 .table-screen.compact .seat > .seat-cards .card { width: 22px; height: 31px; border-radius: 4px; font-size: 8.2px; }
-/* Compact phone, other players' seat cards are 22x31 px: the approved image art prints its corner rank at about 8 px there
-   (31 px x 0.257), under the 13 px minimum, so the app-drawn white card is shown instead (its .cr rank is 8.2px x 1.6 = 13.1px).
-   bits.tsx renders both; only one is displayed. */
+/* Image cards carry the app-drawn rank and suits too; hidden unless the rules below show them. */
 .card.face.img > .cr, .card.face.img > .cs, .card.face.img > .cbig { display: none; }
-.table-screen.compact .seat > .seat-cards .card.face.img > img { display: none; }
-.table-screen.compact .seat > .seat-cards .card.face.img { background: var(--card-face); box-shadow: 0 6px 14px rgba(0,0,0,.45); }
-.table-screen.compact .seat > .seat-cards .card.face.img > .cr,
-.table-screen.compact .seat > .seat-cards .card.face.img > .cs,
-.table-screen.compact .seat > .seat-cards .card.face.img > .cbig { display: block; }
+/* All phone (portrait) other-player seat cards: 34x48 px for 2-5 players, 22x31 px compact for 6-9. The approved image art
+   prints its corner rank at 48 x 0.257 = 12.3 px (31 x 0.257 = 8.0 px), under the 13 px minimum, so the app-drawn white card
+   is shown instead (its .cr rank is 13 px x 1.6 = 20.8 px, compact 8.2 px x 1.6 = 13.1 px). */
+.table-screen.portrait .seat > .seat-cards .card.face.img > img { display: none; }
+.table-screen.portrait .seat > .seat-cards .card.face.img { background: var(--card-face); box-shadow: 0 6px 14px rgba(0,0,0,.45); }
+.table-screen.portrait .seat > .seat-cards .card.face.img > .cr,
+.table-screen.portrait .seat > .seat-cards .card.face.img > .cs,
+.table-screen.portrait .seat > .seat-cards .card.face.img > .cbig { display: block; }
 .table-screen.compact .seat > .seat-cards .card + .card { margin-left: -6px; }
 .table-screen.compact .seat > .tag { grid-area: tag; width: 100px; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 5px; height: 16px; border-radius: 8px; gap: 0; }
 .table-screen.compact .seat > .tag .ava { display: none; }
