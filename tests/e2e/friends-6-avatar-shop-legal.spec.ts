@@ -3,6 +3,7 @@
 // Split out of the old friends.spec.ts (superseded/, not run). Step map: tests/e2e/FRIENDS-SPLIT-COVERAGE.md.
 import { test, expect } from '@playwright/test';
 import { createKit, openRoom, post } from './friends-kit.ts';
+import { expectSeatAvatar } from './avatar-check.ts';
 
 test('friends 6/6 avatar, shop and legal: avatar on the seat, shop cart, tips off, daily refill, stats, legal pages', async ({ browser }) => {
   const k = createKit('6-avatar-shop-legal');
@@ -21,7 +22,8 @@ test('friends 6/6 avatar, shop and legal: avatar on the seat, shop cart, tips of
   await B.getByTestId('picker-save').click();
   await expect(B.getByTestId('picker-save')).toHaveText('Saved');
   await B.goBack();
-  await expect(H.locator('[data-testid="seat-1"] .ava img')).toHaveAttribute('src', /char_hana/);
+  // identity (data-char = char_hana) + the img src is the active approved style's char_hana slot in /styles/manifest.json
+  await expectSeatAvatar(H, '[data-testid="seat-1"] .ava', 'char_hana');
   await expect(H.locator('[data-testid="seat-1"] .ava')).toHaveAttribute('data-frame', 'frame_star');
   await closePlayer(bee); // Bee's part is over
 

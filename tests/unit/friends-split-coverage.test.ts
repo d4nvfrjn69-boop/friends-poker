@@ -10,6 +10,12 @@ const OLD = join(E2E, 'superseded', 'friends.spec.ts');
 const NEW_FILES = readdirSync(E2E).filter((f) => /^friends-.*\.ts$/.test(f));
 const PAT = /expect\(|shot\(|\.screenshot\(|check[A-Z]\w*\(|post\(|\.click\(|\.fill\(|\.check\(|\.goto\(|\.reload\(|\.goBack\(|waitForEvent|\.press\(/;
 // the new pages are `C!` where the kit returns them optional; the banner message got a suffix; `post` is exported from the kit
+// deliberate rewrite (Dec 13, listed in FRIENDS-SPLIT-COVERAGE.md item 7): the old src regex on the file name is stale since the
+// Style switcher loads avatars from style paths; it counts as covered only while spec 6 has the stricter identity + manifest check.
+const REWRITES: Record<string, string> = {
+  [`await expect(H.locator('[data-testid="seat-1"] .ava img')).toHaveAttribute('src', /char_hana/);`]:
+    `await expectSeatAvatar(H, '[data-testid="seat-1"] .ava', 'char_hana');`,
+};
 const norm = (l: string) =>
   l.trim().replace(/\bC!/g, 'C').replace(/^export const post/, 'const post').replace(" (pages are held on the all-in view)'", "'");
 
@@ -25,7 +31,7 @@ describe('friends split coverage', () => {
     const missing = readFileSync(OLD, 'utf8')
       .split('\n')
       .map((l, i) => ({ n: i + 1, t: norm(l) }))
-      .filter((x) => PAT.test(x.t) && !x.t.startsWith('//') && !now.has(x.t))
+      .filter((x) => PAT.test(x.t) && !x.t.startsWith('//') && !(now.has(x.t) || (x.t in REWRITES && now.has(REWRITES[x.t]))))
       .map((x) => `old line ${x.n}: ${x.t}`);
     expect(missing).toEqual([]);
   });

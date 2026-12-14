@@ -33,7 +33,7 @@ export function Avatar({ id, size = 40, frame }: { id: string; size?: number; fr
   const url = art(artKey(id));
   const item = ITEM.get(id);
   return (
-    <span class="ava" data-frame={frame} style={{ width: size + 'px', height: size + 'px' }}>
+    <span class="ava" data-frame={frame} data-char={id} style={{ width: size + 'px', height: size + 'px' }}>
       {url ? <img src={url} alt="" draggable={false} /> : <span class="ava-glyph">{item?.glyph ?? '?'}</span>}
     </span>
   );
