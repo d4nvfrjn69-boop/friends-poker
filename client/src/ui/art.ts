@@ -2,6 +2,12 @@
 import { useEffect, useState } from 'preact/hooks';
 
 let manifest: Record<string, string> = {};
+// Style switcher override (ui/style.ts): art key -> URL from the chosen cartoon style. Empty = no style loaded.
+let styleArt: Record<string, string> = {};
+export function setStyleArt(map: Record<string, string>) {
+  styleArt = map;
+  waiters.forEach((f) => f()); // re-render every component that draws art
+}
 let loaded = false;
 const waiters = new Set<() => void>();
 
@@ -16,6 +22,8 @@ export async function loadArt() {
 
 export function art(id: string | null | undefined): string {
   if (!id) return '';
+  const o = styleArt[id];
+  if (typeof o === 'string' && o.startsWith('/styles/')) return o;
   const u = manifest[id];
   return typeof u === 'string' && u.startsWith('/art/') ? u : '';
 }
@@ -23,7 +31,7 @@ export function art(id: string | null | undefined): string {
 export function useArt() {
   const [, f] = useState(0);
   useEffect(() => {
-    if (loaded) return;
+    // always listen: the style switcher swaps art after the manifest has loaded
     const w = () => f((n) => n + 1);
     waiters.add(w);
     return () => void waiters.delete(w);

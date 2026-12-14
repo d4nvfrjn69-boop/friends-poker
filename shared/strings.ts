@@ -291,6 +291,10 @@ export const S = {
   tabEmotes: 'Emotes',
   saved: 'Saved',
   editAvatar: 'Avatar',
+  // Style switcher (Settings): cartoon styles only.
+  styleTitle: 'Style',
+  styleNames: { 'toon-ink': 'Toon Ink', 'bubble-bounce': 'Bubble Bounce', 'sticker-comic': 'Sticker Comic' } as Record<string, string>,
+  styleSavedNote: 'Your style is saved for you on this device.',
 
   // legal (DRAFTS)
   legalDraft: 'Draft, not yet reviewed by a lawyer',

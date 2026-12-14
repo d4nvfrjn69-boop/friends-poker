@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { S } from '../../shared/strings.ts';
 import { useStore, set } from './store.ts';
 import { useArt } from './ui/art.ts';
+import { setStylePlayer } from './ui/style.ts';
 import { AgeGate, Signup, Lobby, Legal } from './ui/Screens.tsx';
 import { TableScreen } from './ui/Table.tsx';
 import { ShopScreen, CheckoutSheet } from './ui/Shop.tsx';
@@ -33,6 +34,10 @@ function Toasts() {
 export function App() {
   const st = useStore();
   useArt();
+  const pid = st.me?.id;
+  useEffect(() => {
+    if (pid) setStylePlayer(pid);
+  }, [pid]);
   const r = st.route;
   let body;
   if (r.name === 'legal') body = <Legal page={r.page} />;

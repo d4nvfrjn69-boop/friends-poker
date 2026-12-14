@@ -620,3 +620,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .hero-tag > .tag > .tag-status { white-space: nowrap; }
 /* Compact 8-9 players: rows are 84 px apart now (was 70), so the pot / board column moves down by the same 3 rows x 4 px. */
 .table-screen.portrait.compact[data-ring='8'] .center, .table-screen.portrait.compact[data-ring='9'] .center { top: calc(63% + 12px); }
+
+/* Style switcher (Settings): cartoon styles only */
+.style-switch { margin-top: 12px; }
+.style-switch h3 { margin: 0 0 6px; font-size: var(--fs); }
+.style-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.style-options .btn { min-height: var(--tap); }

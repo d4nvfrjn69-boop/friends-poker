@@ -3,6 +3,7 @@ import { S } from '../../../shared/strings.ts';
 import { send, useStore, confirmAge, navigate } from '../store.ts';
 import { Badge, Footer, Avatar, Modal } from './bits.tsx';
 import { SitGoCreate, ProfileBadges } from './SitGo.tsx';
+import { chooseStyle, useStyles } from './style.ts';
 import { TIP_CENTS, fmtPrice, CHECKOUT_ENABLED } from '../../../shared/prices.ts';
 import { DEFAULT_SETTINGS } from '../../../server/engine/settings.ts';
 
@@ -191,6 +192,7 @@ export function Lobby() {
                 {S.rename}
               </button>
             </div>
+            <StyleSwitcher />
           </section>
         </div>
       </main>
@@ -267,6 +269,31 @@ export function Legal({ page }: { page: 'privacy' | 'terms' | 'refunds' }) {
         ))}
       </main>
       <Footer />
+    </div>
+  );
+}
+
+/** Style switcher: one button per cartoon style from /styles/manifest.json; hidden when the manifest failed validation. */
+function StyleSwitcher() {
+  const { styles, current } = useStyles();
+  if (styles.length === 0) return null;
+  return (
+    <div class="style-switch" data-testid="style-switcher" role="group" aria-label={S.styleTitle}>
+      <h3>{S.styleTitle}</h3>
+      <div class="row style-options">
+        {styles.map((id) => (
+          <button
+            key={id}
+            class={'btn small' + (id === current ? ' primary' : '')}
+            data-testid={`style-${id}`}
+            aria-pressed={id === current}
+            onClick={() => chooseStyle(id)}
+          >
+            {S.styleNames[id] ?? id}
+          </button>
+        ))}
+      </div>
+      <p class="dim small">{S.styleSavedNote}</p>
     </div>
   );
 }

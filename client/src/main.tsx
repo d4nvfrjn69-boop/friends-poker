@@ -4,6 +4,7 @@ import './app.css';
 import { App } from './App.tsx';
 import { connect, navigate } from './store.ts';
 import { loadArt } from './ui/art.ts';
+import { loadStyles } from './ui/style.ts';
 
 // In-app links: <a data-link href="/..."> navigates without a reload.
 document.addEventListener('click', (e) => {
@@ -14,5 +15,6 @@ document.addEventListener('click', (e) => {
 });
 
 loadArt();
+loadStyles();
 connect();
 render(<App />, document.getElementById('app')!);
