@@ -3,6 +3,8 @@ name: debug-gate4
 # Debug-only reproduction of gate 49389771443 job 4 (qc-fixes S3+S4 setup: Cy never approved).
 # Runs pot-bets -> qc-fixes (S1+S2, S3+S4) repeatedly with E2E_DEBUG_LOG on. No retries. Branch only.
 on:
+  push:
+    branches: [debug-gate4]
   workflow_dispatch:
     inputs:
       repeats:
