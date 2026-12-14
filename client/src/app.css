@@ -1,0 +1,647 @@
+/* Layout + components. Colors come only from theme.css tokens. */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg-0); color: var(--text); font-family: var(--font); font-size: var(--fs); }
+body { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+#app { min-height: 100%; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0 0 8px; line-height: 1.2; }
+h1 { font-size: 22px; } h2 { font-size: 19px; } h3 { font-size: 16px; color: var(--text-dim); }
+p { line-height: 1.45; margin: 6px 0; }
+a { color: var(--accent-3); }
+.small { font-size: var(--fs-small); } .dim { color: var(--text-dim); }
+.ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+.mono { font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+input { min-height: var(--tap); width: 100%; background: rgba(0,0,0,.35); border: 1px solid var(--panel-line); border-radius: 12px; padding: 8px 12px; font-size: 16px; color: var(--text); }
+input[type=checkbox] { width: 24px; min-height: 24px; accent-color: var(--accent); }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-small); color: var(--text-dim); margin: 6px 0; }
+label.check { display: flex; gap: 8px; align-items: center; min-height: var(--tap); }
+
+.btn { min-height: var(--tap); min-width: var(--tap); padding: 8px 16px; border-radius: 14px; border: 1px solid var(--btn-line); background: var(--btn); color: var(--text); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.primary { background: linear-gradient(180deg, #ff5cbc, #d81f8c); border-color: #ff9ad6; box-shadow: var(--glow-pink); color: var(--accent-text); }
+.btn.ghost { background: transparent; }
+.btn.danger { background: #6b1630; border-color: #ff6b7d; }
+.btn.small { min-height: var(--tap); padding: 6px 12px; font-size: var(--fs-small); }
+.btn.big { min-height: 52px; font-size: 18px; padding: 12px 24px; }
+.btn.icon { padding: 0; width: var(--tap); }
+.btn.round { border-radius: 50%; }
+.btn.wide { width: 100%; justify-content: flex-start; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: var(--pill); border: 1px solid var(--pill-line); font-weight: 600; font-size: var(--fs-small); }
+.pill.tiny { padding: 2px 8px; font-size: var(--fs-small); }
+.badge { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--pill-line); background: var(--pill); color: var(--text); font-size: var(--fs-small); font-weight: 600; white-space: nowrap; }
+
+.topbar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: rgba(18, 6, 31, .82); border-bottom: 1px solid var(--panel-line); position: relative; z-index: 5; }
+.topbar h1 { margin: 0; font-size: 20px; }
+.tb-title { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tb-name { font-weight: 700; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.pill.blinds { color: #e7c8ff; border-color: rgba(196, 140, 255, .5); }
+.tagline { color: var(--text-dim); font-size: var(--fs-small); }
+.shield { color: var(--text); }
+.dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translate(12px, -12px); }
+.center-msg { display: grid; place-items: center; min-height: 60vh; color: var(--text-dim); }
+.conn-banner { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 9; background: var(--warn); color: #2a1247; padding: 6px 14px; border-radius: 999px; font-weight: 700; }
+
+/* ---------- gate / lobby ---------- */
+.gate, .lobby, .legal, .shop, .picker { min-height: 100vh; background: var(--bokeh); display: flex; flex-direction: column; }
+.gate { align-items: center; justify-content: center; padding: 24px; }
+.gate-card { width: min(460px, 100%); background: var(--panel); border: 1px solid var(--panel-line); border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.logo { font-size: 30px; background: linear-gradient(90deg, #ff6cc4, #9d7bff, #5fdcff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.small-logo { font-size: 22px; }
+.notice { font-size: 17px; font-weight: 600; }
+.nobots { color: var(--accent-3); font-weight: 700; }
+.lobby-main { width: min(1060px, 100%); margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--radius); padding: 16px; }
+.panel form { display: flex; flex-direction: column; gap: 8px; }
+.hello { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.chips-pill { font-size: 17px; color: var(--gold); }
+.lobby-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.ava-btn { background: none; border: 0; padding: 0; cursor: pointer; }
+.ava { display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--bg-2); box-shadow: var(--frame, 0 0 0 2px #e9dcff); flex: none; }
+.ava img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+.ava-glyph { font-size: 18px; font-weight: 700; }
+.footer { padding: 16px; text-align: center; color: var(--text-dim); font-size: var(--fs-small); border-top: 1px solid var(--panel-line); }
+.footer p { margin: 4px 0; }
+.legal-links { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+.legal-links a { min-height: var(--tap); display: inline-flex; align-items: center; }
+.legal-main { width: min(760px, 100%); margin: 0 auto; padding: 16px; flex: 1; }
+.draft-banner { background: var(--warn); color: #2a1247; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; }
+
+/* ---------- modal / sheet / drawer ---------- */
+.modal-back, .sheet-back, .drawer-back { position: fixed; inset: 0; background: rgba(5, 0, 12, .62); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.modal { width: min(520px, 100%); max-height: 92vh; display: flex; flex-direction: column; background: var(--panel-solid); border: 1px solid var(--panel-line); border-radius: 20px; box-shadow: 0 20px 80px rgba(0,0,0,.6); }
+.modal.wide { width: min(760px, 100%); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 18px; }
+.modal-head h2 { margin: 0; }
+.modal-body { padding: 8px 18px 18px; overflow: auto; }
+.modal section { border-top: 1px solid var(--panel-line); padding-top: 10px; margin-top: 10px; }
+.sheet-back { align-items: flex-end; z-index: 60; }
+.sheet { width: min(560px, 100%); background: var(--panel-solid); border: 1px solid var(--accent); border-radius: 24px 24px 12px 12px; padding: 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--glow-pink); }
+.drawer-back { justify-content: flex-start; align-items: stretch; padding: 0; }
+.drawer { width: min(320px, 86vw); background: var(--panel-solid); padding: calc(16px + env(safe-area-inset-top)) 14px 16px; display: flex; flex-direction: column; gap: 6px; overflow: auto; border-right: 1px solid var(--panel-line); }
+.toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast { max-width: min(92vw, 560px); padding: 10px 18px; border-radius: 14px; font-weight: 700; background: var(--panel-solid); border: 1px solid var(--panel-line); }
+.toast.bad { border-color: var(--bad); color: #ffd0d6; } .toast.ok { border-color: var(--ok); color: #d6ffe9; }
+
+/* ---------- table ---------- */
+.table-screen { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bokeh); overflow: hidden; }
+.stage { position: relative; flex: 1; min-height: 0; perspective: 1100px; }
+.felt-wrap { position: absolute; left: 7%; right: 7%; top: 14%; bottom: 10%; transform: rotateX(24deg); transform-origin: 50% 60%; }
+.felt { position: absolute; inset: 0; border-radius: 50%; background: var(--felt-image) center / cover, radial-gradient(ellipse at 50% 40%, var(--felt-1), var(--felt-2) 60%, var(--felt-3)); box-shadow: 0 0 0 14px #2a1347, 0 0 0 16px rgba(255,255,255,.08), 0 14px 0 14px #160828, 0 20px 30px 14px rgba(0,0,0,.6); }
+.felt::after { content: ''; position: absolute; inset: -16px; border-radius: 50%; padding: 3px; background: linear-gradient(100deg, var(--rim-1), transparent 35%, transparent 65%, var(--rim-2)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; filter: drop-shadow(0 0 8px var(--rim-1)); }
+.felt-logo { position: absolute; bottom: 18%; width: 100%; text-align: center; color: rgba(255,255,255,.07); font-weight: 800; font-size: 28px; letter-spacing: 2px; }
+.center { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 3; width: min(560px, 70%); }
+.pill.pot { font-size: 18px; padding: 8px 20px; border: 1px solid rgba(255, 63, 174, .7); box-shadow: 0 0 16px rgba(255,63,174,.45); }
+/* Phone: the pot pill shares its row with the side bet pills (left and right, up to 91 px each for a 5-digit bet), so it is capped:
+   16 px text, smaller chip stack; from 1,000 chips up (5+ characters) the chip stack is dropped. Width at most about 170 px for "Pot 450,000 chips". */
+.table-screen.portrait .pill.pot { font-size: 16px; padding: 6px 14px; }
+.table-screen.portrait .pill.pot .chip-img { height: 20px; }
+.table-screen.portrait .pill.pot.pot-long { padding: 6px 12px; }
+.table-screen.portrait .pill.pot.pot-long .chip-img { display: none; }
+.chip-img { height: 26px; width: auto; }
+.board { display: flex; gap: 8px; min-height: 92px; }
+.status, .result { background: var(--pill); padding: 8px 14px; border-radius: 14px; text-align: center; font-weight: 600; }
+.result { border: 1px solid var(--gold); color: #fff2c8; }
+.odds-method { font-size: var(--fs-small); color: var(--text-dim); }
+.spectate { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--pill); padding: 8px 14px; border-radius: 999px; z-index: 4; }
+
+/* cards */
+.card { position: relative; border-radius: 10px; flex: none; animation: deal .35s ease-out backwards; } /* backwards, not both: "both" left transform as identity matrix(1,0,0,1,0,0) after the deal, which keeps the card a stacking context and traps its neon ring above the card before it */
+.card.md { width: 64px; height: 90px; } .card.sm { width: 40px; height: 56px; border-radius: 7px; } .card.xl { width: 104px; height: 146px; border-radius: 14px; }
+.card.face { background: var(--card-face); /* pure #ffffff, no gradient (white-face cards, Dec 13) */ box-shadow: 0 6px 14px rgba(0,0,0,.45); color: var(--card-black); }
+.card.red { color: var(--card-red); }
+.card .cr { position: absolute; left: 12%; top: 4%; font-weight: 800; font-family: Georgia, 'Times New Roman', serif; font-size: 1.6em; line-height: 1; }
+.card .cs { position: absolute; left: 13%; top: 30%; font-size: 1.05em; line-height: 1; }
+.card .cbig { position: absolute; right: 9%; bottom: 4%; font-size: 2.3em; line-height: 1; }
+.card.sm { font-size: 13px; } .card.md { font-size: 15px; } .card.xl { font-size: 26px; }
+.card { aspect-ratio: 5 / 7; }
+/* Card art sits in a fixed 5:7 box and is never stretched (contain). */
+.card.back { background: var(--cardback-image) center / contain no-repeat, transparent; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+.card.face.img { background: none; box-shadow: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+/* Neon ring behind the cards (Gork, Dec 13): filter / opacity make the card a stacking context, which kept its ::after ring above the
+   neighbouring card it overlaps. The same shadow as a drop-shadow() on the image does not, so the card's z-index -1 ring joins the seat's stacking context and paints under every card. */
+.card.face.img.neon { filter: none; }
+.card.face.img.neon img { filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+.card.face.img.neon::after { z-index: -1; }
+.card.face.img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.card.slot { border: 2px dashed rgba(255,255,255,.12); animation: none; }
+.card.hi { box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
+@keyframes deal { from { transform: translateY(-40px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+[data-moves='moves_spin'] .card { animation-name: dealspin; }
+@keyframes dealspin { from { transform: translateY(-50px) rotate(-200deg) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* seats */
+.seat { position: absolute; transform: translate(-50%, -62%); display: flex; flex-direction: column; align-items: center; z-index: 2; transition: opacity .2s; }
+.seat.folded .bust { opacity: .5; filter: grayscale(.5); }
+.bust { width: 118px; height: 118px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle, #3a1866, #1d0b33); box-shadow: var(--frame, 0 0 0 3px #e9dcff), 0 10px 20px rgba(0,0,0,.5); }
+.bust img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; } /* art is bottom-aligned */
+.seat-cards { display: flex; gap: 3px; margin-top: -18px; min-height: 56px; z-index: 1; /* always as tall as a hole card (56 px, phone 48 px): a seat with no cards (folded, empty hand) keeps its name tag, and the dealer D on it, exactly where they are with cards */ }
+.seat.empty { transform: translate(-50%, -50%); }
+.empty-ring { width: 64px; height: 64px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.18); }
+.btn.sit { background: rgba(58, 209, 255, .14); border-color: var(--accent-3); }
+.tag { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 5px 12px 5px 5px; border-radius: 999px; background: var(--pill); border: 1px solid var(--pill-line); min-width: 120px; z-index: 2; }
+.tag.turn { border-color: var(--accent); box-shadow: var(--glow-pink); }
+.tag.folded { opacity: .65; }
+.tag.won { border-color: var(--gold); box-shadow: 0 0 16px rgba(255,207,90,.6); }
+.tag-name { font-weight: 700; font-size: 15px; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.tag-chips { font-size: var(--fs-small); color: var(--text-dim); white-space: nowrap; }
+.tag-status { position: absolute; top: -12px; right: -6px; background: #4a2a70; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-small); }
+.tag-status.allin { background: var(--accent); }
+/* Dealer button: sits above the tag's top-left corner (was top: -8px, which put it on the tag's mini-avatar ring). */
+.dealer-btn { position: absolute; left: -12px; top: -30px; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1d0b33; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+.timer { position: absolute; left: 10px; bottom: 1px; height: 3px; border-radius: 3px; background: var(--accent); animation: timer linear forwards; }
+@keyframes timer { to { width: 0; } }
+.odds { position: absolute; bottom: -26px; left: 50%; transform: translateX(-50%); background: var(--accent-2); padding: 2px 10px; border-radius: 999px; font-weight: 800; font-size: var(--fs-small); white-space: nowrap; }
+.won-pill { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: var(--gold); color: #2a1247; font-weight: 800; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-small); }
+.emote-float { position: absolute; top: -70px; left: 50%; width: 64px; height: 64px; transform: translateX(-50%); animation: floatup 2.4s ease-out forwards; pointer-events: none; display: grid; place-items: center; font-size: 42px; }
+.emote-float img { width: 64px; height: 64px; object-fit: contain; }
+@keyframes floatup { 0% { opacity: 0; transform: translate(-50%, 20px) scale(.5); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -40px); } }
+.bet { position: absolute; transform: none; display: flex; align-items: center; gap: 4px; background: var(--pill); padding: 2px 10px 2px 2px; border-radius: 999px; font-weight: 700; font-size: var(--fs-small); z-index: 2; animation: deal .3s ease-out both; }
+.bet .chip-img { height: 24px; }
+/* Chip slide: a ghost is a copy of the bet pill that just ended; chipslide.tsx sets --dx/--dy (to the pot pill) and the animation. */
+.bet.bet-ghost { animation: none; transform: none; /* same top-left anchoring as the live pill, whose deal animation ends in transform: none */ pointer-events: none; z-index: 2; will-change: transform, opacity; }
+@keyframes chip-slide { from { transform: none; opacity: 1; } to { transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(.5); opacity: .2; } }
+
+.hero { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 560px; height: 230px; z-index: 4; pointer-events: none; }
+.hero-back { position: absolute; left: 0; bottom: -10px; height: 220px; width: auto; filter: drop-shadow(0 0 10px rgba(0,0,0,.6)); }
+.hero-cards { position: absolute; left: 190px; bottom: 26px; display: flex; gap: 10px; }
+/* Your cards keep fill-mode both, as before: the deal ends on transform none, which holds them straight (the rotate below never
+   showed after the deal). Your cards do not overlap, so their stacking context is harmless, and the straight cards keep the neon ring
+   clear of the chat buttons on the phone (crowded.spec). */
+.hero-cards .card { animation-fill-mode: both; }
+.hero-cards .card:nth-child(1) { transform: rotate(-6deg); } .hero-cards .card:nth-child(2) { transform: rotate(5deg) translateY(-4px); }
+.hero-tag { position: absolute; right: -190px; bottom: 30px; pointer-events: auto; }
+
+.bottom { position: relative; z-index: 6; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 10px; justify-content: center; }
+.action-bar { display: flex; flex-direction: column; gap: 8px; width: min(620px, 100%); }
+.action-bar.waiting { flex-direction: row; justify-content: center; }
+.act-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.btn.act { min-height: 54px; font-size: 19px; border-radius: 16px; }
+.btn.fold { background: #2f1a52; border-color: rgba(196,140,255,.4); }
+.btn.check { background: #34405e; border-color: rgba(160,190,255,.4); }
+.btn.raise { background: linear-gradient(180deg, #ff6cc4, #e0248f); border-color: #ffb0de; box-shadow: var(--glow-pink); }
+.raise-box { display: flex; flex-direction: column; gap: 6px; }
+.quick { display: flex; gap: 8px; justify-content: center; }
+.btn.chip-btn { min-width: 76px; border-radius: 999px; font-size: var(--fs-small); }
+.slider-row { display: flex; align-items: center; gap: 8px; }
+.slider-wrap { flex: 1; min-width: 0; } /* wide raise amounts (six digits and more) must not push the + button off the screen */
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: var(--tap); background: transparent; border: 0; padding: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, #b03cff, #ff3fae); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: #ff8fd2; border: 3px solid #fff; box-shadow: var(--glow-pink); }
+.slider-labels { display: flex; justify-content: space-between; font-size: var(--fs-small); color: var(--text-dim); margin-top: -6px; }
+.slider-labels .amt { color: var(--text); font-weight: 800; }
+.slider-labels.single { justify-content: center; }
+.emote-bar { position: relative; }
+.emote-pop { position: absolute; bottom: 52px; left: 0; display: flex; gap: 6px; background: var(--panel-solid); padding: 6px; border-radius: 16px; border: 1px solid var(--panel-line); }
+.emote-btn img { width: 36px; height: 36px; object-fit: contain; }
+.emote-btn .item-glyph { font-size: 24px; }
+
+/* chat */
+.chat-list { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.chat-item { background: rgba(0,0,0,.25); padding: 6px 10px; border-radius: 12px; overflow-wrap: anywhere; }
+.chat-name { background: none; border: 0; color: var(--accent-3); font-weight: 700; padding: 0 6px 0 0; min-height: 32px; cursor: pointer; }
+.chat-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.chat-form { display: flex; gap: 8px; }
+.history-text { white-space: pre-wrap; font-size: var(--fs-small); background: rgba(0,0,0,.3); padding: 10px; border-radius: 12px; max-height: 50vh; overflow: auto; }
+.code { font-size: 22px; letter-spacing: 3px; color: var(--gold); }
+
+/* ---------- shop ---------- */
+.shop-body { display: flex; gap: 16px; padding: 16px; flex: 1; width: min(1180px, 100%); margin: 0 auto; }
+.rail { display: flex; flex-direction: column; gap: 6px; width: 200px; flex: none; }
+.rail-btn { min-height: 48px; text-align: left; padding: 8px 14px; border-radius: 14px; border: 1px solid transparent; background: rgba(255,255,255,.04); color: var(--text); font-weight: 600; cursor: pointer; }
+.rail-btn.on { border-color: var(--accent); background: rgba(255,63,174,.16); box-shadow: 0 0 12px rgba(255,63,174,.35); }
+.shop-main { flex: 1; min-width: 0; }
+.featured { display: flex; gap: 16px; align-items: center; background: linear-gradient(120deg, rgba(90,40,170,.6), rgba(255,63,174,.25)); border: 1px solid var(--panel-line); border-radius: 20px; padding: 16px; }
+.featured-text { flex: 1; }
+.price { color: var(--gold); font-weight: 800; }
+.mini-table { position: relative; width: 300px; height: 170px; perspective: 600px; flex: none; }
+.mini-table .felt-wrap { left: 6%; right: 6%; top: 10%; bottom: 10%; }
+.mini-table .felt { box-shadow: 0 0 0 8px #2a1347, 0 8px 0 8px #160828; }
+.mini-cards { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 6px; }
+.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.item-card { background: var(--panel); border: 1px solid var(--panel-line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.item-art { width: 96px; height: 96px; object-fit: contain; }
+.item-art.tiny { width: 40px; height: 40px; }
+.item-glyph { font-size: 44px; width: 96px; height: 96px; display: grid; place-items: center; }
+.item-glyph.tiny { font-size: 24px; width: 40px; height: 40px; }
+.item-name { font-weight: 700; }
+.bundle-art { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; min-height: 96px; align-items: center; }
+.row.total { border-top: 1px solid var(--panel-line); padding-top: 8px; }
+
+/* ---------- avatar picker ---------- */
+.picker-body { display: flex; gap: 24px; padding: 16px; width: min(1180px, 100%); margin: 0 auto; flex: 1; }
+.pedestal-side { width: 38%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pedestal-char { width: min(340px, 100%); aspect-ratio: 1; border-radius: 50%; overflow: hidden; box-shadow: var(--frame), 0 0 60px rgba(255,63,174,.4); background: radial-gradient(circle, #3a1866, #1d0b33); }
+.pedestal-char img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
+.pedestal { width: 300px; height: 46px; margin-top: -26px; border-radius: 50%; background: radial-gradient(ellipse, #3a1866, #1d0b33); box-shadow: 0 0 0 3px #ff3fae, 0 0 24px #ff3fae, 0 0 40px #3ad1ff; }
+.picker-side { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.tabs { display: flex; gap: 6px; }
+.tab { min-height: var(--tap); padding: 8px 18px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--panel-line); color: var(--text); font-weight: 700; cursor: pointer; }
+.tab.on { background: var(--accent); border-color: #ffb0de; box-shadow: var(--glow-pink); }
+.pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.pick-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.pick-row .pick { width: 120px; }
+.pick { position: relative; background: var(--panel); border: 2px solid var(--panel-line); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; color: var(--text); min-height: var(--tap); }
+.pick .item-art { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.pick-row.frames .item-art { object-fit: contain; }
+.pick.sel { border-color: var(--accent); box-shadow: var(--glow-pink); }
+.pick.lockd .item-art { opacity: .55; }
+.pick-name { font-size: var(--fs-small); font-weight: 700; }
+.lock { position: absolute; top: 6px; right: 8px; font-size: 18px; }
+.btn.save { align-self: flex-start; min-width: 200px; }
+
+/* ---------- portrait / phone ---------- */
+@media (max-width: 700px) {
+  .topbar { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .tb-title { gap: 6px; flex-direction: row; }
+  .tb-name { font-size: 16px; max-width: 110px; }
+  .pill.blinds { padding: 4px 8px; }
+  .badge { padding: 4px 8px; }
+  .shop-body, .picker-body { flex-direction: column; padding: 10px; }
+  .rail { flex-direction: row; width: 100%; overflow-x: auto; }
+  .rail-btn { white-space: nowrap; }
+  .featured { flex-direction: column; }
+  .pedestal-side { width: 100%; }
+  .pedestal-char { width: 200px; }
+  .pedestal { width: 200px; }
+  .pick-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pick { padding: 4px; }
+  .pick-row .pick { width: 82px; }
+}
+.table-screen.portrait .felt-wrap { left: 6%; right: 6%; top: 15%; bottom: 3%; transform: rotateX(8deg); }
+.table-screen.portrait .felt { border-radius: 38% / 24%; }
+.table-screen.portrait .felt::after { border-radius: 38% / 24%; }
+.table-screen.portrait .bust { width: 84px; height: 84px; }
+.table-screen.portrait .tag { min-width: 100px; padding: 3px 10px 3px 3px; }
+.table-screen.portrait .tag-name { font-size: 14px; max-width: 86px; }
+.table-screen.portrait .center { top: 54%; width: 92%; }
+.table-screen.portrait .board { gap: 5px; min-height: 76px; }
+.table-screen.portrait .card.md { width: 56px; height: 78px; font-size: 13px; }
+.table-screen.portrait .hero { width: 100%; height: 160px; }
+.table-screen.portrait .hero-back { display: block; left: 2px; bottom: -6px; height: 132px; opacity: .9; pointer-events: none; }
+.table-screen.portrait .hero-cards { left: 50%; transform: translateX(-62%); bottom: 4px; }
+.table-screen.portrait .card.xl { width: 88px; height: 124px; font-size: 22px; }
+
+/* Opponent face-up cards: 34x48 (was 32x45) so the 13px base gives a rank of about 21px (>= 13px rule). */
+.table-screen.portrait .seat-cards .card.sm { width: 34px; height: 48px; font-size: 13px; }
+.table-screen.portrait .seat-cards { min-height: 48px; }
+.table-screen.portrait .btn.act { min-height: 50px; font-size: 18px; }
+.table-screen.portrait .bottom { padding-left: 8px; padding-right: 8px; }
+.table-screen.portrait .emote-bar { position: relative; flex: none; align-self: flex-end; }
+.table-screen.portrait .bottom .action-bar { flex: 1 1 auto; width: auto; min-width: 0; }
+.table-screen.portrait .felt-logo { display: none; }
+.scene-layer { display: none; }
+.table-screen.portrait .scene-layer { display: block; position: absolute; inset: 0; pointer-events: none; perspective: 700px; perspective-origin: 50% 0%; }
+.ptable { display: none; }
+/* Phone layout B: the table narrows toward the far rim. The SVG outline (.ptable) is a perspective trapezoid with
+   rounded rims. The 3D stage is .scene-layer (perspective) and the table layer is tilted with rotateX, hinged at the
+   far rim. Note: in our Playwright WebKit 26 the `perspective` property is rendered orthographically (no narrowing),
+   and the perspective() transform function shears the shape into a parallelogram, so the visible narrowing comes
+   from the SVG outline. Only this decorative layer is transformed; text and buttons are siblings and stay upright. */
+.table-screen.portrait .ptable { display: block; position: absolute; left: 0; right: 0; top: 13%; bottom: 0; width: 100%; height: 87%;
+  transform: rotateX(22deg); transform-origin: 50% 0%; }
+.table-screen.portrait.has-scene .felt-wrap { opacity: 0; }
+.table-screen.portrait .hero-cards { transform: translateX(-50%); }
+
+/* Scene art (Yuri's pre-rendered table background) on wide screens: the CSS felt hides. */
+.table-screen.landscape.has-scene { background: var(--scene-image) center / cover no-repeat, var(--bg-0); }
+.table-screen.landscape.has-scene .felt-wrap { opacity: 0; }
+.mini-table[data-felt] { border-radius: 16px; overflow: hidden; }
+.center { pointer-events: none; }
+.center > * { pointer-events: auto; }
+.pill, .badge { white-space: nowrap; }
+.table-screen .tb-title { flex: 0 1 auto; }
+.table-screen .tb-right { order: 4; margin-left: 0; }
+.table-screen .tb-badge { order: 5; }
+.table-screen .tb-blinds { order: 2; margin-right: auto; }
+@media (max-width: 700px) {
+  .table-screen .topbar { flex-wrap: wrap; row-gap: 6px; }
+  .table-screen .tb-title { flex: 1 1 0; min-width: 150px; }
+  .table-screen .tb-name { max-width: none; }
+  .table-screen .tb-right { order: 2; }
+  .table-screen .tb-blinds { order: 3; margin-left: 54px; }
+  .table-screen .tb-badge { order: 4; margin-left: auto; }
+}
+.frame-prev { display: block; width: 72px; height: 72px; margin: 12px; border-radius: 50%; background: radial-gradient(circle, #3a1866, #1d0b33); box-shadow: var(--frame); }
+.frame-prev.tiny { width: 32px; height: 32px; margin: 4px; }
+
+
+/* Opponent hole cards: back in normal flow under the avatar (as in the 2019 pack). The -18px margin lets them
+   overlap only the bottom edge of the portrait circle, never the face. */
+.seat .seat-cards { z-index: 3; }
+/* Phone: your name tag sits centred in the gap between the board and your hole cards. */
+.table-screen.portrait .hero { height: 200px; }
+/* Phone: your name tag is a compact pill in the right-hand column, level with your hole cards
+   (your hole cards shift left; the back-view figure stays behind them). */
+.table-screen.portrait .hero-cards { left: 38%; }
+.table-screen.portrait .card.xl { width: 84px; height: 118px; font-size: 21px; }
+.table-screen.portrait .hero-tag { left: auto; right: 6px; bottom: 36px; top: auto; transform: none; }
+.table-screen.portrait .hero-tag .tag { flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 4px 8px; border-radius: 14px; text-align: center; }
+.table-screen.portrait .hero-tag .tag .ava { display: none; }
+
+/* Phone: the back-view art is cut at both lower sides of the source image. Shift it in from the screen edge
+   and fade both sides symmetrically so the crop is deliberate, not a hard cut at the viewport edge. */
+.table-screen.portrait .hero-back {
+  left: 14px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+.table-screen.portrait .act-row .btn.act { white-space: nowrap; font-size: 16px; padding-left: 4px; padding-right: 4px; }
+
+
+/* iPad/landscape: status badge (ALL-IN etc.) beside the opponent tag on its outer side, vertically centred,
+   clear of the hole cards above and of the dealer button on the tag's top-left corner. */
+.seat > .tag > .tag-status { top: 50%; right: auto; left: calc(100% + 4px); transform: translateY(-50%); white-space: nowrap; }
+/* Left-side opponent: the dealer button sits on the tag's top-left corner, so the status badge goes on the inner
+   (right) side of the tag instead. */
+.seat.side-left > .tag > .tag-status { left: calc(100% + 4px); right: auto; }
+/* Phone: no room beside the name tags (outside clips at the screen edge, inside collides between the two tags),
+   so the status badge sits inside the tag, at its top-right corner, on the name line. */
+.table-screen.portrait .seat > .tag > .tag-status { top: 2px; bottom: auto; left: auto; right: 6px; transform: none; white-space: nowrap; }
+
+/* Won pill ("+N") on an opponent tag: it used to sit centred 14px above the tag, behind the opponent's hole cards
+   at showdown. Beside the tag on the outer side it ran off the screen edge on iPad (left opponent), and beside the
+   tag on the inner side it collided with the status badge. So on iPad it sits just below the tag, on the inner side
+   (right of a left opponent, left of a right opponent), clear of the odds pill centred under the tag. On phone it
+   sits inside the tag at its bottom-right corner, under the status badge. */
+.seat > .tag > .won-pill { top: calc(100% + 4px); bottom: auto; transform: none; white-space: nowrap; }
+.seat.side-left > .tag > .won-pill { left: calc(100% + 4px); right: auto; }
+.seat.side-right > .tag > .won-pill { left: auto; right: calc(100% + 4px); }
+.table-screen.portrait .seat > .tag > .won-pill { top: auto; bottom: 2px; left: auto; right: 6px; transform: none; }
+
+/* Opponent won pill ("+N") is a child of the seat (not the tag), so it is placed relative to the seat centre.
+   iPad: just below the tag on the inner side. Phone: beside the opponent's hole cards on the inner side (the gap
+   between the two opponents' cards), because inside the phone tag it overlapped the ALL-IN badge and the chip text,
+   and below the tag it would overlap the pot. */
+.seat > .seat-won { position: absolute; top: calc(100% + 4px); transform: none; white-space: nowrap; z-index: 4; }
+.seat.side-left > .seat-won { left: calc(100% + 4px); right: auto; }
+.seat.side-right > .seat-won { right: calc(100% + 4px); left: auto; }
+.table-screen.portrait .seat > .seat-won { top: 64px; }
+/* Phone: two opponents can both win (main pot + side pot). Stack their pills in the gap between their cards:
+   left opponent level with the top of the cards, right opponent level with the bottom of the cards. */
+.table-screen.portrait .seat.side-right > .seat-won { top: 85px; }
+.table-screen.portrait .seat.side-left > .seat-won { left: calc(50% + 40px); right: auto; }
+.table-screen.portrait .seat.side-right > .seat-won { right: calc(50% + 40px); left: auto; }
+/* Phone: the dealer button of the RIGHT opponent sits above that tag's top-left corner, which is inside the gap between the two
+   opponents' hole cards, exactly where the right opponent's won pill ("+N") is stacked. When the right opponent is the dealer and
+   has won, the D covered the lower part of the pill (D 201-227 x 287-313, pill 190-256 x 283-302: 26 x 15 px overlap).
+   The D of the right opponent is moved up, above both stacked pills and into the space between the two opponent portraits
+   (left of the right portrait, right of the left pill). The left opponent's D is on the outer left edge and stays. */
+/* (DPSE-36b) That moved the D 80 px above the tag: on a seat in the lower rows of the phone table this is on the board. It is now on the
+   OUTER side of the tag, level with the left opponent's: the won pill is on the inner side, so the two never meet, and the place depends only
+   on the tag (whose position no longer depends on hole cards), not on what is above it. */
+.table-screen.portrait .seat.side-right .dealer-btn { left: auto; right: 0; top: -30px; } /* right: 0, not -12px: a wide tag ("2,000 room chips") put the D past the screen edge */
+
+/* Phone: your won pill ("+N") sat above your name tag, centred, and overlapped the ALL-IN badge on the tag's
+   top-right corner. Put it just below your tag instead (room between the tag and the action bar). */
+.table-screen.portrait .hero-tag .won-pill { top: calc(100% + 3px); left: 50%; transform: translateX(-50%); }
+
+/* The result banner is inside the centred column, so at showdown it made the column taller and pushed the pot pill
+   up into the opponent name tags on phone (pot top 358 vs tag bottom 361). Take it out of the flow: anchor it just
+   below the column. */
+.center > .result { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; }
+
+/* Phone: the dealer button on your name tag sat on the tag's top-left corner, next to your right hole card, and
+   its box touched the cards at all-in. Move it to the outer (right) side of your tag, vertically centred. The tag is
+   6px from the screen edge, so the button straddles the tag's right border (about 6px outside, the rest inside). */
+.table-screen.portrait .hero-tag .dealer-btn { left: auto; right: -6px; top: 50%; bottom: auto; transform: translateY(-50%); width: 22px; height: 22px; font-size: 12px; }
+/* Phone: the dealer button on the right of your name tag covered the end of the chip line ("5,000 room chips" read
+   "5,000 room chip"). Shift the two text lines 11px left inside the tag (your avatar is hidden on phone), so the tag
+   itself does not get wider and stays clear of your hole cards. */
+.table-screen.portrait .hero-tag .tag-text { transform: translateX(-11px); }
+.table-screen.portrait .hero-tag .tag { min-width: 146px; }
+/* Phone showdown banner: out of the flow it sized to max-content and ran past both screen edges on long split-pot
+   text. Cap it to the screen width so the text wraps inside the banner. */
+.table-screen.portrait .center > .result { max-width: calc(100vw - 24px); width: max-content; box-sizing: border-box; }
+
+/* Tip jar while checkout is OFF: the Tip buttons are disabled and look it (grey, no glow). */
+.btn.primary:disabled { background: #4a3a63; color: #b9a9d4; box-shadow: none; cursor: not-allowed; opacity: .7; }
+
+/* Invite panel: link and code on the left, QR on the right (stacks under them on a phone). The QR is dark on white with its own
+   4-module quiet zone inside the SVG, so the white box must not be shrunk below the module grid. */
+.invite-body { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-start; }
+.invite-fields { flex: 1 1 230px; min-width: 0; }
+.invite-qr { flex: none; margin: 0 auto; width: 220px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+.invite-qr svg { display: block; width: 220px; height: 220px; background: #fff; border-radius: 8px; }
+
+/* Quick-chat: phrase bubble near the sender's seat, and the phrase picker next to the emote button. */
+.qc-bubble { position: absolute; z-index: 5; pointer-events: none; white-space: nowrap; padding: 5px 12px; border-radius: 14px; background: #fff; color: #1d0b33; font-weight: 800; font-size: 15px; line-height: 1.2; box-shadow: 0 4px 14px rgba(0,0,0,.45); border: 2px solid #ff8fd2; }
+.seat > .qc-bubble.qc-above { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.hero-tag > .qc-bubble.qc-hero { bottom: calc(100% + 34px); right: 0; }
+.table-screen.portrait .qc-bubble { font-size: 14px; padding: 4px 10px; }
+.qc-bar { position: relative; flex: none; }
+.qc-pop { position: absolute; bottom: 52px; left: 0; display: flex; flex-direction: column; gap: 6px; background: var(--panel-solid); padding: 8px; border-radius: 16px; border: 1px solid var(--panel-line); width: max-content; z-index: 7; }
+.qc-phrase { font-size: 15px; padding: 8px 12px; white-space: nowrap; }
+.qc-pop { position: fixed; top: calc(70px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); }
+/* Phone: the top bar wraps to two rows (title row, then blinds / play-money row, which ends near y=86), and the opponent portraits start
+   at y=198..220 depending on the table. The picker used to start at y=104 with 40 px phrase buttons and 8 px padding, so its panel ended
+   near y=207 and, when the portraits were high (y=198), the lower phrase buttons touched the top of both portraits (1 px box overlap,
+   seen in 1 of 4 runs). It now starts at y=92 (6 px under the top bar) with 36 px buttons and 6 px padding: panel about y=92..187. */
+.table-screen.portrait .qc-pop { position: fixed; top: calc(92px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, auto); padding: 6px; gap: 4px; }
+.table-screen.portrait .qc-phrase { font-size: 14px; padding: 4px 8px; min-height: 36px; }
+
+/* Seat menu (Paul S1): transparent tap targets over an opponent's portrait, name tag and quick-chat bubble.
+   Overlays only, so nothing in the seat layout moves. */
+.seat-tap { position: absolute; inset: 0; z-index: 6; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; border-radius: inherit; -webkit-tap-highlight-color: transparent; }
+.seat-tap:focus-visible { outline: 2px solid var(--accent-3); outline-offset: 2px; }
+.seat > .bust { position: relative; }
+.seat > .qc-bubble { pointer-events: auto; }
+.seat-menu { position: fixed; z-index: 40; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px; background: var(--panel-solid); border: 1px solid var(--panel-line); box-shadow: 0 6px 18px rgba(0,0,0,.5); white-space: nowrap; }
+.seat-menu-name { font-weight: 700; font-size: var(--fs-small); max-width: 90px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+
+/* Phone (Paul S3): the LEFT opponent's dealer button sat at left: -12px of its tag, and the tag starts close to the
+   screen edge, so the D was cut off by 2-4 px at 390x844. Put it on the tag's left edge instead (12 px to the right). */
+.table-screen.portrait .seat.side-left .dealer-btn { left: 0; }
+
+/* iPad/landscape (Paul S4): your won pill ("+N") was centred above your name tag and a wide one (+25,000) overlapped the
+   ALL-IN badge on the tag's top-right corner by about 3 px. Moving it to the tag's left edge would put it on your dealer
+   button (top-left corner), so it goes just below your tag instead, centred (the phone already does this). */
+.table-screen.landscape .hero-tag .won-pill { top: calc(100% + 3px); left: 50%; transform: translateX(-50%); }
+
+/* ---- Sit & Go (status bar on the table, finish list) ---- */
+.sng-bar { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 4; max-width: min(92%, 640px); background: rgba(18, 6, 31, .86); border: 1px solid var(--panel-line); border-radius: 14px; padding: 5px 12px; text-align: center; font-size: 14px; line-height: 1.3; pointer-events: none; }
+.sng-bar .sng-line { color: var(--text-dim); }
+/* Round 2: each part of a bar line (level, players left, blinds, next level / game end countdown) wraps as a whole, never mid-part. */
+.sng-bar .sng-line > span { white-space: nowrap; }
+.sng-bar .sng-line.strong { color: var(--text); font-weight: 700; }
+.sng-bar .sng-out { color: var(--accent, #ff6fc3); }
+.sng-places { margin: 6px 0 12px; padding-left: 22px; }
+.sng-places li { padding: 3px 0; }
+/* Sit & Go awards: cosmetic profile badges (placeholder art from the manifest). */
+.sng-places li { display: flex; align-items: center; gap: 6px; }
+.award-img { display: inline-block; flex: none; object-fit: contain; }
+.sng-award { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.profile-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.profile-badge { display: inline-flex; align-items: center; gap: 3px; }
+.table-screen.portrait .sng-bar { top: 4px; font-size: 13px; padding: 4px 10px; max-width: 94%; }
+.table-screen.landscape .sng-bar { left: 12px; transform: none; text-align: left; max-width: 300px; }
+
+/* Neon win flash (display only, winflash.ts decides who): the winning seat tag and the winning shown cards get a neon ring. When the
+   result arrives as a live change (.flash-pulse on the table) it pulses twice (one pulse every .75 s = 1.33 Hz, well under 3 Hz; 1.5 s in
+   all) and then stays; otherwise (first view after a connect or reconnect, reduced motion) the same ring is simply there, no pulse.
+   The ring is white + neon pink, 5 px thick, so it is clearly different from the losers' shown-best-cards ring (.card.hi: gold, 3 px).
+   It is a pseudo-element with only box-shadow, opacity and a 4% scale, so nothing moves, no layout box changes and it never takes taps. */
+.tag.neon::after, .card.neon::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: .9;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--accent), 0 0 16px 5px rgba(255, 63, 174, .55), 0 0 30px rgba(58, 209, 255, .4); }
+.tag.neon::after { z-index: -1; }
+.card.neon::after { z-index: -1; } /* behind the card face, like .tag.neon::after (Gork: ring behind the cards, never over them) */
+.table-screen.flash-pulse .tag.neon::after, .table-screen.flash-pulse .card.neon::after { animation: neon-pulse 1.5s ease-in-out 1 both; }
+@keyframes neon-pulse {
+  0% { opacity: .15; transform: scale(1); }
+  17% { opacity: 1; transform: scale(1.04); }
+  35% { opacity: .35; transform: scale(1); }
+  67% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: .9; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .table-screen.flash-pulse .tag.neon::after, .table-screen.flash-pulse .card.neon::after { animation: none; } }
+
+/* Seat taps (Paul S1 follow-up): every portrait, name tag and quick-chat bubble tap must reach its own seat.
+   - The top bar is z 5 and the heads-up / top seats' portraits sit partly under it: only its real controls take taps, its empty
+     area and the info pills let them through to the portrait below.
+   - A seat whose bubble is showing is raised above the board / bets / neighbouring seats (z 4), so the bubble can be tapped.
+   - The bubble of a seat right at the top of the table would be drawn above the screen: it goes under the name tag instead. */
+.topbar { pointer-events: none; }
+.topbar button, .topbar a, .topbar input, .topbar select, .topbar [role="button"] { pointer-events: auto; }
+.seat:has(> .qc-bubble) { z-index: 4; }
+.seat.apex > .qc-bubble.qc-above { bottom: auto; top: calc(100% + 6px); }
+/* Taps pass through decorative boxes: the hero's own tag (not interactive), the board cards and slots, and each seat's empty
+   bounding box (a neighbour's box must never swallow a tap meant for this seat's portrait / tag / bubble). */
+.hero-tag { pointer-events: none; }
+.center > .board { pointer-events: none; }
+.seat { pointer-events: none; }
+.seat > * { pointer-events: auto; }
+
+/* ---------------------------------------------------------------------------------------------------------------------------------
+   Compact seats (phone, 6+ players). Two columns of small seats down the left and right edge (rows 58 px apart, see betpos.ts), the
+   channel between them is kept free for the bet pills. A seat is 104 x 51 px:  [portrait 34][hole cards 22x31 x2]  over  [name | chips].
+   Text is 12 px (name) and 11 px (chips); the chips line shows the full number without the unit word. The D, the status badge (ALL-IN,
+   folded...), the won pill and the quick-chat bubble sit on / beside the seat's own parts.
+   --------------------------------------------------------------------------------------------------------------------------------- */
+.table-screen.compact .seat:not(.empty) { transform: translateX(-50%); display: grid; grid-template-columns: 34px 1fr; grid-template-areas: "bust cards" "tag tag"; align-items: center; width: 100px; row-gap: 1px; justify-items: start; padding-bottom: 16px; }
+/* The status badge (ALL-IN, folded...) sits in its own row under the name tag: absolute, just below the tag, inside the seat's bottom padding.
+   The tag keeps its own box, so its seat-menu tap button stays on the name / chips pill (display: contents moved it to the whole seat). */
+.table-screen.compact .seat > .tag > .tag-status { position: absolute; top: calc(100% + 1px); bottom: auto; left: 0; right: auto; transform: none; }
+.table-screen.compact .seat > .bust { grid-area: bust; width: 34px; height: 34px; box-shadow: var(--frame, 0 0 0 2px #e9dcff), 0 4px 8px rgba(0,0,0,.5); }
+.table-screen.compact .seat > .seat-cards { grid-area: cards; margin: 0 0 0 3px; min-height: 0; gap: 0; }
+.table-screen.compact .seat > .seat-cards .card { width: 22px; height: 31px; border-radius: 4px; font-size: 8.2px; }
+/* Image cards carry the app-drawn rank and suits too; hidden unless the rules below show them. */
+.card.face.img > .cr, .card.face.img > .cs, .card.face.img > .cbig { display: none; }
+/* All phone (portrait) other-player seat cards: 34x48 px for 2-5 players, 22x31 px compact for 6-9. The approved image art
+   prints its corner rank at 48 x 0.257 = 12.3 px (31 x 0.257 = 8.0 px), under the 13 px minimum, so the app-drawn white card
+   is shown instead (its .cr rank is 13 px x 1.6 = 20.8 px, compact 8.2 px x 1.6 = 13.1 px). */
+.table-screen.portrait .seat > .seat-cards .card.face.img > img { display: none; }
+.table-screen.portrait .seat > .seat-cards .card.face.img { background: var(--card-face); box-shadow: 0 6px 14px rgba(0,0,0,.45); }
+.table-screen.portrait .seat > .seat-cards .card.face.img > .cr,
+.table-screen.portrait .seat > .seat-cards .card.face.img > .cs,
+.table-screen.portrait .seat > .seat-cards .card.face.img > .cbig { display: block; }
+.table-screen.compact .seat > .seat-cards .card + .card { margin-left: -6px; }
+.table-screen.compact .seat > .tag { grid-area: tag; width: 100px; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 5px; height: 16px; border-radius: 8px; gap: 0; }
+.table-screen.compact .seat > .tag .ava { display: none; }
+.table-screen.compact .seat > .tag .tag-text { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; width: 100%; min-width: 0; }
+.table-screen.compact .seat > .tag .tag-name { font-size: 12px; line-height: 14px; max-width: 48px; }
+.table-screen.compact .seat > .tag .tag-chips { font-size: 11px; line-height: 14px; }
+/* status badge text */
+.table-screen.compact .seat > .tag > .tag-status { font-size: 11px; line-height: 13px; padding: 1px 6px; z-index: 3; }
+/* D at the right end of the portrait / cards row, level with the portrait */
+.table-screen.compact .seat > .tag > .dealer-btn { left: 79px; right: auto; top: -29px; width: 18px; height: 18px; font-size: 11px; }
+.table-screen.compact .seat > .tag > .odds { top: calc(100% + 1px); left: 0; }
+/* won pill and quick-chat bubble go on the channel side of the seat */
+.table-screen.compact .seat.side-left > .seat-won { left: calc(100% + 3px); right: auto; top: 6px; font-size: 12px; }
+.table-screen.compact .seat.side-right > .seat-won { right: calc(100% + 3px); left: auto; top: 6px; font-size: 12px; }
+.table-screen.compact .seat.side-left > .qc-bubble.qc-above { left: calc(100% + 4px); right: auto; top: 2px; bottom: auto; transform: none; }
+.table-screen.compact .seat.side-right > .qc-bubble.qc-above { right: calc(100% + 4px); left: auto; top: 2px; bottom: auto; transform: none; }
+
+/* iPad / landscape: the portrait is 96 px (was 118), so the top seat of a heads-up or 6-seat table, the pot pill and the board fit between the
+   top bar and your cards with the action bar up. A seat is then 186 px tall. */
+.table-screen.landscape .bust { width: 96px; height: 96px; }
+
+/* iPad, 8-9 players (dense seats, see betpos.ts): narrower tag with the chips as a number, the status badge on the tag's top-right corner
+   (not beside it, there is no room), and your tag closer to your cards so the seats at the lower corners have the space. */
+.table-screen.dense .seat > .tag { min-width: 0; padding: 4px 10px 4px 4px; gap: 6px; }
+.table-screen.dense .seat > .tag .tag-name { max-width: 84px; font-size: 14px; }
+.table-screen.dense .seat > .tag > .tag-status, .table-screen.dense .seat.side-left > .tag > .tag-status, .table-screen.dense .seat.side-right > .tag > .tag-status { top: -11px; bottom: auto; left: auto; right: -8px; transform: none; z-index: 3; }
+.table-screen.dense .hero-tag { right: -10px; }
+/* iPad: a right-hand seat's status badge goes on its inner (left) side, not past the screen edge */
+.table-screen.landscape .seat.side-right > .tag > .tag-status { left: auto; right: calc(100% + 4px); }
+.table-screen.landscape.dense .seat.side-right > .tag > .tag-status { right: -8px; }
+/* Slimmer bet pills (DPSE-37 follow-up), per pill and per compact row, decided again on every layout pass (never sticky):
+   1 = less padding / gap; 2 = also a smaller chip icon; 3 = also no chip icon. The text stays 14 px and the full number is shown. */
+.bet.bet-tight-1 { gap: 2px; padding: 2px 4px 2px 1px; }
+.bet.bet-tight-2 { gap: 1px; padding: 1px 3px 1px 1px; }
+.bet.bet-tight-2 .chip-img { height: 18px; }
+.bet.bet-tight-3 { gap: 1px; padding: 1px 2px 1px 1px; }
+.bet.bet-tight-3 .chip-img { display: none; }
+/* Compact phone: the D sits on the inner end of the portrait / cards row (right of the cards for a left-column seat, left of them for a
+   right-column seat is not possible: the pill is there), clear of the status badge row under the name. */
+.table-screen.compact .seat > .tag > .dealer-btn { position: absolute; left: auto; right: 0; top: -29px; }
+/* Compact phone: the seats have a status-badge row under the name, so the middle (pot, board) moves down a little to stay clear of the
+   bottom row's badges; there is room above your cards. */
+.table-screen.portrait.compact[data-ring='8'] .center, .table-screen.portrait.compact[data-ring='9'] .center { top: 63%; }
+/* ALL-IN badge text: dark on the pink badge (white on #ff3fae is 3.2:1, this dark plum is about 5.7:1; Paul r1 on pack 0532, non-blocking 7). */
+.tag-status.allin { color: #1d0b33; font-weight: 800; }
+/* iPad 8-9 players (dense seats): the status badge sat on the top edge of the name pill; lift it so there is a gap between them. */
+/* Dense (iPad 8-9 players): the badge goes UNDER the name tag, right-aligned, with a gap. Above the tag it sat on the seat's hole
+   cards (the card backs painted over most of the text); on the tag's top edge it touched the name pill (Paul's crops). */
+.table-screen.dense .seat > .tag > .tag-status, .table-screen.dense .seat.side-left > .tag > .tag-status, .table-screen.dense .seat.side-right > .tag > .tag-status { top: calc(100% + 3px); bottom: auto; left: auto; right: 0; }
+/* 8 players (iPad): the apex seat's name tag sits right above the pot, so its badge goes beside the tag on its outer (right) side,
+   vertically centred: below the tag it covered the pot pill. */
+.table-screen.dense[data-ring='8'] .seat.top.side-right > .tag > .tag-status { top: 50%; bottom: auto; left: calc(100% + 4px); right: auto; transform: translateY(-50%); }
+/* Hero name tag: same, the ALL-IN badge sat 8 px into the top of the hero name pill (iPad 1194x834, 9 all-in). */
+.hero-tag > .tag > .tag-status { top: -24px; }
+
+/* ---- Clearance fixes (Gork's review of the polish 0920 shots, Dec 10; ENFORCED by tagClearanceProblems in tests/e2e/layout.ts) ----
+   Tokens, so the card-anim merge can re-tune them in one place. The neon win ring reaches 6 px past a tag or card, so clearances are
+   counted from the painted ring, not the box.
+   --seat-cards-overlap: how far an opponent's hole cards may go up into the portrait (was 18 px: on a low-drawn face the cards
+     covered the mouth and chin; the face area is the top 85% of the portrait).
+   --seat-tag-gap: space between an opponent's hole cards and the name tag (was 4 px: the rings of a winner's cards and tag touched).
+   --badge-clear: space between an ALL-IN badge and the painted edge of any name tag. */
+:root { --seat-cards-overlap: 8px; --seat-tag-gap: 11px; --badge-clear: 4px; --neon-reach: 6px; --seat-neon-reach: 4px; --hero-cards-shift: 14px; --seat-bust: 84px; --seat-bust-phone: 72px; }
+.table-screen.portrait { --seat-cards-overlap: 6px; }
+.seat-cards { margin-top: calc(-1 * var(--seat-cards-overlap)); }
+.seat > .tag { margin-top: var(--seat-tag-gap); padding-top: 4px; padding-bottom: 4px; }
+/* Portraits a little smaller (96 -> 88 iPad, 84 -> 78 phone) so the seat is no taller than before with the new clearances. */
+.table-screen.landscape .bust { width: var(--seat-bust); height: var(--seat-bust); }
+.table-screen.portrait .bust { width: var(--seat-bust-phone); height: var(--seat-bust-phone); }
+/* Opponent seats: thinner neon win ring (1 px white + 3 px pink, was 2 + 5; reach 4 px) so the rings of a winner's cards and tag keep a gap. */
+.seat > .tag.neon::after, .seat .card.neon::after { inset: 0; box-shadow: 0 0 0 1px #fff, 0 0 0 4px var(--accent), 0 0 14px 4px rgba(255, 63, 174, .55), 0 0 26px rgba(58, 209, 255, .4); } /* still thicker than the .hi gold ring (3 px): winflash.spec checks it; reach 4 px (inset 0) */
+/* Hero ALL-IN badge: above the hero tag, clear of its painted edge (top was -24 px: the badge sat on the neon ring at the tag's top-right). */
+.hero-tag > .tag > .tag-status { top: auto; bottom: calc(100% + var(--badge-clear)); }
+.hero-tag > .tag.neon > .tag-status { bottom: calc(100% + var(--neon-reach) + var(--badge-clear)); }
+/* iPad 2-7 players: the hero badge goes beside your tag on its inner (left) side, vertically centred: above it, it hit the name tag of the
+   lower-right seat (6 players, action bar up). There is room between your cards and your tag. */
+.table-screen.landscape:not(.dense) .hero-tag > .tag > .tag-status { top: 50%; bottom: auto; left: auto; right: calc(100% + var(--badge-clear)); transform: translateY(-50%); }
+.table-screen.landscape:not(.dense) .hero-tag > .tag.neon > .tag-status { bottom: auto; right: calc(100% + var(--neon-reach) + var(--badge-clear)); }
+/* iPad 8-9 players: the badge under the name tag gets the same clearance. */
+.table-screen.dense .seat > .tag > .tag-status, .table-screen.dense .seat.side-left > .tag > .tag-status, .table-screen.dense .seat.side-right > .tag > .tag-status { top: calc(100% + var(--badge-clear)); }
+.table-screen.dense .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
+/* Phone, 2-5 players: the badge sat INSIDE the tag on the name line. It now goes under the tag at its right end; the all-in odds pill
+   moves to the left end under the tag so the two sit side by side. */
+.table-screen.portrait:not(.compact) .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); right: 0; }
+.table-screen.portrait:not(.compact) .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
+.table-screen.portrait:not(.compact) .seat > .tag:has(> .tag-status) > .odds { left: 0; transform: none; }
+/* Phone: your hole cards move a little left so they clear your name tag (and its ring at showdown) in the right-hand column. */
+.table-screen.portrait .hero-cards { left: calc(38% - var(--hero-cards-shift)); }
+/* Compact phone (6-9 players): tiny cards and a 16 px tag, so the neon ring is thinner there (unchanged ring here), and the
+   cards row, the tag and the badge row under it get a few px of clearance. */
+.table-screen.compact .seat:not(.empty) { row-gap: 10px; padding-bottom: 24px; } /* seat box = 34 + 10 + 16 + 24 = 84 = COMPACT_PITCH in betpos.ts */
+.table-screen.compact .seat > .tag { margin-top: 0; }
+.table-screen.compact .seat > .tag > .tag-status { top: calc(100% + var(--badge-clear)); }
+.table-screen.compact .seat > .tag.neon > .tag-status { top: calc(100% + var(--seat-neon-reach) + var(--badge-clear)); }
+/* Phone, 2-5 players: the pot / board column moves down a little so the ALL-IN badge under a top seat's name tag (it was inside the tag)
+   keeps clear of the pot pill. (--seat-tag-gap + the badge row make the top seats 16 px taller than before.) */
+.table-screen.portrait:not(.compact) .center { top: calc(54% + var(--center-drop, 16px)); }
+/* Hero badge beside the tag (iPad): one line (it wrapped to "ALL-/IN" when placed outside the tag's width). */
+.hero-tag > .tag > .tag-status { white-space: nowrap; }
+/* Compact 8-9 players: rows are 84 px apart now (was 70), so the pot / board column moves down by the same 3 rows x 4 px. */
+.table-screen.portrait.compact[data-ring='8'] .center, .table-screen.portrait.compact[data-ring='9'] .center { top: calc(63% + 12px); }
+
+/* Style switcher (Settings): cartoon styles only */
+.style-switch { margin-top: 12px; }
+.style-switch h3 { margin: 0 0 6px; font-size: var(--fs); }
+.style-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.style-options .btn { min-height: var(--tap); }

@@ -1,0 +1,205 @@
+{
+  "schema": 1,
+  "todo": "Final now (Paul QA r2 PASS, Dec 13 2026): the 8 avatars are Yuri's anime mini-figure seat crops, and the card faces As Kh Qd Tc 7c Ah Jh 3c 4d plus the card back are the approved white-face Classic Gloss art (face #ffffff, red #b0102a, black #11111b, holo on edge/back only). The other 43 card faces have no approved image yet and are drawn by the app's CSS card in the same colours (face #ffffff, red #b0102a, black #11111b). TODO placeholder: table (felt, scenes), player back figure, chips and awards are still copies of the current art. Swap = same slot, new file, no code change.",
+  "defaultStyle": "toon-ink",
+  "required": {
+    "table": [
+      "felt",
+      "scene",
+      "sceneGalaxy"
+    ],
+    "cards": [
+      "back",
+      "playerBack",
+      "As"
+    ],
+    "chips": [
+      "chip_pink",
+      "chip_blue",
+      "chip_black",
+      "chips_stack"
+    ],
+    "avatars": [
+      "char_arthur",
+      "char_diego",
+      "char_elena",
+      "char_hana",
+      "char_kenji",
+      "char_marcus",
+      "char_maya",
+      "char_priya"
+    ],
+    "awards": [
+      "award_first_trophy",
+      "award_first_small",
+      "award_second_badge",
+      "award_second_small",
+      "award_third_badge",
+      "award_third_small"
+    ]
+  },
+  "styles": [
+    {
+      "id": "toon-ink",
+      "kind": "cartoon",
+      "placeholder": true,
+      "tokens": {},
+      "assets": {
+        "table": {
+          "felt": "/styles/toon-ink/felt_galaxy.webp",
+          "scene": "/styles/toon-ink/bg_felt_neon.webp",
+          "sceneGalaxy": "/styles/toon-ink/bg_felt_galaxy.webp"
+        },
+        "cards": {
+          "back": "/styles/toon-ink/cardback_white.png",
+          "playerBack": "/styles/toon-ink/player_back.webp",
+          "As": "/styles/toon-ink/card_As.png",
+          "Kh": "/styles/toon-ink/card_Kh.png",
+          "Qd": "/styles/toon-ink/card_Qd.png",
+          "Tc": "/styles/toon-ink/card_Tc.png",
+          "7c": "/styles/toon-ink/card_7c.png",
+          "Ah": "/styles/toon-ink/card_Ah.png",
+          "3c": "/styles/toon-ink/card_3c.png",
+          "Jh": "/styles/toon-ink/card_Jh.png",
+          "4d": "/styles/toon-ink/card_4d.png"
+        },
+        "chips": {
+          "chip_pink": "/styles/toon-ink/chip_pink.webp",
+          "chip_blue": "/styles/toon-ink/chip_blue.webp",
+          "chip_black": "/styles/toon-ink/chip_black.webp",
+          "chips_stack": "/styles/toon-ink/chips_stack.webp"
+        },
+        "avatars": {
+          "char_arthur": "/styles/toon-ink/avatar-arthur.png",
+          "char_diego": "/styles/toon-ink/avatar-diego.png",
+          "char_elena": "/styles/toon-ink/avatar-elena.png",
+          "char_hana": "/styles/toon-ink/avatar-hana.png",
+          "char_kenji": "/styles/toon-ink/avatar-kenji.png",
+          "char_marcus": "/styles/toon-ink/avatar-marcus.png",
+          "char_maya": "/styles/toon-ink/avatar-maya.png",
+          "char_priya": "/styles/toon-ink/avatar-priya.png"
+        },
+        "awards": {
+          "award_first_trophy": "/styles/toon-ink/award_first_trophy.webp",
+          "award_first_small": "/styles/toon-ink/award_first_small.webp",
+          "award_second_badge": "/styles/toon-ink/award_second_badge.webp",
+          "award_second_small": "/styles/toon-ink/award_second_small.webp",
+          "award_third_badge": "/styles/toon-ink/award_third_badge.webp",
+          "award_third_small": "/styles/toon-ink/award_third_small.webp"
+        }
+      }
+    },
+    {
+      "id": "bubble-bounce",
+      "kind": "cartoon",
+      "placeholder": true,
+      "tokens": {
+        "--felt-1": "#2fb7c9",
+        "--felt-2": "#1b6f9c",
+        "--felt-3": "#0d3a66",
+        "--rim-1": "#ffd166",
+        "--rim-2": "#ff7ab6"
+      },
+      "assets": {
+        "table": {
+          "felt": "/styles/bubble-bounce/felt_galaxy.webp",
+          "scene": "/styles/bubble-bounce/bg_felt_neon.webp",
+          "sceneGalaxy": "/styles/bubble-bounce/bg_felt_galaxy.webp"
+        },
+        "cards": {
+          "back": "/styles/bubble-bounce/cardback_white.png",
+          "playerBack": "/styles/bubble-bounce/player_back.webp",
+          "As": "/styles/bubble-bounce/card_As.png",
+          "Kh": "/styles/bubble-bounce/card_Kh.png",
+          "Qd": "/styles/bubble-bounce/card_Qd.png",
+          "Tc": "/styles/bubble-bounce/card_Tc.png",
+          "7c": "/styles/bubble-bounce/card_7c.png",
+          "Ah": "/styles/bubble-bounce/card_Ah.png",
+          "3c": "/styles/bubble-bounce/card_3c.png",
+          "Jh": "/styles/bubble-bounce/card_Jh.png",
+          "4d": "/styles/bubble-bounce/card_4d.png"
+        },
+        "chips": {
+          "chip_pink": "/styles/bubble-bounce/chip_pink.webp",
+          "chip_blue": "/styles/bubble-bounce/chip_blue.webp",
+          "chip_black": "/styles/bubble-bounce/chip_black.webp",
+          "chips_stack": "/styles/bubble-bounce/chips_stack.webp"
+        },
+        "avatars": {
+          "char_arthur": "/styles/bubble-bounce/avatar-arthur.png",
+          "char_diego": "/styles/bubble-bounce/avatar-diego.png",
+          "char_elena": "/styles/bubble-bounce/avatar-elena.png",
+          "char_hana": "/styles/bubble-bounce/avatar-hana.png",
+          "char_kenji": "/styles/bubble-bounce/avatar-kenji.png",
+          "char_marcus": "/styles/bubble-bounce/avatar-marcus.png",
+          "char_maya": "/styles/bubble-bounce/avatar-maya.png",
+          "char_priya": "/styles/bubble-bounce/avatar-priya.png"
+        },
+        "awards": {
+          "award_first_trophy": "/styles/bubble-bounce/award_first_trophy.webp",
+          "award_first_small": "/styles/bubble-bounce/award_first_small.webp",
+          "award_second_badge": "/styles/bubble-bounce/award_second_badge.webp",
+          "award_second_small": "/styles/bubble-bounce/award_second_small.webp",
+          "award_third_badge": "/styles/bubble-bounce/award_third_badge.webp",
+          "award_third_small": "/styles/bubble-bounce/award_third_small.webp"
+        }
+      }
+    },
+    {
+      "id": "sticker-comic",
+      "kind": "cartoon",
+      "placeholder": true,
+      "tokens": {
+        "--felt-1": "#f2a33a",
+        "--felt-2": "#d8642a",
+        "--felt-3": "#8a2f1d",
+        "--rim-1": "#2b2b3a",
+        "--rim-2": "#fff4d6"
+      },
+      "assets": {
+        "table": {
+          "felt": "/styles/sticker-comic/felt_galaxy.webp",
+          "scene": "/styles/sticker-comic/bg_felt_neon.webp",
+          "sceneGalaxy": "/styles/sticker-comic/bg_felt_galaxy.webp"
+        },
+        "cards": {
+          "back": "/styles/sticker-comic/cardback_white.png",
+          "playerBack": "/styles/sticker-comic/player_back.webp",
+          "As": "/styles/sticker-comic/card_As.png",
+          "Kh": "/styles/sticker-comic/card_Kh.png",
+          "Qd": "/styles/sticker-comic/card_Qd.png",
+          "Tc": "/styles/sticker-comic/card_Tc.png",
+          "7c": "/styles/sticker-comic/card_7c.png",
+          "Ah": "/styles/sticker-comic/card_Ah.png",
+          "3c": "/styles/sticker-comic/card_3c.png",
+          "Jh": "/styles/sticker-comic/card_Jh.png",
+          "4d": "/styles/sticker-comic/card_4d.png"
+        },
+        "chips": {
+          "chip_pink": "/styles/sticker-comic/chip_pink.webp",
+          "chip_blue": "/styles/sticker-comic/chip_blue.webp",
+          "chip_black": "/styles/sticker-comic/chip_black.webp",
+          "chips_stack": "/styles/sticker-comic/chips_stack.webp"
+        },
+        "avatars": {
+          "char_arthur": "/styles/sticker-comic/avatar-arthur.png",
+          "char_diego": "/styles/sticker-comic/avatar-diego.png",
+          "char_elena": "/styles/sticker-comic/avatar-elena.png",
+          "char_hana": "/styles/sticker-comic/avatar-hana.png",
+          "char_kenji": "/styles/sticker-comic/avatar-kenji.png",
+          "char_marcus": "/styles/sticker-comic/avatar-marcus.png",
+          "char_maya": "/styles/sticker-comic/avatar-maya.png",
+          "char_priya": "/styles/sticker-comic/avatar-priya.png"
+        },
+        "awards": {
+          "award_first_trophy": "/styles/sticker-comic/award_first_trophy.webp",
+          "award_first_small": "/styles/sticker-comic/award_first_small.webp",
+          "award_second_badge": "/styles/sticker-comic/award_second_badge.webp",
+          "award_second_small": "/styles/sticker-comic/award_second_small.webp",
+          "award_third_badge": "/styles/sticker-comic/award_third_badge.webp",
+          "award_third_small": "/styles/sticker-comic/award_third_small.webp"
+        }
+      }
+    }
+  ]
+}
