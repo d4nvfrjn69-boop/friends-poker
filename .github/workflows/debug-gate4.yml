@@ -65,13 +65,13 @@ jobs:
         run: |
           mkdir -p debug-out
           fails=0
-          for i in $(seq 1 ${{ inputs.repeats }}); do
+          for i in $(seq 1 ${{ inputs.repeats || 6 }}); do
             E2E_DEBUG_LOG="$PWD/debug-out/server-${{ matrix.job }}-$i.log" npx playwright test pot-bets qc-fixes --workers=1 --retries=0 --output "debug-out/run-$i" > "debug-out/pw-${{ matrix.job }}-$i.log" 2>&1
             rc=$?
             echo "job ${{ matrix.job }} repeat $i rc=$rc $(grep -Eo '[0-9]+ (passed|failed)' debug-out/pw-${{ matrix.job }}-$i.log | tr '\n' ' ')"
             [ $rc -ne 0 ] && fails=$((fails+1))
           done
-          echo "job ${{ matrix.job }} failures: $fails / ${{ inputs.repeats }}"
+          echo "job ${{ matrix.job }} failures: $fails / ${{ inputs.repeats || 6 }}"
           [ $fails -eq 0 ]
       - name: Upload debug logs and traces
         if: always()
