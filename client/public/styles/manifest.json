@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "todo": "TODO: Woody has not picked the final cartoon art yet (samples-first, Dec 10). Table, cards, card back, chips and awards point at copies of the current art as placeholders; only the avatars are Yuri's paused cartoon cutouts. Swap = same slot, new file, no code change.",
+  "todo": "Final now (Paul QA r2 PASS, Dec 13 2026): the 8 avatars are Yuri's anime mini-figure seat crops, and the card faces As Kh Qd Tc 7c Ah Jh 3c 4d plus the card back are the approved white-face Classic Gloss art (face #ffffff, red #b0102a, black #11111b, holo on edge/back only). The other 43 card faces have no approved image yet and are drawn by the app's CSS card in the same colours (face #ffffff, red #b0102a, black #11111b). TODO placeholder: table (felt, scenes), player back figure, chips and awards are still copies of the current art. Swap = same slot, new file, no code change.",
   "defaultStyle": "toon-ink",
   "required": {
     "table": [
@@ -51,9 +51,17 @@
           "sceneGalaxy": "/styles/toon-ink/bg_felt_galaxy.webp"
         },
         "cards": {
-          "back": "/styles/toon-ink/cardback_neon.webp",
+          "back": "/styles/toon-ink/cardback_white.png",
           "playerBack": "/styles/toon-ink/player_back.webp",
-          "As": "/styles/toon-ink/card_As.webp"
+          "As": "/styles/toon-ink/card_As.png",
+          "Kh": "/styles/toon-ink/card_Kh.png",
+          "Qd": "/styles/toon-ink/card_Qd.png",
+          "Tc": "/styles/toon-ink/card_Tc.png",
+          "7c": "/styles/toon-ink/card_7c.png",
+          "Ah": "/styles/toon-ink/card_Ah.png",
+          "3c": "/styles/toon-ink/card_3c.png",
+          "Jh": "/styles/toon-ink/card_Jh.png",
+          "4d": "/styles/toon-ink/card_4d.png"
         },
         "chips": {
           "chip_pink": "/styles/toon-ink/chip_pink.webp",
@@ -99,9 +107,17 @@
           "sceneGalaxy": "/styles/bubble-bounce/bg_felt_galaxy.webp"
         },
         "cards": {
-          "back": "/styles/bubble-bounce/cardback_neon.webp",
+          "back": "/styles/bubble-bounce/cardback_white.png",
           "playerBack": "/styles/bubble-bounce/player_back.webp",
-          "As": "/styles/bubble-bounce/card_As.webp"
+          "As": "/styles/bubble-bounce/card_As.png",
+          "Kh": "/styles/bubble-bounce/card_Kh.png",
+          "Qd": "/styles/bubble-bounce/card_Qd.png",
+          "Tc": "/styles/bubble-bounce/card_Tc.png",
+          "7c": "/styles/bubble-bounce/card_7c.png",
+          "Ah": "/styles/bubble-bounce/card_Ah.png",
+          "3c": "/styles/bubble-bounce/card_3c.png",
+          "Jh": "/styles/bubble-bounce/card_Jh.png",
+          "4d": "/styles/bubble-bounce/card_4d.png"
         },
         "chips": {
           "chip_pink": "/styles/bubble-bounce/chip_pink.webp",
@@ -147,9 +163,17 @@
           "sceneGalaxy": "/styles/sticker-comic/bg_felt_galaxy.webp"
         },
         "cards": {
-          "back": "/styles/sticker-comic/cardback_neon.webp",
+          "back": "/styles/sticker-comic/cardback_white.png",
           "playerBack": "/styles/sticker-comic/player_back.webp",
-          "As": "/styles/sticker-comic/card_As.webp"
+          "As": "/styles/sticker-comic/card_As.png",
+          "Kh": "/styles/sticker-comic/card_Kh.png",
+          "Qd": "/styles/sticker-comic/card_Qd.png",
+          "Tc": "/styles/sticker-comic/card_Tc.png",
+          "7c": "/styles/sticker-comic/card_7c.png",
+          "Ah": "/styles/sticker-comic/card_Ah.png",
+          "3c": "/styles/sticker-comic/card_3c.png",
+          "Jh": "/styles/sticker-comic/card_Jh.png",
+          "4d": "/styles/sticker-comic/card_4d.png"
         },
         "chips": {
           "chip_pink": "/styles/sticker-comic/chip_pink.webp",

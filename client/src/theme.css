@@ -45,9 +45,9 @@
     radial-gradient(circle at 50% 40%, rgba(138, 92, 255, 0.18) 0 3%, transparent 4%),
     radial-gradient(ellipse at 50% 0%, #3a1366 0%, var(--bg-0) 70%);
   --cardback-image: none; /* set from the art manifest by item id (ui/art.ts) */
-  --card-face: #fbf8ff;
-  --card-red: #d6164f;
-  --card-black: #1a1030;
+  --card-face: #ffffff; /* white-face cards (Woody, Dec 13): pure white face */
+  --card-red: #b0102a; /* white-face cards: classic red */
+  --card-black: #11111b; /* white-face cards: near-black */
 }
 
 /* Cosmetic: Galaxy table background */

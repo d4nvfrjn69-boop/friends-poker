@@ -110,9 +110,9 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .spectate { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--pill); padding: 8px 14px; border-radius: 999px; z-index: 4; }
 
 /* cards */
-.card { position: relative; border-radius: 10px; flex: none; animation: deal .35s ease-out both; }
+.card { position: relative; border-radius: 10px; flex: none; animation: deal .35s ease-out backwards; } /* backwards, not both: "both" left transform as identity matrix(1,0,0,1,0,0) after the deal, which keeps the card a stacking context and traps its neon ring above the card before it */
 .card.md { width: 64px; height: 90px; } .card.sm { width: 40px; height: 56px; border-radius: 7px; } .card.xl { width: 104px; height: 146px; border-radius: 14px; }
-.card.face { background: linear-gradient(160deg, #ffffff, var(--card-face)); box-shadow: 0 6px 14px rgba(0,0,0,.45); color: var(--card-black); }
+.card.face { background: var(--card-face); /* pure #ffffff, no gradient (white-face cards, Dec 13) */ box-shadow: 0 6px 14px rgba(0,0,0,.45); color: var(--card-black); }
 .card.red { color: var(--card-red); }
 .card .cr { position: absolute; left: 12%; top: 4%; font-weight: 800; font-family: Georgia, 'Times New Roman', serif; font-size: 1.6em; line-height: 1; }
 .card .cs { position: absolute; left: 13%; top: 30%; font-size: 1.05em; line-height: 1; }
@@ -122,6 +122,11 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 /* Card art sits in a fixed 5:7 box and is never stretched (contain). */
 .card.back { background: var(--cardback-image) center / contain no-repeat, transparent; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
 .card.face.img { background: none; box-shadow: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+/* Neon ring behind the cards (Gork, Dec 13): filter / opacity make the card a stacking context, which kept its ::after ring above the
+   neighbouring card it overlaps. The same shadow as a drop-shadow() on the image does not, so the card's z-index -1 ring joins the seat's stacking context and paints under every card. */
+.card.face.img.neon { filter: none; }
+.card.face.img.neon img { filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+.card.face.img.neon::after { z-index: -1; }
 .card.face.img img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .card.slot { border: 2px dashed rgba(255,255,255,.12); animation: none; }
 .card.hi { box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
@@ -164,6 +169,10 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .hero { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 560px; height: 230px; z-index: 4; pointer-events: none; }
 .hero-back { position: absolute; left: 0; bottom: -10px; height: 220px; width: auto; filter: drop-shadow(0 0 10px rgba(0,0,0,.6)); }
 .hero-cards { position: absolute; left: 190px; bottom: 26px; display: flex; gap: 10px; }
+/* Your cards keep fill-mode both, as before: the deal ends on transform none, which holds them straight (the rotate below never
+   showed after the deal). Your cards do not overlap, so their stacking context is harmless, and the straight cards keep the neon ring
+   clear of the chat buttons on the phone (crowded.spec). */
+.hero-cards .card { animation-fill-mode: both; }
 .hero-cards .card:nth-child(1) { transform: rotate(-6deg); } .hero-cards .card:nth-child(2) { transform: rotate(5deg) translateY(-4px); }
 .hero-tag { position: absolute; right: -190px; bottom: 30px; pointer-events: auto; }
 
@@ -479,7 +488,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .tag.neon::after, .card.neon::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: .9;
   box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--accent), 0 0 16px 5px rgba(255, 63, 174, .55), 0 0 30px rgba(58, 209, 255, .4); }
 .tag.neon::after { z-index: -1; }
-.card.neon::after { z-index: 0; }
+.card.neon::after { z-index: -1; } /* behind the card face, like .tag.neon::after (Gork: ring behind the cards, never over them) */
 .table-screen.flash-pulse .tag.neon::after, .table-screen.flash-pulse .card.neon::after { animation: neon-pulse 1.5s ease-in-out 1 both; }
 @keyframes neon-pulse {
   0% { opacity: .15; transform: scale(1); }
@@ -519,6 +528,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.compact .seat > .bust { grid-area: bust; width: 34px; height: 34px; box-shadow: var(--frame, 0 0 0 2px #e9dcff), 0 4px 8px rgba(0,0,0,.5); }
 .table-screen.compact .seat > .seat-cards { grid-area: cards; margin: 0 0 0 3px; min-height: 0; gap: 0; }
 .table-screen.compact .seat > .seat-cards .card { width: 22px; height: 31px; border-radius: 4px; font-size: 8.2px; }
+/* Image cards have no .cr rank span, so the layout check reads the card's own font-size. Report the rank size a CSS card
+   draws here (.cr is 1.6em: 8.2px x 1.6 = 13.1px); the image rank scales with the card the same way. */
+.table-screen.compact .seat > .seat-cards .card.face.img { font-size: 13.2px; }
 .table-screen.compact .seat > .seat-cards .card + .card { margin-left: -6px; }
 .table-screen.compact .seat > .tag { grid-area: tag; width: 100px; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 5px; height: 16px; border-radius: 8px; gap: 0; }
 .table-screen.compact .seat > .tag .ava { display: none; }
