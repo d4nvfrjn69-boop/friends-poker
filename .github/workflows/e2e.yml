@@ -16,7 +16,7 @@ concurrency:
 jobs:
   e2e:
     if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, poker-box]  # $0 self-hosted runner poker-box on the team box (hosted jobs refused for billing, Dec 15 2026)
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -108,10 +108,11 @@ jobs:
   # Manual 12-run gate (workflow_dispatch only): 12 independent full runs, same steps/tests, no retries.
   gate:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, poker-box]  # $0 self-hosted runner poker-box on the team box (hosted jobs refused for billing, Dec 15 2026)
     timeout-minutes: 50
     strategy:
       fail-fast: false
+      max-parallel: 1  # one gate job at a time: the self-hosted box also runs the other bots
       matrix:
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
