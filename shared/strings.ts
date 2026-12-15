@@ -382,6 +382,8 @@ export const S = {
   errors: {
     badRequest: 'That did not work. Please try again.',
     slowDown: 'Slow down a little.',
+    tooManySockets: 'Too many open connections. Close another tab and try again.',
+    sessionExpired: 'Your session expired. Please join again.',
     renameLimit: 'You can change your nickname once every 10 minutes.',
     badSession: 'Your session expired. Pick a nickname again.',
     badName: 'Nickname must be 2–16 letters or numbers, and polite.',

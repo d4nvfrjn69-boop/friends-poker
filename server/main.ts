@@ -1,4 +1,6 @@
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join, normalize, extname, resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
@@ -10,6 +12,8 @@ const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const ROOT = resolve(process.env.WEB_ROOT ?? join(import.meta.dirname, '..', 'www'));
 const DB = process.env.DB_FILE ?? join(import.meta.dirname, '..', 'data', 'poker.db');
+// Comma-separated host names (no scheme). Default: loopback only. LAN play: set ALLOWED_HOSTS to the LAN name/IP.
+const ALLOWED_HOSTS = new Set((process.env.ALLOWED_HOSTS ?? 'localhost,127.0.0.1,[::1]').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 const TEST_HOOKS = process.env.POKER_TEST_HOOKS === '1';
 
 // Debug trace: off unless POKER_DEBUG_LOG=<file> is set (testing/diagnosis only). Every line carries the wall clock
@@ -69,7 +73,7 @@ const MIME: Record<string, string> = {
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
@@ -124,7 +128,14 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
     return;
   }
-  const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' }).end('Bad request');
+    return;
+  }
+  const rel = normalize(pathname).replace(/^([/\\])+/, '');
   const file = resolve(ROOT, rel);
   if (!file.startsWith(ROOT)) {
     res.writeHead(400).end();
@@ -146,22 +157,33 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
   res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' }).end('Not found');
 }
 
-const server = createServer((req, res) => {
+// LAN mode (listening beyond loopback) must use TLS: set TLS_CERT and TLS_KEY (e.g. a local mkcert certificate). Fail closed otherwise.
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+const TLS_CERT = process.env.TLS_CERT, TLS_KEY = process.env.TLS_KEY;
+if (!LOOPBACK.has(HOST) && !(TLS_CERT && TLS_KEY)) {
+  console.error('Refusing to listen on ' + HOST + ' without TLS. Set TLS_CERT and TLS_KEY for LAN mode.');
+  process.exit(1);
+}
+const handler = (req: IncomingMessage, res: ServerResponse) => {
   handleHttp(req, res).catch((e) => {
     console.error(e);
     if (!res.headersSent) res.writeHead(500);
     res.end();
   });
-});
+};
+const server = TLS_CERT && TLS_KEY ? createHttpsServer({ cert: readFileSync(TLS_CERT), key: readFileSync(TLS_KEY) }, handler) : createServer(handler);
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const origin = req.headers.origin;
   if (url.pathname !== '/ws') return socket.destroy();
+  // Host allowlist: the Host header must be a known host (stops DNS rebinding), and a browser Origin must match it.
+  const hostHeader = String(req.headers.host ?? '').toLowerCase();
+  if (!ALLOWED_HOSTS.has(hostHeader.replace(/:\d+$/, '')) && !ALLOWED_HOSTS.has(hostHeader)) return socket.destroy();
   if (origin) {
     try {
-      if (new URL(origin).host !== req.headers.host) return socket.destroy();
+      if (new URL(origin).host.toLowerCase() !== hostHeader) return socket.destroy();
     } catch {
       return socket.destroy();
     }
