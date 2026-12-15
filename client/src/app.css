@@ -827,3 +827,65 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* #40: host badge and short player id beside a chat name, so a name alone cannot pass for the host. */
 .chat-host { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 6px; background: var(--gold, #ffcf5a); color: #1a1024; }
 .chat-id { font-size: 11px; opacity: .65; }
+
+/* 360x780 phones (Dec 15, 2026): derived from the clean 390x844 geometry. The art (cards, avatars, your figure, chip images)
+   shrinks about 8%; text keeps its size. Compact seat rows (px from the stage top) use a smaller pitch, with smaller gaps inside
+   the seat, so the lower rows end above the board like at 390. Only screens up to 374 px wide and 800 px tall change. */
+@media (max-width: 374px) and (max-height: 800px) {
+  .table-screen.portrait { --compact-pitch: 72px; }
+  .table-screen.compact .seat:not(.empty) { row-gap: 5px; padding-bottom: 20px; grid-template-columns: 31px 1fr; }
+  .table-screen.compact .seat > .bust { width: 31px; height: 31px; }
+  .table-screen.compact .seat > .seat-cards .card { width: 20px; height: 28px; }
+  .table-screen.portrait .board > .card.md { width: 51.5px; height: 71.8px; }
+  .table-screen.portrait .board { gap: 4.5px; min-height: 72px; }
+  .table-screen.portrait .hero-cards .card.xl { width: 59px; height: 83px; }
+  .table-screen.portrait .hero-cards { gap: 5px; }
+  .table-screen.portrait .hero-back { height: 121px; }
+  .table-screen.portrait:not(.compact) .seat .bust, .table-screen.portrait:not(.compact) .avatar { width: 66px; height: 66px; }
+  .table-screen.portrait .hero-tag .tag { min-width: 128px; }
+  .table-screen.portrait .hero-tag .tag-text { transform: translateX(-4px); }
+}
+
+/* 360x780 phones: reclaim height from the top bar and the bottom action bar (padding / margins / gaps only; tap targets stay
+   >= 44 px, text >= 11 px) and give it to the table area, so the stage is about as tall as on 390x844. */
+@media (max-width: 374px) and (max-height: 800px) {
+  .table-screen.portrait .topbar { padding-top: 2px; padding-bottom: 2px; row-gap: 2px; }
+  .table-screen.portrait .topbar .pill.blinds, .table-screen.portrait .topbar .badge { padding-top: 1px; padding-bottom: 1px; }
+  .table-screen.portrait .bottom { padding-top: 2px; padding-bottom: 2px; }
+  .table-screen.portrait .action-bar { gap: 3px; }
+  .table-screen.portrait .raise-box { gap: 2px; }
+  .table-screen.portrait .quick .btn.chip-btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; min-height: 44px; }
+  .table-screen.portrait .btn.act { min-height: 44px; }
+  .table-screen.portrait .slider-labels { margin-top: -8px; line-height: 14px; }
+  .table-screen.portrait .topbar { padding-top: 0; padding-bottom: 0; }
+  .table-screen.portrait .bottom { padding-top: 0; padding-bottom: 0; }
+}
+@media (max-width: 374px) and (max-height: 800px) {
+  /* won: the win ring around your cards reached the bottom buttons (4 px gap); your cards sit 6 px higher */
+  .table-screen.portrait .hero-cards { bottom: 10px; }
+  /* compact left column: the 6 px win ring of a left tag (left 4) went past the screen edge */
+  .table-screen.portrait.compact .seat.side-left { margin-left: 6px; }
+  /* 4-5 players: side seats pushed 17 px outward put the seat box 0.5 px past the 360 edge */
+  .table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-right:not(.apex) { left: calc(76% + 15px) !important; }
+  .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-right { left: calc(76% + 15px) !important; }
+  .table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-left.low { left: calc(24% - 15px) !important; }
+  .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-left { left: calc(24% - 15px) !important; }
+}
+@media (max-width: 374px) and (max-height: 800px) {
+  /* 4 players showdown: the right side seat's neon win ring (6 px) reached x 363; its tag (not the seat) moves 4 px inward */
+  .table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-right:not(.apex) > .tag { transform: translateX(-6px); }
+}
+@media (max-width: 374px) and (max-height: 800px) {
+  /* 4 players deal: the pot pill (between the side seats' hole cards) touched those cards; it moves 8 px up */
+  .table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar:not(.waiting)) .center > .pill.pot { top: -158px; }
+  /* 4 players won: the left seat's folded badge (bottom 473) touched the board (top 471); the board column moves 6 px down */
+  .table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar.waiting) .center { bottom: 187px; }
+  /* 5 players: the pot pill touched the lower side avatars; narrower side padding keeps its text, chip image shrinks */
+  .table-screen.portrait:not(.compact)[data-ring='5'] .pill.pot { padding-left: 8px; padding-right: 8px; }
+  .table-screen.portrait:not(.compact)[data-ring='5'] .pill.pot .chip-img { width: 18px; height: 18px; }
+}
+@media (max-width: 374px) and (max-height: 800px) {
+  .table-screen.portrait:not(.compact)[data-ring='4'] .pill.pot { padding-left: 6px; padding-right: 6px; }
+  .table-screen.portrait:not(.compact)[data-ring='4'] .pill.pot .chip-img { width: 18px; height: 18px; }
+  .table-screen.portrait:not(.compact)[data-ring='5']:has(.result) .pill.pot { padding-left: 4px; padding-right: 4px; }
+}
