@@ -633,6 +633,8 @@ export class GameServer {
         return this.broadcast(room);
       }
       case 'approve': {
+        // Debug-only (POKER_DEBUG_LOG): every approve/deny the server receives, with the target's name and status.
+        this.dbg('approve-recv', { conn: c.id.slice(0, 8), by: pid.slice(0, 8), room: room?.id ?? null, target: m.playerId.slice(0, 8), targetName: this.store.player(m.playerId)?.name ?? null, ok: m.ok, status: room ? (this.store.member(room.id, m.playerId)?.status ?? null) : null, at: new Date().toISOString() });
         if (!hostOnly()) return;
         const target = this.store.member(room.id, m.playerId);
         if (!target || target.status !== 'pending') return this.err(c, 'badRequest');

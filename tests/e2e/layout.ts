@@ -636,6 +636,40 @@ export async function statusBadgeProblems(page: Page, state: string): Promise<st
   const tag = `${state} ${vp.width}x${vp.height}`;
   const rows = await page.evaluate(() => {
   /** True when the element paints something visible of its own (a background, a border, an image, a shadow or text). */
+/** An <img> paints only where its pixels are opaque: the hero figure's box reaches past the figure into transparent margins
+ *  (e.g. the left margin of player_back.webp over the lower-left seat's badge on iPad landscape). Sample the image's alpha at the point,
+ *  mapping through object-fit. If the pixels cannot be read (not loaded, tainted canvas), keep the box verdict (fail closed). */
+const alphaCache = new Map<HTMLImageElement, { w: number; h: number; d: Uint8ClampedArray } | null>();
+function imagePaintsAt(e: Element, x: number, y: number) {
+  if (!(e instanceof HTMLImageElement)) return true;
+  if (!e.complete || !e.naturalWidth) return true;
+  let c = alphaCache.get(e);
+  if (c === undefined) {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = e.naturalWidth; cv.height = e.naturalHeight;
+      const g = cv.getContext('2d')!;
+      g.drawImage(e, 0, 0);
+      c = { w: cv.width, h: cv.height, d: g.getImageData(0, 0, cv.width, cv.height).data };
+    } catch { c = null; }
+    alphaCache.set(e, c);
+  }
+  if (!c) return true;
+  const q = e.getBoundingClientRect();
+  const cs = getComputedStyle(e);
+  let sx = q.width / c.w, sy = q.height / c.h, ox = 0, oy = 0;
+  if (cs.objectFit === 'contain' || cs.objectFit === 'cover' || cs.objectFit === 'none' || cs.objectFit === 'scale-down') {
+    let k = cs.objectFit === 'cover' ? Math.max(sx, sy) : cs.objectFit === 'none' ? 1 : Math.min(sx, sy);
+    if (cs.objectFit === 'scale-down') k = Math.min(1, k);
+    sx = sy = k;
+    const pos = cs.objectPosition.split(' ');
+    const frac = (v: string | undefined) => (v && v.endsWith('%') ? parseFloat(v) / 100 : 0.5);
+    ox = (q.width - c.w * k) * frac(pos[0]); oy = (q.height - c.h * k) * frac(pos[1] ?? pos[0]);
+  }
+  const ix = Math.floor((x - q.left - ox) / sx), iy = Math.floor((y - q.top - oy) / sy);
+  if (ix < 0 || iy < 0 || ix >= c.w || iy >= c.h) return false;
+  return c.d[(iy * c.w + ix) * 4 + 3] > 12;
+}
 function paintsSomething(e: Element) {
   const cs = getComputedStyle(e);
   if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
@@ -681,7 +715,8 @@ function paintsSomething(e: Element) {
         document.querySelectorAll<HTMLElement>('*').forEach((e) => { if (getComputedStyle(e).pointerEvents === 'none' && !(e as any).__peSaved) { (e as any).__peSaved = e.style.pointerEvents || 'unset'; e.style.setProperty('pointer-events', 'auto', 'important'); } });
         const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
         const ib = stack.findIndex((e) => e === b || b.contains(e));
-        const covering = stack.slice(0, ib < 0 ? stack.length : ib).filter((e) => !e.contains(b) && paintsSomething(e));
+        const px = r.left + r.width * fx, py = r.top + r.height * fy;
+        const covering = stack.slice(0, ib < 0 ? stack.length : ib).filter((e) => !e.contains(b) && paintsSomething(e) && imagePaintsAt(e, px, py));
         if (ib < 0 || covering.length) covered++;
       }
       out.push({ seat: (b.closest('.tag') as HTMLElement).dataset.name ?? '?', text: (b.textContent ?? '').trim(), gap, side, contrast, fg: cs.color, bg: cs.backgroundColor, covered, samples });
