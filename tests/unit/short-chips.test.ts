@@ -11,5 +11,8 @@ describe('shortChips', () => {
     expect(shortChips(12500)).toBe('13K');
     expect(shortChips(50000)).toBe('50K');
     expect(shortChips(1234567)).toBe('1.2M');
+    expect(shortChips(250_000_000)).toBe('250M');
+    expect(shortChips(999_999_999)).toBe('999M');
+    expect(shortChips(1_500_000_000)).toBe('1.5B');
   });
 });

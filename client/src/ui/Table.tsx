@@ -13,6 +13,7 @@ import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, compactSeats, denseSeats, ringFor } from './betpos.ts';
+import { fitTagNames } from './tagfit.ts';
 import { dockSeatStacks } from './stackdock.ts';
 import { measureTable, placeBets, placedBets, betTight, tightClass, MAX_TIGHT, type Pos } from './betlayout.ts';
 import { sliderLabels } from './slider.ts';
@@ -96,7 +97,7 @@ function SeatTag({ s, t, me, hideWon, tap, short, brief, stack }: { s: any; t: a
           {me ? ` (${S.you})` : ''}
         </div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
-          {brief ? `${shortChips(s.stack)} ${S.chips}` : short ? `${fmtChips(s.stack)} ${S.chips}` : S.roomChips(s.stack)}
+          {brief ? shortChips(s.stack) + ' ' + S.chips : short ? fmtChips(s.stack) + ' ' + S.chips : S.roomChips(s.stack)}
         </div>
       </div>
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
@@ -211,12 +212,12 @@ function useBetLayout(stage: HTMLElement | null) {
 /** Checklist #37: dock the chip stacks on their tags after the bets are placed (runs after every render and on resize). */
 function useStackDock(stage: HTMLElement | null, dep: unknown) {
   useLayoutEffect(() => {
-    if (stage) dockSeatStacks(stage);
+    if (stage) { fitTagNames(stage); dockSeatStacks(stage); }
   });
   useEffect(() => {
     if (!stage) return;
     let raf = 0;
-    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => dockSeatStacks(stage)); };
+    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { fitTagNames(stage); dockSeatStacks(stage); }); };
     window.addEventListener('resize', again);
     stage.addEventListener('animationend', again);
     return () => { window.removeEventListener('resize', again); stage.removeEventListener('animationend', again); cancelAnimationFrame(raf); };
