@@ -53,10 +53,17 @@ test('friends 5/6 reconnect and emotes: Cy reconnects, emote, quick chat (both s
   await B.getByTestId('qc-qc_nice_hand').click();
   await expect(H.getByTestId('qc-bubble')).toHaveText('Nice hand');
   await expect(B.getByTestId('qc-bubble')).toHaveText('Nice hand');
+  // Each bubble hides 6 s after it arrives. On slow CI runners the iPad screenshot (~2.3 s) pushed the phone check past
+  // those 6 s ("no quick-chat bubble visible", gate 49570084005, 9 of 12 jobs). So both sizes are checked first, while the
+  // bubble is up, and the screenshots are taken after the checks. The checks themselves are unchanged.
   for (const vp of [IPAD, PHONE]) {
     await H.setViewportSize(vp);
     await H.waitForTimeout(250);
     await checkQuickChatBubbles(H, 'quick-chat', vp);
+  }
+  for (const vp of [IPAD, PHONE]) {
+    await H.setViewportSize(vp);
+    await H.waitForTimeout(250);
     const file = `26-quick-chat-${vp.width}x${vp.height}.png`;
     await H.screenshot({ path: join(SHOTS, file), style: HIDE_RACE_TOAST });
     shotsTaken.push(file);
