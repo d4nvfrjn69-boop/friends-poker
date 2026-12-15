@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { S, fmtChips } from '../../../shared/strings.ts';
+import { S, fmtChips, shortChips } from '../../../shared/strings.ts';
 import { ITEM } from '../../../shared/catalog.ts';
 import { send, useStore, navigate, set } from '../store.ts';
 import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
@@ -80,7 +80,7 @@ function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero
   );
 }
 
-function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean }) {
+function SeatTag({ s, t, me, hideWon, tap, short, brief }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean; brief?: boolean }) {
   const st = useStore();
   const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
@@ -94,7 +94,7 @@ function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolea
           {me ? ` (${S.you})` : ''}
         </div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
-          {short ? `${fmtChips(s.stack)} ${S.chips}` : S.roomChips(s.stack)}
+          {brief ? `${shortChips(s.stack)} ${S.chips}` : short ? `${fmtChips(s.stack)} ${S.chips}` : S.roomChips(s.stack)}
         </div>
       </div>
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
@@ -207,7 +207,7 @@ function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: numb
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} />
+      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
     </div>
   );

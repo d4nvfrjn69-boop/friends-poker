@@ -728,8 +728,6 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.landscape.dense .hero-cards { left: 164px; }
 /* Compact seat tags (phone 6-9 players, iPad portrait 6-9): the stack keeps the word "chips" on the same single line. The tag is wider
    (128 px) and grows toward the table channel (left seats to the right, right seats to the left); height stays 16 px. */
-.table-screen.compact .seat > .tag { width: 128px; }
-.table-screen.compact .seat.side-right > .tag { justify-self: end; }
 /* Style Shop on a phone: the tab row ran past the right edge ("Table Backgrounds" cut to "Table Backg"). Tabs wrap. */
 /* phone: the Style Shop category rail (.rail) scrolls sideways and cut "Table Backgrounds" to "Table Backg". */
 @media (max-width: 700px) { .shop .rail { flex-wrap: wrap; overflow-x: visible; } }
@@ -753,3 +751,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   background: linear-gradient(180deg, #5a3a78 0%, #3a2150 45%, #1d0f2e 100%);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.22), inset 0 -2px 0 rgba(0,0,0,.5), 0 0 10px rgba(255,63,174,.35), 0 4px 8px rgba(0,0,0,.5); }
 .seat > .bust .seat-tap { z-index: 3; }
+/* Compact tags stay 100 px and one line (16 px); the short stack label ("5K chips") gets the room by smaller side padding and gap,
+   so "Player2" still shows in full at 12 px and the stack at 11 px. */
+.table-screen.compact .seat > .tag { padding: 0 2px; }
+.table-screen.compact .seat > .tag .tag-text { gap: 3px; }
+.table-screen.compact .seat > .tag .tag-name { max-width: none; flex: 1 1 auto; min-width: 0; }
+.table-screen.compact .seat > .tag .tag-chips { flex: none; }
+/* "4.9K chips" is 55 px at 11 px; with "Player2" (45 px) it needs ~9 px more than the 94 px inside the 100 px tag.
+   Side padding 0, gap 1 px, and the stack text set slightly tighter (-0.4 px tracking, still 11 px). */
+.table-screen.compact .seat > .tag { padding: 0; }
+.table-screen.compact .seat > .tag .tag-text { gap: 1px; }
+.table-screen.compact .seat > .tag .tag-chips { letter-spacing: -0.4px; }

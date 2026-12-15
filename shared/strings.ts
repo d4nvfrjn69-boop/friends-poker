@@ -447,6 +447,15 @@ export const S = {
   } as Record<string, string>,
 };
 
+/** Compact seat tags (100 px, one line): 950 -> "950", 4,950 -> "4.9K", 50,000 -> "50K", 1,200,000 -> "1.2M". */
+export function shortChips(n: number): string {
+  const v = Math.round(n);
+  const f = (x: number, u: string) => (Math.floor(x * 10 + 1e-9) / 10).toString().replace(/\.0$/, '') + u;
+  if (v >= 1_000_000) return f(v / 1_000_000, 'M');
+  if (v >= 10_000) return Math.round(v / 1000) + 'K';
+  if (v >= 1000) return f(v / 1000, 'K');
+  return String(v);
+}
 export function fmtChips(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
