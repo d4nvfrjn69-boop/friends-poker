@@ -740,3 +740,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-left > .tag { transform: translateX(10px); }
   .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-right > .tag { transform: translateX(-10px); }
 }
+
+/* Checklist #34 (Dec 12, 12:46 PM PT): opponents sit in dark-leather lounge chairs BEHIND the padded table rail, not in round portraits.
+   The chair (back + side wings) is drawn behind the character; the padded rail is drawn across the front, over the lower body.
+   Own CSS art, no outside assets. The .bust box keeps its size, so seat layout is unchanged. */
+.seat > .bust { border-radius: 0; overflow: visible; background: none; box-shadow: none; }
+.seat > .bust::before { content: ''; position: absolute; z-index: 0; left: 8%; right: 8%; top: -4%; bottom: 14%; border-radius: 42% 42% 14% 14% / 26% 26% 8% 8%;
+  background: linear-gradient(180deg, #3b2a3f 0%, #241829 55%, #150d1a 100%);
+  box-shadow: var(--frame, 0 0 0 2px rgba(233,220,255,.55)), inset 0 3px 0 rgba(255,255,255,.10), inset 0 -6px 10px rgba(0,0,0,.45), 0 8px 16px rgba(0,0,0,.5); }
+.seat > .bust img, .seat > .bust .ava-glyph { position: relative; z-index: 1; }
+.seat > .bust::after { content: ''; position: absolute; z-index: 2; left: -10%; right: -10%; bottom: 4%; height: 22%; border-radius: 999px;
+  background: linear-gradient(180deg, #5a3a78 0%, #3a2150 45%, #1d0f2e 100%);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.22), inset 0 -2px 0 rgba(0,0,0,.5), 0 0 10px rgba(255,63,174,.35), 0 4px 8px rgba(0,0,0,.5); }
+.seat > .bust .seat-tap { z-index: 3; }
