@@ -791,3 +791,35 @@ export async function tagClearanceProblems(page: Page, state: string): Promise<s
   layoutReport.push({ state: `clearance ${state}`, size: `${vp.width}x${vp.height}`, elements: d.faces.length + d.cards.length + d.tags.length + d.badges.length, overlaps: problems, boxes: [] });
   return problems;
 }
+
+/** Gork's rule (Paul r7 PASS, card-anim 27c68b4): the back-view figure measured on its OPAQUE pixels (alpha >= 40 of the drawn image).
+ *  Phone: the head (top 40 % of the figure) is 0 % covered by any card, and at least 80 % of the figure is visible.
+ *  iPad: the head stays 0 % covered. Fails closed: no figure, or pixels that cannot be read, is a problem. */
+export async function heroHeadProblems(page: Page, state: string): Promise<string[]> {
+  const r = await page.evaluate(async () => {
+    const img = document.querySelector('.hero-back') as HTMLImageElement | null;
+    if (!img) return { err: 'no hero figure (.hero-back)' };
+    try { await img.decode(); } catch { return { err: 'hero figure image did not load' }; }
+    const q = img.getBoundingClientRect(); const W = Math.round(q.width), H = Math.round(q.height);
+    if (W < 2 || H < 2) return { err: 'hero figure has no size' };
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;
+    let px: Uint8ClampedArray;
+    try { g.drawImage(img, 0, 0, W, H); px = g.getImageData(0, 0, W, H).data; } catch { return { err: 'hero figure pixels cannot be read' }; }
+    const cards = [...document.querySelectorAll('.card')].filter((e) => { const b = e.getBoundingClientRect(); const cs = getComputedStyle(e); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05; }).map((e) => e.getBoundingClientRect());
+    let ht = 0, hcov = 0, at = 0, acov = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (px[(y * W + x) * 4 + 3] < 40) continue;
+      const sx = q.left + x + .5, sy = q.top + y + .5; const head = y < 0.4 * H;
+      at++; if (head) ht++;
+      if (cards.some((c) => sx >= c.left && sx <= c.right && sy >= c.top && sy <= c.bottom)) { acov++; if (head) hcov++; }
+    }
+    if (!at || !ht) return { err: 'hero figure has no opaque pixels' };
+    const phone = document.querySelector('.table-screen')?.classList.contains('portrait') ?? innerWidth < innerHeight;
+    return { phone, headCov: (100 * hcov) / ht, figVis: 100 * (1 - acov / at) };
+  });
+  const out: string[] = [];
+  if ('err' in r) return [`${state}: ${r.err}`];
+  if (r.headCov! > 0.05) out.push(`${state}: hero head ${r.headCov!.toFixed(1)}% covered by cards (need 0)`);
+  if (r.phone && r.figVis! < 80) out.push(`${state}: hero figure only ${r.figVis!.toFixed(1)}% visible (need 80)`);
+  return out;
+}
