@@ -7,7 +7,7 @@ const ordinal = (n: number) => {
 };
 
 export const S = {
-  appName: 'Friends Poker',
+  appName: 'The Felt',
   notice:
     "Play money, for entertainment only. Chips have no cash value and can't be bought, cashed out or exchanged. No real-money gambling. 18+.",
   noBots: 'No bots. Only people you invite.',

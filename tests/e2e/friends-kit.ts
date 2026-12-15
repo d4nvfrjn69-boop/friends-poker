@@ -75,13 +75,60 @@ export async function enter(page: Page, url: string, name: string) {
 }
 export const post = (page: Page, path: string) => page.request.post(path);
 
+/**
+ * One scripted tap on an action-bar button. Returns false only when the button is not shown (not this player's turn / not offered).
+ * Uses the normal 15 s action limit (config actionTimeout). Gate 49588299148 job 3: the old 2500 ms limit was shorter than a
+ * live-table click on the slow CI runner (passing clicks there took 1.9-2.4 s), and the failure was turned into false, so the
+ * host's All-in (which landed just after the timeout) and Bee's Call (never sent) were both reported as
+ * 'waiting for a live hand'. A click error is no longer swallowed: if the click times out, the real game state is checked
+ * (did the action land?) without clicking again; if it did not land, the test fails with the real error.
+ */
+export async function tapAction(p: Page, id: string): Promise<boolean> {
+  const el = p.getByTestId(id);
+  if (!(await el.isVisible().catch(() => false))) return false;
+  const before = await actionState(p);
+  try {
+    await el.click();
+    return true;
+  } catch (err) {
+    // Give a click that was sent late a moment to show up in the state; never click again.
+    const end = Date.now() + 3000;
+    for (;;) {
+      if (landed(id, before, await actionState(p))) return true;
+      if (Date.now() > end) break;
+      await p.waitForTimeout(150);
+    }
+    throw new Error(`tap ${id}: click failed and the action did not land (state before ${JSON.stringify(before)}, now ${JSON.stringify(await actionState(p).catch(() => null))})`, { cause: err });
+  }
+}
+
+type ActionState = { bar: boolean; ids: string; slider: string | null; raiseMax: string | null };
+async function actionState(p: Page): Promise<ActionState> {
+  return p.evaluate(() => {
+    const bar = document.querySelector('[data-testid="action-bar"]');
+    const slider = document.querySelector('[data-testid="raise-slider"]') as HTMLInputElement | null;
+    return {
+      bar: !!bar && (bar as HTMLElement).offsetParent !== null,
+      ids: bar ? [...bar.querySelectorAll('[data-testid]')].map((e) => e.getAttribute('data-testid')).join(',') : '',
+      slider: slider ? slider.value : null,
+      raiseMax: slider ? slider.max : null,
+    };
+  });
+}
+/** Did the tap on `id` take effect, judged from the page state? */
+function landed(id: string, before: ActionState, now: ActionState): boolean {
+  if (id === 'max') {
+    // Max only moves the raise slider to the maximum; the action bar stays.
+    if (now.slider != null && now.raiseMax != null && now.slider === now.raiseMax) return true;
+    return !now.bar;
+  }
+  // fold / check / call / raise: the turn passes, so this player's action bar goes away or offers different buttons.
+  return !now.bar || now.ids !== before.ids;
+}
+
 /** Whoever is to act takes a scripted action. Returns false when nobody acted. */
 export async function actRound(players: Page[], plan: (seat: number) => 'shove' | 'call' | 'fold' | 'check') {
-  const tap = async (p: Page, id: string) => {
-    const el = p.getByTestId(id);
-    if (!(await el.isVisible().catch(() => false))) return false;
-    return el.click({ timeout: 2500 }).then(() => true, () => false);
-  };
+  const tap = tapAction;
   for (const [seat, p] of players.entries()) {
     if (!(await p.getByTestId('action-bar').isVisible().catch(() => false))) continue;
     const what = plan(seat);

@@ -810,9 +810,22 @@ export async function tagClearanceProblems(page: Page, state: string): Promise<s
  *  iPad: the head stays 0 % covered. Fails closed: no figure, or pixels that cannot be read, is a problem. */
 export async function heroHeadProblems(page: Page, state: string): Promise<string[]> {
   const r = await page.evaluate(async () => {
-    const img = document.querySelector('.hero-back') as HTMLImageElement | null;
+    let img = document.querySelector('.hero-back') as HTMLImageElement | null;
     if (!img) return { err: 'no hero figure (.hero-back)' };
-    try { await img.decode(); } catch { return { err: 'hero figure image did not load' }; }
+    // The style art replaces the placeholder src after the style manifest loads (gate 49588299148 job 2: placeholder at
+    // +5.06 s, toon-ink at +5.28 s, inside the first hero-head check). decode() can finish for the old src, and drawImage of
+    // the new, not-yet-decoded image paints nothing, which read as 'no opaque pixels'. Wait until the src has stayed the
+    // same across a decode and the image is complete. Still fails closed if it never loads.
+    const settleEnd = Date.now() + 5000;
+    for (;;) {
+      img = document.querySelector('.hero-back') as HTMLImageElement | null;
+      if (!img) return { err: 'no hero figure (.hero-back)' };
+      const src = img.getAttribute('src');
+      try { await img.decode(); } catch { return { err: 'hero figure image did not load' }; }
+      if (img.getAttribute('src') === src && img.complete && img.naturalWidth > 0) break;
+      if (Date.now() > settleEnd) return { err: 'hero figure image did not settle' };
+      await new Promise((res) => setTimeout(res, 50));
+    }
     const q = img.getBoundingClientRect(); const W = Math.round(q.width), H = Math.round(q.height);
     if (W < 2 || H < 2) return { err: 'hero figure has no size' };
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;

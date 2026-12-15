@@ -56,9 +56,12 @@ test('friends 5/6 reconnect and emotes: Cy reconnects, emote, quick chat (both s
   // Each bubble hides 6 s after it arrives. On slow CI runners the iPad screenshot (~2.3 s) pushed the phone check past
   // those 6 s ("no quick-chat bubble visible", gate 49570084005, 9 of 12 jobs). So both sizes are checked first, while the
   // bubble is up, and the screenshots are taken after the checks. The checks themselves are unchanged.
-  for (const vp of [IPAD, PHONE]) {
-    await H.setViewportSize(vp);
-    await H.waitForTimeout(250);
+  // Gate 49588299148 (6 of 12 jobs, same message): even with the screenshots moved after the checks, the phone check ran last
+  // and its DOM read started ~5.4 s after the bubble arrived. On the slow runner that read took 0.4-0.6 s, and the trace DOM
+  // snapshots show the bubble still in the DOM just before that read (job 6 +7.56 s, job 2 +7.76 s after the send click) and
+  // gone when the read returned (job 6 +7.86 s, job 2 +8.17 s): the 6 s ran out during the read. The phone layout is now
+  // checked first, right after the bubble arrives, and the iPad layout second. Both sizes are still checked, same checks.
+  for (const vp of [PHONE, IPAD]) {
     await checkQuickChatBubbles(H, 'quick-chat', vp);
   }
   for (const vp of [IPAD, PHONE]) {
