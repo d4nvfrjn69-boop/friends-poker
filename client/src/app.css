@@ -692,3 +692,6 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* iPad landscape, 7 players: with the action bar up, the lower-right seat's name tag (bottom 574.1) overlapped the top of your name tag
    (top 567) by 7 px. Your tag moves 10 px down (still inside the stage, bottom 625 < 645). */
 .table-screen.landscape:not(.dense)[data-ring='7']:has(.action-bar:not(.waiting)) .hero-tag { transform: translateY(10px); }
+/* Phone portrait, 5 players: the top side seats' name tags (bottom 261.5) touched the top of that seat's bet pill (top 261.0).
+   The tags move 4 px up, toward their hole cards (11 px gap before), so the bet pill keeps a clear gap under the tag. */
+.table-screen.portrait:not(.compact)[data-ring='5'] .seat.top.apex > .tag { margin-top: 7px; }
