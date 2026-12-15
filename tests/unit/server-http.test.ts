@@ -1,0 +1,93 @@
+// Item 7 lows, automated HTTP/WS checks: malformed URL 400, CSP connect-src 'self', Host allowlist, Origin must equal Host,
+// LAN bind without TLS refuses to start, and the server still starts on loopback (as e2e / CI do).
+import { describe, it, expect, afterEach } from 'vitest';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { request } from 'node:http';
+import WebSocket from 'ws';
+
+const procs: ChildProcess[] = [];
+afterEach(() => { for (const p of procs.splice(0)) p.kill('SIGKILL'); });
+
+const freePort = () => new Promise<number>((res) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = (s.address() as any).port; s.close(() => res(p)); }); });
+
+async function start(env: Record<string, string>) {
+  const port = await freePort();
+  const dir = mkdtempSync(join(tmpdir(), 'fp-http-'));
+  const p = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/main.ts'], {
+    env: { ...process.env, PORT: String(port), DB_FILE: join(dir, 'poker.db'), HOST: '127.0.0.1', ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  procs.push(p);
+  let log = '';
+  p.stdout!.on('data', (d) => (log += d));
+  p.stderr!.on('data', (d) => (log += d));
+  const exit = new Promise<number | null>((res) => p.on('exit', (c) => res(c)));
+  const end = Date.now() + 20000;
+  while (Date.now() < end) {
+    if (p.exitCode !== null) return { port, started: false, exit: await exit, log: () => log };
+    try { const r = await fetch(`http://127.0.0.1:${port}/healthz`); if (r.ok) return { port, started: true, exit, log: () => log }; } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return { port, started: false, exit, log: () => log };
+}
+
+function rawGet(port: number, path: string, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; headers: Record<string, any> }>((res, rej) => {
+    const req = request({ host: '127.0.0.1', port, path, headers }, (r) => { r.resume(); res({ status: r.statusCode ?? 0, headers: r.headers }); });
+    req.on('error', rej);
+    req.end();
+  });
+}
+
+function wsResult(port: number, headers: Record<string, string>) {
+  return new Promise<string>((res) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
+    const done = (s: string) => { try { ws.terminate(); } catch {} res(s); };
+    ws.on('open', () => done('open'));
+    ws.on('error', () => done('refused'));
+    ws.on('unexpected-response', () => done('refused'));
+    setTimeout(() => done('timeout'), 8000);
+  });
+}
+
+describe('server HTTP/WS hardening', () => {
+  it('starts on loopback without TLS, returns 400 for a malformed URL, and sends CSP connect-src \'self\'', async () => {
+    const s = await start({});
+    expect(s.started, s.log()).toBe(true);
+    expect((await rawGet(s.port, '/%E0%A4%A')).status).toBe(400);
+    expect((await rawGet(s.port, '/%ZZ')).status).toBe(400);
+    expect((await rawGet(s.port, '/healthz')).status).toBe(200);
+    const csp = String((await rawGet(s.port, '/')).headers['content-security-policy'] ?? '');
+    expect(csp).toMatch(/connect-src 'self'(;|$)/);
+    expect(csp).not.toMatch(/connect-src[^;]*\b(ws|wss):/);
+  }, 40000);
+
+  it('websocket: allowed Host opens, Host outside the allowlist is refused, Origin different from Host is refused', async () => {
+    const s = await start({});
+    expect(s.started, s.log()).toBe(true);
+    expect(await wsResult(s.port, {})).toBe('open');
+    expect(await wsResult(s.port, { Origin: `http://127.0.0.1:${s.port}` })).toBe('open');
+    expect(await wsResult(s.port, { Host: 'evil.example' })).toBe('refused');
+    expect(await wsResult(s.port, { Host: `evil.example:${s.port}` })).toBe('refused');
+    expect(await wsResult(s.port, { Origin: 'http://evil.example' })).toBe('refused');
+    expect(await wsResult(s.port, { Origin: `http://localhost:${s.port + 1}` })).toBe('refused');
+  }, 40000);
+
+  it('ALLOWED_HOSTS adds a LAN name to the allowlist', async () => {
+    const s = await start({ ALLOWED_HOSTS: 'localhost,127.0.0.1,poker.lan' });
+    expect(s.started, s.log()).toBe(true);
+    expect(await wsResult(s.port, { Host: `poker.lan:${s.port}`, Origin: `http://poker.lan:${s.port}` })).toBe('open');
+    expect(await wsResult(s.port, { Host: 'other.lan' })).toBe('refused');
+  }, 40000);
+
+  it('refuses to listen beyond loopback without TLS', async () => {
+    const s = await start({ HOST: '0.0.0.0' });
+    expect(s.started).toBe(false);
+    expect(await s.exit).toBe(1);
+    expect(s.log()).toMatch(/without TLS/);
+  }, 40000);
+});

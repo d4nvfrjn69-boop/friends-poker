@@ -198,7 +198,7 @@ async function expectDistinctRing(page: Page) {
     return {
       hasHi: !!hi,
       neon: neonCard ? ring(parse(getComputedStyle(neonCard, '::after').boxShadow)) : null,
-      hi: hi ? ring(parse(getComputedStyle(hi).boxShadow)) : null,
+      hi: hi ? ring(parse(getComputedStyle(hi.querySelector(':scope > .card-lift') ?? hi).boxShadow)) : null, // #36: the gold ring is painted on the visible face
       neonTag: ring(parse(getComputedStyle(document.querySelector('.tag.neon')!, '::after').boxShadow)),
     };
   });

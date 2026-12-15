@@ -779,7 +779,8 @@ export async function tagClearanceProblems(page: Page, state: string): Promise<s
       return n.length >= 4 && n[2] === 0 ? n[3] : 0; // offset-x offset-y blur spread: only an unblurred spread is a solid ring
     })));
     const ring = (el: Element) => {
-      const own = spread(getComputedStyle(el).boxShadow);
+      const lift = el.matches('.card') ? el.querySelector(':scope > .card-lift') : null; // #36: rings painted on the visible face
+      const own = Math.max(spread(getComputedStyle(el).boxShadow), lift ? spread(getComputedStyle(lift).boxShadow) : 0);
       const a = getComputedStyle(el, '::after');
       const after = a.content && a.content !== 'none' && a.position === 'absolute' ? spread(a.boxShadow) + Math.max(0, -parseFloat(a.top) || 0) : 0;
       return Math.max(own, after);
