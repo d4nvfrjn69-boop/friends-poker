@@ -164,7 +164,10 @@ if (!LOOPBACK.has(HOST) && !(TLS_CERT && TLS_KEY)) {
   console.error('Refusing to listen on ' + HOST + ' without TLS. Set TLS_CERT and TLS_KEY for LAN mode.');
   process.exit(1);
 }
+// Security headers go on every response (static files, SPA routes, /healthz, 400, 404, 405, 500) before any routing, so an error
+// response is protected the same way as a page. writeHead() keeps headers set earlier, unless it names the same header itself.
 const handler = (req: IncomingMessage, res: ServerResponse) => {
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   handleHttp(req, res).catch((e) => {
     console.error(e);
     if (!res.headersSent) res.writeHead(500);
