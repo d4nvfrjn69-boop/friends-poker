@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -17,8 +17,11 @@ const freePort = () => new Promise<number>((res) => { const s = createServer(); 
 async function start(env: Record<string, string>) {
   const port = await freePort();
   const dir = mkdtempSync(join(tmpdir(), 'fp-http-'));
+  // Own static dir, so the test does not depend on whether www/ has been built yet (CI runs unit tests before the build).
+  const web = env.WEB_ROOT ?? join(dir, 'web');
+  if (!env.WEB_ROOT) { mkdirSync(web); writeFileSync(join(web, 'index.html'), '<!doctype html><title>fixture</title>'); }
   const p = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/main.ts'], {
-    env: { ...process.env, PORT: String(port), DB_FILE: join(dir, 'poker.db'), HOST: '127.0.0.1', ...env },
+    env: { ...process.env, PORT: String(port), DB_FILE: join(dir, 'poker.db'), HOST: '127.0.0.1', WEB_ROOT: web, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   procs.push(p);
@@ -64,6 +67,16 @@ describe('server HTTP/WS hardening', () => {
     const csp = String((await rawGet(s.port, '/')).headers['content-security-policy'] ?? '');
     expect(csp).toMatch(/connect-src 'self'(;|$)/);
     expect(csp).not.toMatch(/connect-src[^;]*\b(ws|wss):/);
+    // error responses carry the same CSP: 404 (unknown path) and 500 (SPA route whose index.html is missing)
+    const nf = await rawGet(s.port, '/no-such-file.txt');
+    expect(nf.status).toBe(404);
+    expect(String(nf.headers['content-security-policy'] ?? '')).toMatch(/connect-src 'self'(;|$)/);
+    const empty = mkdtempSync(join(tmpdir(), 'fp-http-empty-'));
+    const e = await start({ WEB_ROOT: empty });
+    expect(e.started, e.log()).toBe(true);
+    const err = await rawGet(e.port, '/');
+    expect(err.status).toBe(500);
+    expect(String(err.headers['content-security-policy'] ?? '')).toMatch(/connect-src 'self'(;|$)/);
   }, 40000);
 
   it('websocket: allowed Host opens, Host outside the allowlist is refused, Origin different from Host is refused', async () => {
