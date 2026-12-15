@@ -8,10 +8,10 @@ import { allInOdds, OddsResult } from './engine/odds.ts';
 import { Store, Currency, TableRow } from './db.ts';
 import { Wallet, WalletError, walletId, seatId } from './wallet.ts';
 import { claimDaily, canClaim, dayKey } from './daily.ts';
-import { parseClientMsg, cleanName, cleanTableName, cleanChat, ClientMsg, ID_ALPHABET } from './validate.ts';
+import { parseClientMsg, cleanName, nameKey, isReservedName, cleanTableName, cleanChat, ClientMsg, ID_ALPHABET } from './validate.ts';
 import { Bucket, KeyedLimiter } from './ratelimit.ts';
 import { buildView } from './view.ts';
-import { deckFor, newServerSeed, commitOf } from './fair.ts';
+import { deckFor, newServerSeed, commitOf, positionCommitments } from './fair.ts';
 import { HandRecord, historyText } from './history.ts';
 import { fairPlayFlags } from './collusion.ts';
 import { Shop, isTipAmount } from './shop.ts';
@@ -254,6 +254,20 @@ export class GameServer {
     };
   }
 
+  /** True if another member of any table this player is a member of has the same folded name. */
+  private nameTakenAtMyTables(pid: string, name: string): boolean {
+    const key = nameKey(name);
+    for (const r of this.rooms.values()) {
+      if (!this.store.member(r.id, pid)) continue;
+      for (const mem of this.store.members(r.id)) {
+        if (mem.player_id === pid) continue;
+        const other = { name: mem.name };
+        if (other && nameKey(other.name) === key) return true;
+      }
+    }
+    return false;
+  }
+
   sendMe(playerId: string) {
     if (!this.store.player(playerId)) return;
     const msg = this.meMsg(playerId);
@@ -301,6 +315,7 @@ export class GameServer {
     if (m.t === 'signup') {
       const name = cleanName(m.name);
       if (!name) return this.err(c, 'badName');
+      if (isReservedName(name)) return this.err(c, 'badName');
       // Anti chip-farming: limit new accounts per network per day.
       if (this.store.signupsFromIpSince(c.ip, this.now() - 86400000) >= this.opts.signupsPerIpPerDay) return this.err(c, 'signupLimit');
       const token = randomBytes(32).toString('base64url');
@@ -328,6 +343,8 @@ export class GameServer {
       case 'rename': {
         const name = cleanName(m.name);
         if (!name) return this.err(c, 'badName');
+        if (isReservedName(name)) return this.err(c, 'badName');
+        if (this.nameTakenAtMyTables(pid, name)) return this.err(c, 'nameTaken');
         this.store.rename(pid, name);
         for (const r of this.rooms.values()) {
           const i = r.table.seatOf(pid);
@@ -1206,7 +1223,7 @@ export class GameServer {
         board: [],
         actions: [],
         pots: [],
-        fairness: { commit, serverSeed: seed, clientSeeds },
+        fairness: { commit, serverSeed: seed, clientSeeds, ...positionCommitments(deck) },
       },
     };
     this.afterChange(room);

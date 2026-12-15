@@ -11,7 +11,7 @@ import { assignPlaces } from '../../server/sitgo.ts';
 import * as sngShared from '../../shared/sitgo.ts';
 import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT } from '../../shared/sitgo.ts';
 import { S } from '../../shared/strings.ts';
-import { verifyHand } from '../../shared/fairness.ts';
+import { verifyShownCards } from '../../shared/fairness.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -232,7 +232,8 @@ describe('SNG-E2 stack; SNG-X1/X2 fairness; SNG-X4 reconnect', () => {
     const other = all.find((c) => c.view.hand?.toAct === c.view.me.seat);
     if (other) other.send({ t: 'act', action: 'fold', hand: other.view.hand.no });
     await until(() => !!all[0].view.lastFair);
-    const res = await verifyHand(globalThis.crypto.subtle, all[0].view.lastFair);
+    const res = await verifyShownCards(globalThis.crypto.subtle, all[0].view.lastFair);
+    expect(all[0].view.lastFair.serverSeed).toBeUndefined();
     expect(res).toMatchObject({ ok: true, problems: [] });
     expect(read('server/game.ts')).toMatch(/deckFor\(seed, room\.id, handNo, clientSeeds\)/);
   });

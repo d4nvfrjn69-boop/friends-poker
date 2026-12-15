@@ -1,3 +1,4 @@
+import { cardName } from '../shared/fairness.ts';
 // Hand history records and the downloadable text log. The stored record keeps every hole
 // card (server only). The text a player downloads includes only their own hole cards and
 // cards shown at showdown, plus the shuffle commit, revealed seed and device seeds.
@@ -19,7 +20,7 @@ export interface HandRecord {
   board: string[];
   actions: { street: string; seat: number; type: string; amount: number; to: number; allIn: boolean; timeout?: boolean }[];
   pots: { amount: number; winners: number[]; handKey: string | null; uncalled: boolean }[];
-  fairness: { commit: string; serverSeed: string; clientSeeds: { seat: number; seed: string }[] };
+  fairness: { commit: string; serverSeed: string; clientSeeds: { seat: number; seed: string }[]; deck?: number[]; salts?: string[]; positionCommits?: string[] };
 }
 
 /** Cards a given viewer may see for a finished hand. */
@@ -27,6 +28,21 @@ export function visibleHoles(r: HandRecord, viewerId: string | null): Record<num
   const out: Record<number, string[]> = {};
   for (const p of r.players) if (p.id === viewerId || r.shown.includes(p.seat)) out[p.seat] = r.holes[p.seat];
   return out;
+}
+
+const BOARD_OFFSETS = [1, 2, 3, 5, 7];
+/** Deck positions of the cards this viewer may see: own + shown hole cards, and the board cards that were dealt. */
+export function shownOpenings(r: HandRecord, viewerId: string | null): { pos: number; card: string; salt: string; commit: string }[] {
+  const f = r.fairness;
+  if (!f.deck || !f.salts || !f.positionCommits) return [];
+  const n = r.dealOrder.length;
+  const pos: number[] = [];
+  r.dealOrder.forEach((seat, i) => {
+    const p = r.players.find((x) => x.seat === seat);
+    if (p && (p.id === viewerId || r.shown.includes(seat))) pos.push(i, i + n);
+  });
+  r.board.forEach((_, i) => pos.push(2 * n + BOARD_OFFSETS[i]));
+  return pos.sort((a, b) => a - b).map((i) => ({ pos: i, card: cardName(f.deck![i]), salt: f.salts![i], commit: f.positionCommits![i] }));
 }
 
 export function historyText(records: HandRecord[], viewerId: string | null): string {
@@ -60,8 +76,9 @@ export function historyText(records: HandRecord[], viewerId: string | null): str
     });
     for (const p of r.players) lines.push(`${p.name}: ${p.end - p.start >= 0 ? '+' : ''}${fmtChips(p.end - p.start)}`);
     lines.push(`Shuffle commit (SHA-256 of seed): ${r.fairness.commit}`);
-    lines.push(`Revealed seed: ${r.fairness.serverSeed}`);
-    lines.push(`Device seeds: ${r.fairness.clientSeeds.map((c) => `seat ${c.seat + 1}=${c.seed}`).join(', ') || 'none'}`);
+    // The seed is never revealed: it would rebuild the whole deck, including folded cards and undealt board cards.
+    lines.push(`Card commitments: ${r.fairness.positionCommits ? 'one per deck position, published before the hand' : 'not recorded for this hand'}`);
+    for (const o of shownOpenings(r, viewerId)) lines.push(`Card proof: position ${o.pos + 1} = ${o.card}, salt ${o.salt}, commitment ${o.commit}`);
     lines.push('');
   }
   return lines.join('\n');

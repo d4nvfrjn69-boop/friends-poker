@@ -172,3 +172,22 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return null;
   }
 }
+
+// Name spoofing guard (red-team 2026-12-14, Medium 2): compare names by a folded key, so lookalike letters,
+// full-width forms, case and spacing cannot copy another player's name.
+const CONFUSABLES: Record<string, string> = {
+  '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j', '\u0455': 's', '\u04bb': 'h', '\u0501': 'd', '\u051b': 'q', '\u051d': 'w',
+  '\u03b1': 'a', '\u03b5': 'e', '\u03bf': 'o', '\u03c1': 'p', '\u03b9': 'i', '\u03ba': 'k', '\u03bd': 'v', '\u03c4': 't', '\u03c5': 'u', '\u03c7': 'x',
+  '\u0131': 'i', '\u0142': 'l', '\u01c0': 'l', '\u0261': 'g',
+  '0': 'o', '1': 'l', '|': 'l', '!': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's',
+};
+export function nameKey(name: string): string {
+  const base = name.normalize('NFKC').toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '');
+  let out = '';
+  for (const ch of base) out += CONFUSABLES[ch] ?? ch;
+  return out.replace(/[^\p{L}\p{N}]+/gu, '');
+}
+const RESERVED_KEYS = new Set(['host', 'system', 'server', 'dealer', 'admin', 'administrator', 'table', 'friends poker', 'friendspoker', 'you', 'bot', 'moderator', 'mod', 'support'].map(nameKey));
+export function isReservedName(name: string): boolean {
+  return RESERVED_KEYS.has(nameKey(name));
+}
