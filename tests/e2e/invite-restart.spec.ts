@@ -1,14 +1,17 @@
 // Invite panel from a LAN-style address, and after a real server restart (Paul's QR r1: must-fix 2, should-fix 1 and 3).
 // Starts its OWN server bound to this computer's non-loopback IPv4 address only (no test hooks, throwaway database), so the
-// page origin is http://<lan-ip>:<port> like a phone on the same Wi-Fi would see it. Stops it and starts it again on the same
+// page origin is https://<lan-ip>:<port>, the LAN mode item 7 requires (TLS with a throwaway self-signed certificate), like a phone on the same Wi-Fi. Stops it and starts it again on the same
 // database: the host has no invite text any more (only hashes are stored) and must still get the panel, a New invite
 // button and a working QR. Also: the invite token leaves the address bar once a request is pending, and an approved member
 // opening an old (replaced) link walks in.
 import { test, expect, type Page } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { request as httpsRequest } from 'node:https';
 import { networkInterfaces } from 'node:os';
 import { createServer } from 'node:net';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable } from './qr.ts';
 import { ignoreRestartConsoleError, type StopWindow } from './restart-window.ts';
@@ -35,19 +38,77 @@ const freePort = () =>
     s.on('error', rej);
   });
 
+
+// Since item 7 a server listening beyond loopback must use TLS. The test makes a throwaway self-signed certificate for this
+// computer's LAN IP in a temp dir (deleted when the test ends); nothing is committed and the server rules are not relaxed.
+function throwawayCert(ip: string): { dir: string; cert: string; key: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-invite-tls-'));
+  const cert = join(dir, 'cert.pem'), key = join(dir, 'key.pem');
+  const o = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', `/CN=${ip}`, '-addext', `subjectAltName=IP:${ip}`, '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  if (o.status !== 0) nodeSelfSigned(ip, cert, key); // no openssl (some CI images): build the certificate with node:crypto
+  return { dir, cert, key };
+}
+
+// Minimal DER writer for a self-signed X.509 v3 certificate (RSA-2048, SHA-256), used only when openssl is missing.
+function nodeSelfSigned(ip: string, certPath: string, keyPath: string) {
+  const tlv = (tag: number, ...parts: Buffer[]) => {
+    const body = Buffer.concat(parts);
+    let len: Buffer;
+    if (body.length < 128) len = Buffer.from([body.length]);
+    else { const b: number[] = []; for (let n = body.length; n > 0; n >>= 8) b.unshift(n & 0xff); len = Buffer.from([0x80 | b.length, ...b]); }
+    return Buffer.concat([Buffer.from([tag]), len, body]);
+  };
+  const oid = (s: string) => {
+    const p = s.split('.').map(Number);
+    const out = [40 * p[0] + p[1]];
+    for (const v of p.slice(2)) { const b = [v & 0x7f]; for (let n = v >> 7; n > 0; n >>= 7) b.unshift((n & 0x7f) | 0x80); out.push(...b); }
+    return tlv(0x06, Buffer.from(out));
+  };
+  const int = (b: Buffer) => tlv(0x02, b[0] & 0x80 ? Buffer.concat([Buffer.from([0]), b]) : b);
+  const utc = (d: Date) => tlv(0x17, Buffer.from(d.toISOString().replace(/[-:T]/g, '').slice(2, 14) + 'Z'));
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const sha256rsa = tlv(0x30, oid('1.2.840.113549.1.1.11'), tlv(0x05));
+  const name = tlv(0x30, tlv(0x31, tlv(0x30, oid('2.5.4.3'), tlv(0x0c, Buffer.from(ip)))));
+  const now = Date.now();
+  const san = tlv(0x30, oid('2.5.29.17'), tlv(0x04, tlv(0x30, tlv(0x87, Buffer.from(ip.split('.').map(Number))))));
+  const tbs = tlv(0x30,
+    tlv(0xa0, int(Buffer.from([2]))),
+    int(Buffer.from([0x5a, 0x1c, 0x3e])),
+    sha256rsa,
+    name,
+    tlv(0x30, utc(new Date(now - 3600e3)), utc(new Date(now + 2 * 86400e3))),
+    name,
+    publicKey.export({ type: 'spki', format: 'der' }) as Buffer,
+    tlv(0xa3, tlv(0x30, san)),
+  );
+  const sig = sign('sha256', tbs, privateKey);
+  const der = tlv(0x30, tbs, sha256rsa, tlv(0x03, Buffer.from([0]), sig));
+  const pem = (label: string, b: Buffer) => `-----BEGIN ${label}-----\n${b.toString('base64').replace(/(.{64})/g, '$1\n').replace(/\n$/, '')}\n-----END ${label}-----\n`;
+  writeFileSync(certPath, pem('CERTIFICATE', der));
+  writeFileSync(keyPath, privateKey.export({ type: 'pkcs8', format: 'pem' }) as string);
+}
+
+// Health check of our own test server, whose certificate is self-signed (only this request skips verification).
+const healthOk = (host: string, port: number) =>
+  new Promise<boolean>((res) => {
+    const r = httpsRequest({ host, port, path: '/healthz', rejectUnauthorized: false, timeout: 5000 }, (x) => { x.resume(); res(x.statusCode === 200); });
+    r.on('error', () => res(false));
+    r.on('timeout', () => { r.destroy(); res(false); });
+    r.end();
+  });
+
 class Srv {
   proc: ChildProcess | null = null;
-  constructor(public host: string, public port: number, public db: string) {}
+  constructor(public host: string, public port: number, public db: string, public tls: { cert: string; key: string }) {}
   async start() {
     this.proc = spawn(process.execPath, ['node_modules/.bin/tsx', 'server/main.ts'], {
-      env: { ...process.env, HOST: this.host, PORT: String(this.port), DB_FILE: this.db, POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', POKER_TEST_HOOKS: '' },
+      env: { ...process.env, HOST: this.host, PORT: String(this.port), DB_FILE: this.db, TLS_CERT: this.tls.cert, TLS_KEY: this.tls.key, ALLOWED_HOSTS: this.host, POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', POKER_TEST_HOOKS: '' },
       stdio: 'ignore',
     });
     const end = performance.now() + 30_000;
     for (;;) {
       try {
-        const r = await fetch(`http://${this.host}:${this.port}/healthz`);
-        if (r.ok) return;
+        if (await healthOk(this.host, this.port)) return;
       } catch {}
       if (performance.now() > end) throw new Error('own server did not start');
       await new Promise((r) => setTimeout(r, 150));
@@ -80,8 +141,9 @@ test('invite panel from a LAN address, after a server restart, token out of the 
   test.skip(!ip, 'no non-loopback IPv4 address on this computer');
   mkdirSync('data', { recursive: true });
   const db = `data/e2e-restart-${Date.now()}.db`;
-  const srv = new Srv(ip!, await freePort(), db);
-  const origin = `http://${srv.host}:${srv.port}`;
+  const tls = throwawayCert(ip!);
+  const srv = new Srv(ip!, await freePort(), db, tls);
+  const origin = `https://${srv.host}:${srv.port}`;
   const errors: string[] = [];
   const bad: string[] = [];
   let HPAGE: Page | null = null;
@@ -102,7 +164,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
   };
   await srv.start();
   try {
-    const hostCtx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1 });
+    const hostCtx = await browser.newContext({ viewport: IPAD, deviceScaleFactor: 1, ignoreHTTPSErrors: true });
     const H = await hostCtx.newPage();
     watch(H);
     await H.goto(origin + '/');
@@ -127,7 +189,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await H.setViewportSize(IPAD);
 
     // 2) a guest uses the link: pending -> the token is gone from the address bar
-    const gCtx = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 1 });
+    const gCtx = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 1, ignoreHTTPSErrors: true });
     const G = await gCtx.newPage();
     watch(G);
     await G.goto(link1);
@@ -156,7 +218,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     await expect(G.getByTestId('table-name')).toBeVisible();
     expect(new URL(G.url()).pathname, 'member with an old link lands on the table, token removed').toMatch(/^\/t\/[A-Z2-9]{16}$/);
     // a stranger with the same old link is refused
-    const sCtx = await browser.newContext({ viewport: PHONE });
+    const sCtx = await browser.newContext({ viewport: PHONE, ignoreHTTPSErrors: true });
     const St = await sCtx.newPage();
     watch(St);
     await St.goto(link1);
@@ -207,7 +269,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     }
 
     // 6) the new link works for a new guest after the restart
-    const g2 = await browser.newContext({ viewport: PHONE });
+    const g2 = await browser.newContext({ viewport: PHONE, ignoreHTTPSErrors: true });
     const G2 = await g2.newPage();
     watch(G2);
     await G2.goto(link3);
@@ -224,6 +286,7 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     expect(bad.filter((b) => !EXPECTED_4XX.includes(b)), 'unexpected HTTP >= 400 (status and exact path)').toEqual([]);
   } finally {
     await srv.stop();
+    rmSync(tls.dir, { recursive: true, force: true });
     for (const f of [db, db + '-wal', db + '-shm']) rmSync(f, { force: true });
   }
 });
