@@ -796,3 +796,15 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Big stacks: a compact tag whose name is still cut after widening stacks its chips line under the name (text stays 11/12 px). */
 .table-screen.compact .seat > .tag.tag-stacked { height: auto; padding: 1px 2px; }
 .table-screen.compact .seat > .tag.tag-stacked .tag-text { flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+
+/* Checklist #36: every dealt card (community + hole cards, face up or face down) reads as levitating above the felt for the
+   whole hand: a soft cyan projection beam under it, and a shadow on the felt that breathes (wider and softer as the card
+   rises, tighter as it settles) while the beam glow pulses. The card box itself does not move: the layout gaps around cards
+   are about 1 px (pot to board, hole cards to faces), so moving the box up made 281 sweep overlaps. Empty slots stay flat. */
+.card:not(.slot)::before { content: ''; position: absolute; left: 12%; right: 12%; top: calc(100% + 1px); height: 9px; pointer-events: none; z-index: -1;
+  background: radial-gradient(ellipse at 50% 0%, rgba(58, 209, 255, .55) 0%, rgba(58, 209, 255, .22) 45%, rgba(58, 209, 255, 0) 75%);
+  animation: card-beam 3.2s ease-in-out infinite; }
+.card.sm:not(.slot)::before { height: 6px; }
+@keyframes card-beam { 0%, 100% { opacity: .65; transform: scaleX(.9) scaleY(.8); } 50% { opacity: 1; transform: scaleX(1.08) scaleY(1.15); } }
+/* Reduced motion: beam steady, no pulse. */
+@media (prefers-reduced-motion: reduce) { .card:not(.slot)::before { animation: none; opacity: .85; } }
