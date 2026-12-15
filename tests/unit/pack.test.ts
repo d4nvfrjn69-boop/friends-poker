@@ -9,13 +9,18 @@ describe('release pack check', () => {
   // PACK-1 builds the pack with tools/pack.sh, which runs `git archive`, so it only works in a git checkout.
   // In an unpacked release tarball (no .git) it is skipped, not failed.
   const inGit = existsSync('.git');
+  // tools/pack.sh now runs tools/check-www-fresh.sh, which fails when www/ is missing or stale. A fresh checkout (CI)
+  // has no www/ because unit tests run before the Build step, so build the client here, as the release flow does before packing.
+  const buildClient = () => { if (inGit) execFileSync('npx', ['vite', 'build'], { stdio: 'ignore' }); };
   it.skipIf(!inGit)('PACK-1: the real pack (git HEAD) passes the check', () => {
+    buildClient();
     const out = join(mkdtempSync(join(tmpdir(), 'pack-')), 'p.tgz');
     const r = spawnSync('bash', ['tools/pack.sh', out], { encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('PACK CHECK PASS');
   });
   it.skipIf(!inGit)('PACK-3 (Paul r1 S3): release CHANGES.md / THIRD-PARTY.md come from the packed copies; a stale docs copy fails the pack', () => {
+    buildClient();
     const d = mkdtempSync(join(tmpdir(), 'packdocs-'));
     const out = join(d, 'p.tgz');
     const docs = join(d, 'docs');
@@ -45,5 +50,25 @@ describe('release pack check', () => {
     expect(r.stderr).toContain('_raw');
     expect(r.stderr).toContain('__pycache__');
     expect(r.stderr).toContain('art not in manifest');
+  });
+});
+
+describe('www freshness check used by tools/pack.sh', () => {
+  const inGit = existsSync('.git');
+  it.skipIf(!inGit)('fails loudly when www/ is missing, and passes after a fresh build', () => {
+    const bak = join(mkdtempSync(join(tmpdir(), 'wwwbak-')), 'www');
+    const had = existsSync('www');
+    if (had) execFileSync('mv', ['www', bak]);
+    try {
+      const r = spawnSync('bash', ['tools/check-www-fresh.sh'], { encoding: 'utf8' });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('WWW STALE');
+    } finally {
+      if (had) execFileSync('mv', [bak, 'www']);
+    }
+    execFileSync('npx', ['vite', 'build'], { stdio: 'ignore' });
+    const ok = spawnSync('bash', ['tools/check-www-fresh.sh'], { encoding: 'utf8' });
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain('WWW FRESH');
   });
 });
