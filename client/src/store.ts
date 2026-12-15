@@ -33,6 +33,7 @@ export interface ChatItem {
   name: string;
   text: string;
   ts: number;
+  host?: boolean;
 }
 
 export interface Emote {

@@ -824,3 +824,6 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 :root[data-style='sticker-comic'] .table-screen.portrait { background: radial-gradient(circle, rgba(255,230,90,.55) 0 2.2%, transparent 2.6%) 0 0 / 46px 46px, #ff5c8a; }
 :root[data-style='bubble-bounce'] .table-screen.portrait { background: radial-gradient(circle, rgba(255,255,255,.30) 0 3%, transparent 3.4%) 0 0 / 70px 70px, radial-gradient(circle, rgba(255,190,230,.45) 0 4%, transparent 4.4%) 35px 35px / 70px 70px, #9678e6; }
 :root[data-style='toon-ink'] .table-screen.portrait { background: repeating-linear-gradient(45deg, rgba(230,70,70,.16) 0 6px, transparent 6px 30px), #3c4050; }
+/* #40: host badge and short player id beside a chat name, so a name alone cannot pass for the host. */
+.chat-host { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 6px; background: var(--gold, #ffcf5a); color: #1a1024; }
+.chat-id { font-size: 11px; opacity: .65; }

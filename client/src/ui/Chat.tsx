@@ -27,6 +27,8 @@ export function ChatPanel({ t, onClose }: { t: any; onClose: () => void }) {
           <div class="chat-item" key={c.id}>
             <button class="chat-name" onClick={() => setMenuFor(menuFor === c.id ? null : c.id)}>
               {c.name}
+              {c.host && <span class="chat-host" data-testid="chat-host"> {S.host}</span>}
+              <span class="chat-id"> #{c.playerId.slice(0, 4)}</span>
             </button>
             <span class="chat-text">{c.text}</span>
             {menuFor === c.id && c.playerId !== st.me?.id && (

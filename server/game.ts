@@ -134,6 +134,7 @@ export class GameServer {
   private helloLimiter: KeyedLimiter;
   private inviteLimiter: KeyedLimiter;
   private chatLimiter: KeyedLimiter;
+  private renameLimiter: KeyedLimiter; // #40: one rename per player per 10 minutes
   private emoteLimiter: KeyedLimiter;
   private createLimiter: KeyedLimiter;
   private blockCache = new Map<string, Set<string>>();
@@ -161,6 +162,7 @@ export class GameServer {
     this.helloLimiter = new KeyedLimiter(30, 0.5, this.now);
     this.inviteLimiter = new KeyedLimiter(20, 20 / 600, this.now);
     this.chatLimiter = new KeyedLimiter(5, 0.5, this.now);
+    this.renameLimiter = new KeyedLimiter(1, 1 / 600, this.now);
     this.emoteLimiter = new KeyedLimiter(3, 0.5, this.now);
     this.createLimiter = new KeyedLimiter(10, 10 / 600, this.now);
     this.recoverSitGos();
@@ -345,6 +347,7 @@ export class GameServer {
         if (!name) return this.err(c, 'badName');
         if (isReservedName(name)) return this.err(c, 'badName');
         if (this.nameTakenAtMyTables(pid, name)) return this.err(c, 'nameTaken');
+        if (name !== me.name && !this.renameLimiter.take(pid)) return this.err(c, 'renameLimit');
         this.store.rename(pid, name);
         for (const r of this.rooms.values()) {
           const i = r.table.seatOf(pid);
@@ -561,7 +564,7 @@ export class GameServer {
         const text = maskBadWords(raw);
         const ts = this.now();
         const id = this.store.addChat(room.id, pid, me.name, text, ts);
-        const item = { id, playerId: pid, name: me.name, text, ts };
+        const item = { id, playerId: pid, name: me.name, text, ts, host: pid === room.hostId };
         for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'chat', item });
         return;
       }
@@ -1055,7 +1058,7 @@ export class GameServer {
     const blocked = c.playerId ? this.blocks(c.playerId) : new Set<string>();
     c.send({
       t: 'chatHistory',
-      items: this.store.recentChat(room.id).filter((r) => !blocked.has(r.player_id)).map((r) => ({ id: r.id, playerId: r.player_id, name: r.name, text: r.text, ts: r.ts })),
+      items: this.store.recentChat(room.id).filter((r) => !blocked.has(r.player_id)).map((r) => ({ id: r.id, playerId: r.player_id, name: r.name, text: r.text, ts: r.ts, host: r.player_id === room.hostId })),
     });
   }
 

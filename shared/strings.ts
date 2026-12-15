@@ -136,7 +136,7 @@ export const S = {
   streets: { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River', showdown: 'Showdown', complete: 'Hand over' } as Record<string, string>,
 
   // fairness
-  fairTitle: 'Checkable shuffle',
+  fairTitle: 'Check the cards',
   fairExplain:
     'Before each hand the server shows a fingerprint (hash) of its secret seed. Every device at the table adds its own random seed. Before the hand the server also commits to each card position separately. After the hand it opens only the cards that were shown, and your browser checks each one against its commitment. The seed itself is never revealed, so folded cards stay hidden.',
   fairNextCommit: 'Next hand fingerprint',
@@ -382,6 +382,7 @@ export const S = {
   errors: {
     badRequest: 'That did not work. Please try again.',
     slowDown: 'Slow down a little.',
+    renameLimit: 'You can change your nickname once every 10 minutes.',
     badSession: 'Your session expired. Pick a nickname again.',
     badName: 'Nickname must be 2–16 letters or numbers, and polite.',
     nameTaken: 'That nickname is already used by another player at your table. Pick a different one.',
