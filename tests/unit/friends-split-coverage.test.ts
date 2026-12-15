@@ -19,6 +19,11 @@ const REWRITES: Record<string, string> = {
   // revealed, so the old note "folded cards can be worked out too" is no longer true. The check now asserts the new note.
   [`await expect(H.getByTestId('verify')).toContainText('folded cards can be worked out too');`]:
     `await expect(H.getByTestId('verify')).toContainText('does not prove the shuffle itself was fair');`,
+  // deliberate rewrite (Dec 15, listed in FRIENDS-SPLIT-COVERAGE.md item 9): old line 64 swallowed every click failure and gave
+  // up after 2500 ms (gate 49588299148 job 3). Commit 39376f2 replaced the local tap with tapAction in friends-kit.ts: normal
+  // 15 s action limit, click errors not swallowed, on a timeout the real state is checked without clicking again. It counts as
+  // covered only while actRound uses tapAction AND tapAction still has its replacement body (checked below).
+  [`return el.click({ timeout: 2500 }).then(() => true, () => false);`]: `const tap = tapAction;`,
 };
 const norm = (l: string) =>
   l.trim().replace(/\bC!/g, 'C').replace(/^export const post/, 'const post').replace(" (pages are held on the all-in view)'", "'");
@@ -38,6 +43,17 @@ describe('friends split coverage', () => {
       .filter((x) => PAT.test(x.t) && !x.t.startsWith('//') && !(now.has(x.t) || (x.t in REWRITES && now.has(REWRITES[x.t]))))
       .map((x) => `old line ${x.n}: ${x.t}`);
     expect(missing).toEqual([]);
+    // replacement for old line 64 must still be the new tapAction (fails closed if it is changed back or weakened)
+    const kit = readFileSync(join(E2E, 'friends-kit.ts'), 'utf8');
+    for (const line of [
+      'export async function tapAction(p: Page, id: string): Promise<boolean> {',
+      '    await el.click();',
+      '      if (landed(id, before, await actionState(p))) return true;',
+      '    throw new Error(`tap ${id}: click failed and the action did not land',
+    ]) expect(kit, `tapAction replacement line missing: ${line}`).toContain(line);
+    expect(kit).not.toContain('click({ timeout: 2500 })');
+    expect(existsSync(join(E2E, 'tap-negative.spec.ts')), 'tap-negative spec').toBe(true);
+    expect(readFileSync(join(E2E, 'tap-negative.spec.ts'), 'utf8')).toContain('tap call: click failed and the action did not land');
   });
   it('the old test is not run (testIgnore) and the map is in the repo', () => {
     expect(readFileSync(join(E2E, '..', '..', 'playwright.config.ts'), 'utf8')).toContain("testIgnore: '**/superseded/**'");
