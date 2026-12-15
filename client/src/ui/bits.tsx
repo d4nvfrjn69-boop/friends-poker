@@ -8,7 +8,7 @@ const SUIT_NAME: Record<string, string> = { c: 'clubs', d: 'diamonds', h: 'heart
 const RANK_NAME: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
 
 export function Card({ c, size = 'md', delay = 0, hi = false, dim = false, neon = false }: { c: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; delay?: number; hi?: boolean; dim?: boolean; neon?: boolean }) {
-  if (!c) return <div class={`card back ${size}`} style={{ animationDelay: `${delay}ms` }} aria-label="card face down" />;
+  if (!c) return <div class={`card back ${size}`} style={{ animationDelay: `${delay}ms` }} aria-label="card face down"><span class="card-shadow" aria-hidden="true" /><span class="card-lift" /></div>;
   const faceArt = art('card_' + c);
   const r = c[0];
   const s = c[1];
@@ -18,10 +18,13 @@ export function Card({ c, size = 'md', delay = 0, hi = false, dim = false, neon 
   // image is hidden and the drawn face is shown, because the art would print its rank under 13 px there (app.css).
   return (
     <div class={`card face ${faceArt ? 'img' : ''} ${size} ${red ? 'red' : 'black'}${hi ? ' hi' : ''}${dim ? ' dim' : ''}${neon ? ' neon' : ''}`} style={{ animationDelay: `${delay}ms` }} aria-label={faceArt ? c : `${rank} of ${SUIT_NAME[s]}`} data-card={c}>
+      <span class="card-shadow" aria-hidden="true" />
+      <span class="card-lift">
       {faceArt && <img src={faceArt} alt="" draggable={false} />}
       <span class="cr">{rank}</span>
       <span class="cs">{SUIT[s]}</span>
       <span class="cbig">{SUIT[s]}</span>
+      </span>
     </div>
   );
 }

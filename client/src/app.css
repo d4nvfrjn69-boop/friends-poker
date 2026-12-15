@@ -550,15 +550,15 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.compact .seat > .seat-cards { grid-area: cards; margin: 0 0 0 3px; min-height: 0; gap: 0; }
 .table-screen.compact .seat > .seat-cards .card { width: 22px; height: 31px; border-radius: 4px; font-size: 8.2px; }
 /* Image cards carry the app-drawn rank and suits too; hidden unless the rules below show them. */
-.card.face.img > .cr, .card.face.img > .cs, .card.face.img > .cbig { display: none; }
+.card.face.img .cr, .card.face.img .cs, .card.face.img .cbig { display: none; }
 /* All phone (portrait) other-player seat cards: 34x48 px for 2-5 players, 22x31 px compact for 6-9. The approved image art
    prints its corner rank at 48 x 0.257 = 12.3 px (31 x 0.257 = 8.0 px), under the 13 px minimum, so the app-drawn white card
    is shown instead (its .cr rank is 13 px x 1.6 = 20.8 px, compact 8.2 px x 1.6 = 13.1 px). */
-.table-screen.portrait .seat > .seat-cards .card.face.img > img { display: none; }
+.table-screen.portrait .seat > .seat-cards .card.face.img img { display: none; }
 .table-screen.portrait .seat > .seat-cards .card.face.img { background: var(--card-face); box-shadow: 0 6px 14px rgba(0,0,0,.45); }
-.table-screen.portrait .seat > .seat-cards .card.face.img > .cr,
-.table-screen.portrait .seat > .seat-cards .card.face.img > .cs,
-.table-screen.portrait .seat > .seat-cards .card.face.img > .cbig { display: block; }
+.table-screen.portrait .seat > .seat-cards .card.face.img .cr,
+.table-screen.portrait .seat > .seat-cards .card.face.img .cs,
+.table-screen.portrait .seat > .seat-cards .card.face.img .cbig { display: block; }
 .table-screen.compact .seat > .seat-cards .card + .card { margin-left: -6px; }
 .table-screen.compact .seat > .tag { grid-area: tag; width: 100px; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 5px; height: 16px; border-radius: 8px; gap: 0; }
 .table-screen.compact .seat > .tag .ava { display: none; }
@@ -797,14 +797,25 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.compact .seat > .tag.tag-stacked { height: auto; padding: 1px 2px; }
 .table-screen.compact .seat > .tag.tag-stacked .tag-text { flex-direction: column; align-items: center; justify-content: center; gap: 0; }
 
-/* Checklist #36: every dealt card (community + hole cards, face up or face down) reads as levitating above the felt for the
-   whole hand: a soft cyan projection beam under it, and a shadow on the felt that breathes (wider and softer as the card
-   rises, tighter as it settles) while the beam glow pulses. The card box itself does not move: the layout gaps around cards
-   are about 1 px (pot to board, hole cards to faces), so moving the box up made 281 sweep overlaps. Empty slots stay flat. */
-.card:not(.slot)::before { content: ''; position: absolute; left: 12%; right: 12%; top: calc(100% + 1px); height: 9px; pointer-events: none; z-index: -1;
-  background: radial-gradient(ellipse at 50% 0%, rgba(58, 209, 255, .55) 0%, rgba(58, 209, 255, .22) 45%, rgba(58, 209, 255, 0) 75%);
-  animation: card-beam 3.2s ease-in-out infinite; }
+/* Checklist #36: real levitation without growing the footprint. The .card element is the slot (original size). The visible
+   face .card-lift is 3 px shorter, sits on the slot floor and bobs 0-3 px up inside the slot. A contact shadow on the slot
+   floor shrinks and fades as the card rises; the cyan beam stays under the slot. Reduced motion: face held still at 1.5 px. */
+.card:not(.slot) { background: none; box-shadow: none; filter: none; }
+.card:not(.slot) > .card-lift { position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% - 3px); border-radius: inherit;
+  animation: card-bob 3.2s ease-in-out infinite; }
+.card.face > .card-lift { background: var(--card-face); box-shadow: 0 4px 10px rgba(0,0,0,.4); }
+.card.back > .card-lift { background: var(--cardback-image) center / contain no-repeat, transparent; filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+.card.face.img > .card-lift { background: none; box-shadow: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+.table-screen.portrait .seat > .seat-cards .card.face.img > .card-lift { background: var(--card-face); box-shadow: 0 4px 10px rgba(0,0,0,.4); filter: none; }
+.card.hi > .card-lift { box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
+@keyframes card-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+.card:not(.slot) > .card-shadow { position: absolute; left: 10%; right: 10%; bottom: -2px; height: 5px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 72%); animation: card-contact 3.2s ease-in-out infinite; }
+@keyframes card-contact { 0%, 100% { opacity: .9; transform: scaleX(1); } 50% { opacity: .35; transform: scaleX(.72); } }
+.card:not(.slot)::before { content: ''; position: absolute; left: 12%; right: 12%; top: calc(100% + 2px); height: 9px; pointer-events: none; z-index: -1;
+  background: radial-gradient(ellipse at 50% 0%, rgba(58, 209, 255, .55) 0%, rgba(58, 209, 255, .22) 45%, rgba(58, 209, 255, 0) 75%); }
 .card.sm:not(.slot)::before { height: 6px; }
-@keyframes card-beam { 0%, 100% { opacity: .65; transform: scaleX(.9) scaleY(.8); } 50% { opacity: 1; transform: scaleX(1.08) scaleY(1.15); } }
-/* Reduced motion: beam steady, no pulse. */
-@media (prefers-reduced-motion: reduce) { .card:not(.slot)::before { animation: none; opacity: .85; } }
+@media (prefers-reduced-motion: reduce) {
+  .card:not(.slot) > .card-lift { animation: none; translate: 0 -1.5px; }
+  .card:not(.slot) > .card-shadow { animation: none; opacity: .6; transform: scaleX(.86); }
+}

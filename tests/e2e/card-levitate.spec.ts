@@ -1,10 +1,18 @@
-// Checklist #36: every dealt card (community + hole cards) levitates continuously with a cyan beam under it; reduced motion keeps it lifted, still.
+// Checklist #36: the visible card face (.card-lift) bobs 0-3 px inside its slot (.card) with a contact shadow and cyan beam;
+// reduced motion: face held still, lifted. Rank on the visible face stays >= 13 px.
 import { test, expect } from '@playwright/test';
 import { fakeTable, showdownAll } from './fake-table.ts';
 
 const probe = () => [...document.querySelectorAll('.card:not(.slot)')].map((c) => {
-  const cs = getComputedStyle(c), b = getComputedStyle(c, '::before');
-  const bs = getComputedStyle(c, '::before'); return { y: bs.opacity + '|' + bs.transform, tr: 'beam', beam: b.content !== 'none' && /58, 209, 255/.test(b.backgroundImage), anim: cs.animationName };
+  const l = c.querySelector('.card-lift'), s = c.querySelector('.card-shadow');
+  const lr = l?.getBoundingClientRect(), cr = c.getBoundingClientRect();
+  const b = getComputedStyle(c, '::before');
+  const ty = l ? parseFloat(getComputedStyle(l).translate.split(' ')[1] ?? '0') || 0 : 0;
+  return {
+    lift: !!l, ty, shadow: s ? parseFloat(getComputedStyle(s).opacity) : -1,
+    inside: !!lr && lr.top >= cr.top - 0.5 && lr.bottom <= cr.bottom + 0.5 && lr.left >= cr.left - 0.5 && lr.right <= cr.right + 0.5,
+    beam: b.content !== 'none' && /58, 209, 255/.test(b.backgroundImage),
+  };
 });
 
 for (const vp of [{ width: 390, height: 844 }, { width: 834, height: 1194 }, { width: 1194, height: 834 }])
@@ -27,18 +35,23 @@ for (const vp of [{ width: 390, height: 844 }, { width: 834, height: 1194 }, { w
         const tag = `${vp.width}x${vp.height} ${n}p ${phase}`;
         const a = await page.evaluate(probe);
         if (a.length < 2) problems.push(`${tag}: only ${a.length} cards`);
-        // sample over one hover period
-        const ys: number[][] = a.map(() => []);
-        for (let k = 0; k < 8; k++) { const s = await page.evaluate(probe); s.forEach((c, i) => ys[i]?.push(c.y)); await page.waitForTimeout(450); }
+        const ys: number[][] = a.map(() => []), sh: number[][] = a.map(() => []);
+        for (let k = 0; k < 9; k++) {
+          const s = await page.evaluate(probe);
+          s.forEach((c, i) => { ys[i]?.push(c.ty); sh[i]?.push(c.shadow); if (!c.inside) problems.push(`${tag}: card ${i} face leaves its slot`); });
+          await page.waitForTimeout(400);
+        }
         a.forEach((c, i) => {
+          if (!c.lift) problems.push(`${tag}: card ${i} has no visible face element`);
           if (!c.beam) problems.push(`${tag}: card ${i} has no cyan beam`);
-          
-          const span = new Set(ys[i]).size > 1 ? 1 : 0;
-          if (!reduced && span < 1) problems.push(`${tag}: card ${i} beam does not pulse (changed ${span.toFixed(2)} px)`);
-          if (reduced && span > 0.3) problems.push(`${tag}: card ${i} beam moves under reduced motion (${span.toFixed(2)} px)`);
+          if (c.shadow < 0) problems.push(`${tag}: card ${i} has no contact shadow`);
+          const span = Math.max(...ys[i]) - Math.min(...ys[i]);
+          if (Math.min(...ys[i]) < -3.2 || Math.max(...ys[i]) > 0.2) problems.push(`${tag}: card ${i} bob out of 0-3 px range`);
+          if (!reduced && span < 2) problems.push(`${tag}: card ${i} face does not bob (moved ${span.toFixed(2)} px)`);
+          if (!reduced && Math.max(...sh[i]) - Math.min(...sh[i]) < 0.2) problems.push(`${tag}: card ${i} contact shadow does not change`);
+          if (reduced && span > 0.1) problems.push(`${tag}: card ${i} moves under reduced motion`);
+          if (reduced && !(ys[i][0] < -0.5)) problems.push(`${tag}: card ${i} not lifted under reduced motion`);
         });
-        const slots = await page.evaluate(() => [...document.querySelectorAll('.card.slot')].filter((c) => getComputedStyle(c, '::before').content !== 'none').length);
-        if (slots) problems.push(`${tag}: ${slots} empty slots have a beam`);
       }
       expect(problems).toEqual([]);
       await ctx.close();

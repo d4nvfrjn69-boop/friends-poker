@@ -41,7 +41,14 @@ async function collect(page: Page): Promise<Box[]> {
         if (!visible(el)) return;
         if (name === 'opp-hole-cards' && el.children.length === 0) return;
         if (name === 'my-hole-cards' && el.children.length === 0) return;
+        // #36: a card is measured by its visible, moving face (.card-lift), not the outer slot; a hole-card row by the union of its faces
         let r = el.getBoundingClientRect();
+        const lift = el.matches('.card') ? el.querySelector(':scope > .card-lift') : null;
+        if (lift) r = lift.getBoundingClientRect();
+        if ((name === 'opp-hole-cards' || name === 'my-hole-cards') && el.querySelector(':scope > .card > .card-lift')) {
+          const fs = [...el.querySelectorAll(':scope > .card > .card-lift')].map((f) => f.getBoundingClientRect());
+          r = { left: Math.min(...fs.map((f) => f.left)), top: Math.min(...fs.map((f) => f.top)), right: Math.max(...fs.map((f) => f.right)), bottom: Math.max(...fs.map((f) => f.bottom)) } as DOMRect;
+        }
         let x = r.left, y = r.top, rr = r.right, bb = r.bottom;
         // Badges that stick out of a tag (dealer button, odds, status) are checked as their own boxes, not merged
         // into one big rectangle with the tag (a merged rectangle has empty corners that cause false overlaps).
@@ -129,7 +136,7 @@ async function cardRanks(page: Page): Promise<CardRank[]> {
         return {
           card: el.getAttribute('data-card') ?? '?',
           image,
-          cardHeight: (el as HTMLElement).offsetHeight,
+          cardHeight: ((el.querySelector(':scope > .card-lift > img') as HTMLElement | null) ?? (el as HTMLElement)).getBoundingClientRect().height,
           rankFontPx: rank ? parseFloat(getComputedStyle(rank).fontSize) : 0,
         };
       }),
@@ -283,7 +290,9 @@ export async function checkShowdownBadges(page: Page, state: string) {
     const add = (name: string, sel: string) =>
       document.querySelectorAll(sel).forEach((el, i) => {
         if (!vis(el)) return;
-        const q = el.getBoundingClientRect();
+        let q = el.getBoundingClientRect();
+        const rowFaces = el.matches('.seat-cards') ? [...el.querySelectorAll(':scope > .card > .card-lift')].map((f) => f.getBoundingClientRect()) : []; // #36 visible faces
+        if (rowFaces.length) q = { left: Math.min(...rowFaces.map((f) => f.left)), top: Math.min(...rowFaces.map((f) => f.top)), right: Math.max(...rowFaces.map((f) => f.right)), bottom: Math.max(...rowFaces.map((f) => f.bottom)) } as DOMRect;
         const seat = el.closest('.seat');
         const side = seat ? (seat.classList.contains('side-right') ? ' side-right' : seat.classList.contains('side-left') ? ' side-left' : '') : ' hero';
         out.push({ name: `${name}[${i}]${side}${name === 'opp-won-pill' ? ' "' + (el.textContent ?? '').trim() + '"' : ''}`, x: q.left, y: q.top, r: q.right, b: q.bottom });
@@ -402,7 +411,10 @@ async function collectCrowded(page: Page): Promise<CBox[]> {
       return el.closest('.hero, .hero-tag') ? 'hero' : '';
     };
     const add = (kind: string, el: Element, i: number, opt: { grow?: number; circle?: boolean; seat?: string; label?: string } = {}) => {
-      const q = el.getBoundingClientRect();
+      const faceEl = (el.matches('.card') && el.querySelector(':scope > .card-lift')) || el; // #36: visible moving card face, not the slot
+      let q = faceEl.getBoundingClientRect();
+      const rowFaces = el.matches('.seat-cards, .hero-cards') ? [...el.querySelectorAll(':scope > .card > .card-lift')].map((f) => f.getBoundingClientRect()) : [];
+      if (rowFaces.length) q = { left: Math.min(...rowFaces.map((f) => f.left)), top: Math.min(...rowFaces.map((f) => f.top)), right: Math.max(...rowFaces.map((f) => f.right)), bottom: Math.max(...rowFaces.map((f) => f.bottom)) } as DOMRect;
       const g = opt.grow ?? 0;
       const label = opt.label ?? (el.getAttribute('data-testid') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24);
       out.push({ name: `${kind}[${i}]${label ? ' "' + label + '"' : ''}`, kind, seat: opt.seat ?? seatOf(el), x: q.left - g, y: q.top - g, r: q.right + g, b: q.bottom + g, circle: opt.circle });
@@ -772,7 +784,7 @@ export async function tagClearanceProblems(page: Page, state: string): Promise<s
       const after = a.content && a.content !== 'none' && a.position === 'absolute' ? spread(a.boxShadow) + Math.max(0, -parseFloat(a.top) || 0) : 0;
       return Math.max(own, after);
     };
-    const box = (el: Element, grow = 0) => { const r = el.getBoundingClientRect(); return { x: r.left - grow, y: r.top - grow, r: r.right + grow, b: r.bottom + grow }; };
+    const box = (el: Element, grow = 0) => { const r = ((el.matches('.card') && el.querySelector(':scope > .card-lift')) || el).getBoundingClientRect(); return { x: r.left - grow, y: r.top - grow, r: r.right + grow, b: r.bottom + grow }; };
     const faces = [...document.querySelectorAll('.seat .bust')].filter(vis).map((el) => {
       const r = el.getBoundingClientRect();
       return { who: who(el), x: r.left + r.width * 0.2, r: r.right - r.width * 0.2, y: r.top, b: r.top + r.height * (faceBottom as number) };
@@ -805,7 +817,7 @@ export async function heroHeadProblems(page: Page, state: string): Promise<strin
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;
     let px: Uint8ClampedArray;
     try { g.drawImage(img, 0, 0, W, H); px = g.getImageData(0, 0, W, H).data; } catch { return { err: 'hero figure pixels cannot be read' }; }
-    const cards = [...document.querySelectorAll('.card')].filter((e) => { const b = e.getBoundingClientRect(); const cs = getComputedStyle(e); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05; }).map((e) => e.getBoundingClientRect());
+    const cards = [...document.querySelectorAll('.card')].filter((e) => { const b = e.getBoundingClientRect(); const cs = getComputedStyle(e); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05; }).map((e) => ((e.querySelector(':scope > .card-lift')) || e).getBoundingClientRect());
     let ht = 0, hcov = 0, at = 0, acov = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (px[(y * W + x) * 4 + 3] < 40) continue;
@@ -849,7 +861,7 @@ export async function bannerSeatProblems(page: Page, state: string): Promise<str
       ...[...document.querySelectorAll('.tag-status')].map((el) => ['status badge', el] as [string, Element]),
       ...[...document.querySelectorAll('.seat:not(.empty) .seat-cards .card, .hero-cards .card')].map((el) => ['card ' + (el.getAttribute('data-card') ?? ''), el] as [string, Element]),
     ];
-    for (const [kind, el] of boxes) if (vis(el) && hit(el.getBoundingClientRect())) out.push(`${tag}: result banner "${text}" overlaps the ${kind} of ${who(el)}`);
+    for (const [kind, el] of boxes) if (vis(el) && hit(((el.matches('.card') && el.querySelector(':scope > .card-lift')) || el).getBoundingClientRect())) out.push(`${tag}: result banner "${text}" overlaps the ${kind} of ${who(el)}`);
     for (const el of [...document.querySelectorAll('.seat:not(.empty) .bust img, img.hero-back')] as HTMLImageElement[]) {
       if (!vis(el)) continue;
       const q = el.getBoundingClientRect();
@@ -889,6 +901,7 @@ export async function checklistProblems(page: Page, tag: string): Promise<string
     const out: string[] = [];
     const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05; };
     const R = (e: Element) => e.getBoundingClientRect();
+    const RF = (e: Element) => ((e.matches('.card') && e.querySelector(':scope > .card-lift')) || e).getBoundingClientRect(); // #36 visible face
     const inter = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
     const name = (e: Element) => (e.closest('[data-name]') as HTMLElement | null)?.dataset.name ?? (e as HTMLElement).className;
     // pot label vs seats (the portrait/bust and the seat's own tag)
@@ -900,8 +913,8 @@ export async function checklistProblems(page: Page, tag: string): Promise<string
     // hero name tag and dealer button vs hero cards
     const heroCards = [...document.querySelectorAll('.hero-cards .card, .hero .card')].filter(vis);
     const heroTag = document.querySelector('.hero .tag');
-    if (heroTag && vis(heroTag)) for (const c of heroCards) if (inter(R(heroTag), R(c))) { out.push(`${tag}: your name tag "${heroTag.textContent?.trim()}" overlaps your card ${(c as HTMLElement).dataset.card ?? ''}`); break; }
-    for (const d of [...document.querySelectorAll('.dealer-btn')].filter(vis)) for (const c of heroCards) if (inter(R(d), R(c))) { out.push(`${tag}: dealer button overlaps your card ${(c as HTMLElement).dataset.card ?? ''}`); break; }
+    if (heroTag && vis(heroTag)) for (const c of heroCards) if (inter(R(heroTag), RF(c))) { out.push(`${tag}: your name tag "${heroTag.textContent?.trim()}" overlaps your card ${(c as HTMLElement).dataset.card ?? ''}`); break; }
+    for (const d of [...document.querySelectorAll('.dealer-btn')].filter(vis)) for (const c of heroCards) if (inter(R(d), RF(c))) { out.push(`${tag}: dealer button overlaps your card ${(c as HTMLElement).dataset.card ?? ''}`); break; }
     // every stack label must say "chips"
     for (const c of [...document.querySelectorAll('.tag-chips')].filter(vis)) if (!/chips/i.test(c.textContent ?? '')) out.push(`${tag}: stack label "${c.textContent?.trim()}" of ${name(c)} drops the word "chips"`);
     // truncated or clipped text
@@ -954,7 +967,7 @@ export async function seatStackProblems(page: Page, tag: string): Promise<string
       if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push(`${tag}: ${id} off screen [${[r.left, r.top, r.right, r.bottom].map(Math.round)}]`);
       for (const o of others) {
         if (o === own) continue;
-        if (hit(r, o.getBoundingClientRect())) out.push(`${tag}: ${id} overlaps ${(o as HTMLElement).className || o.tagName} "${(o.textContent ?? '').trim().slice(0, 18)}"`);
+        if (hit(r, ((o.matches('.card') && o.querySelector(':scope > .card-lift')) || o).getBoundingClientRect())) out.push(`${tag}: ${id} overlaps ${(o as HTMLElement).className || o.tagName} "${(o.textContent ?? '').trim().slice(0, 18)}"`);
       }
       for (const o of stacks) if (o !== st && hit(r, o.getBoundingClientRect())) out.push(`${tag}: ${id} overlaps ${o.getAttribute('data-testid')}`);
     }
