@@ -36,4 +36,4 @@ This is Betty's locked spec (Dec 8 2026). The server (`server/fair.ts` and `shar
 - `tests/unit/shuffle-vectors.test.ts` runs every vector in the file against both the Node and the WebCrypto paths. To add Betty's vectors, append them to `vectors`.
 
 ## Known trade-off
-Once the seed is revealed, anyone can rebuild the whole deck, which includes folded players' cards. That is inherent to verifying a full deck. The Verify panel says so.
+Since Dec 14, 2026 (red-team Medium 1) the seed is never revealed. Each deck position has its own commitment, and after the hand only the cards that were shown are opened. Per-card commitments prove the cards shown match the ones committed before the hand, but no longer prove the shuffle itself was fair. Cards that were not shown stay hidden. The Verify panel says so. (Before this change the seed was revealed after each hand, and anyone could rebuild the whole deck, including folded players' cards.)
