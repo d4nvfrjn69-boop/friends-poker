@@ -762,3 +762,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.compact .seat > .tag { padding: 0; }
 .table-screen.compact .seat > .tag .tag-text { gap: 1px; }
 .table-screen.compact .seat > .tag .tag-chips { letter-spacing: -0.4px; }
+/* Compact seats (phone / iPad portrait 6-9 players, 34 px bust): the chair reads as a chair with a tall back and two armrests
+   beside the character, and a thicker padded rail across the front. */
+.table-screen.compact .seat > .bust::before { left: -4%; right: -4%; top: -14%; bottom: 8%; border-radius: 40% 40% 10% 10% / 30% 30% 8% 8%;
+  background: linear-gradient(90deg, #5a4462 0 14%, #3b2a3f 14% 86%, #5a4462 86% 100%); }
+.table-screen.compact .seat > .bust::after { left: -22%; right: -22%; bottom: 0; height: 26%; }
