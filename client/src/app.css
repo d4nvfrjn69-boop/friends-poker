@@ -715,21 +715,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 }
 
 /* Gork checklist vs pack 2011, item 1 (Dec 14, 2026). */
-/* Phone, 4 and 5 players, hand over: the pot label under the board (5p) / above it (4p) overlapped the lower side avatars
-   (pot 96-294 vs avatars ending at 113 / starting at 277). It moves down into the gap under those avatars (bottom 513 / 395)
-   and above their name tags (top 566 / 448). */
+/* Phone, 4 and 5 players, hand over: the pot label overlapped the lower side avatars. 5p: it moves down into the gap under those avatars
+   (bottom 513) and above their name tags (top 566). 4p: it stays between them but gets narrower (no chip icon, less padding), so it
+   fits the 164 px gap between the avatars (113 and 277) for any pot size. */
 @media (max-width: 500px) {
   .table-screen.portrait:not(.compact)[data-ring='5']:has(.result) .center > .pill.pot { top: calc(100% + 86px); }
-  .table-screen.portrait:not(.compact)[data-ring='4']:has(.result):has(.action-bar) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: -110px; }
+  .table-screen.portrait:not(.compact)[data-ring='4']:has(.result) .center > .pill.pot { padding: 6px 8px; max-width: 150px; justify-content: center; }
+  .table-screen.portrait:not(.compact)[data-ring='4']:has(.result) .center > .pill.pot .chip-img { display: none; }
 }
 /* iPad landscape, 8-9 players: your name tag and the dealer button sat on your right hole card (card right 725, tag left 714, D 703-729).
-   Your tag moves right, clear of the card; the lower-right seat stays clear. */
-.table-screen.landscape.dense .hero-tag { right: -32px; }
-/* Compact seat tags (phone 6-9 players, iPad portrait 6-9): the stack keeps the word "chips". The tag becomes two lines,
-   the name above the stack, inside the 100 px seat. */
-.table-screen.compact .seat > .tag { height: 30px; }
-.table-screen.compact .seat > .tag .tag-text { flex-direction: column; align-items: center; justify-content: center; gap: 0; }
-.table-screen.compact .seat > .tag .tag-name { max-width: 90px; }
+   Your hole cards move 26 px left (head is at the left of them, still clear), so the cards end at 699 and the tag, D and badges stay put. */
+.table-screen.landscape.dense .hero-cards { left: 164px; }
+/* Compact seat tags (phone 6-9 players, iPad portrait 6-9): the stack keeps the word "chips" on the same single line. The tag is wider
+   (128 px) and grows toward the table channel (left seats to the right, right seats to the left); height stays 16 px. */
+.table-screen.compact .seat > .tag { width: 128px; }
+.table-screen.compact .seat.side-right > .tag { justify-self: end; }
 /* Style Shop on a phone: the tab row ran past the right edge ("Table Backgrounds" cut to "Table Backg"). Tabs wrap. */
 /* phone: the Style Shop category rail (.rail) scrolls sideways and cut "Table Backgrounds" to "Table Backg". */
 @media (max-width: 700px) { .shop .rail { flex-wrap: wrap; overflow-x: visible; } }
