@@ -733,3 +733,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Style Shop on a phone: the tab row ran past the right edge ("Table Backgrounds" cut to "Table Backg"). Tabs wrap. */
 /* phone: the Style Shop category rail (.rail) scrolls sideways and cut "Table Backgrounds" to "Table Backg". */
 @media (max-width: 700px) { .shop .rail { flex-wrap: wrap; overflow-x: visible; } }
+/* Gork checklist vs pack 2011, item 1: phone 5 players, the lower side seats sit 17 px outward, which put the right
+   seat's tag (right 397.8) and its "folded" badge (right 396.8) past the 390 px edge, and the left tag at -7.9.
+   The seats stay; their name tags (and the badges under them) move 10 px inward, so both stay on screen. */
+@media (max-width: 500px) {
+  .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-left > .tag { transform: translateX(10px); }
+  .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-right > .tag { transform: translateX(-10px); }
+}
