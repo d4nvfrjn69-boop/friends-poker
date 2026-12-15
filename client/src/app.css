@@ -767,3 +767,23 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.compact .seat > .bust::before { left: -4%; right: -4%; top: -14%; bottom: 8%; border-radius: 40% 40% 10% 10% / 30% 30% 8% 8%;
   background: linear-gradient(90deg, #5a4462 0 14%, #3b2a3f 14% 86%, #5a4462 86% 100%); }
 .table-screen.compact .seat > .bust::after { left: -22%; right: -22%; bottom: 0; height: 26%; }
+
+/* Checklist #37: physical chip stack on the felt in front of every seat, with a count badge. */
+.seat-stack { position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.seat-stack img { width: 34px; height: 24px; object-fit: contain; filter: drop-shadow(0 0 4px rgba(58,209,255,.8)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.seat-stack-count { margin-top: 1px; padding: 0 5px; border-radius: 999px; background: rgba(12,4,24,.88); border: 1px solid rgba(58,209,255,.8); color: #fff; font-size: 11px; line-height: 14px; font-weight: 700; white-space: nowrap; }
+.seat-stack.empty img { opacity: .35; }
+/* opponents: toward the table centre */
+.seat.side-left > .seat-stack { left: calc(100% + 4px); top: 8px; }
+.seat.side-right > .seat-stack { right: calc(100% + 4px); top: 8px; }
+.table-screen.compact .seat > .seat-stack img { width: 24px; height: 16px; }
+.table-screen.compact .seat.side-left > .seat-stack { left: calc(100% + 3px); top: 0; }
+.table-screen.compact .seat.side-right > .seat-stack { right: calc(100% + 3px); top: 0; }
+/* hero: on the felt above your cards */
+.hero > .seat-stack { left: 50%; bottom: calc(100% - 10px); transform: translateX(-50%); }
+/* Compact: the bet pill sits right beside the seat's cards; the stack goes under the bet pill, in the channel
+   beside the name tag (seat 84 px tall, bet bottom ~36 px from the seat top). */
+.table-screen.compact .seat.side-left > .seat-stack { top: 40px; left: calc(100% + 4px); }
+.table-screen.compact .seat.side-right > .seat-stack { top: 40px; right: calc(100% + 4px); }
+/* phone compact: keep the stack narrow (badge under the chips) so the left and right stacks do not meet in the middle */
+@media (max-width: 500px) { .table-screen.compact .seat > .seat-stack { flex-direction: column; gap: 0; } }
