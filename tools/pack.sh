@@ -11,6 +11,8 @@ DOCS=(CHANGES.md THIRD-PARTY.md)
 for f in "${DOCS[@]}"; do
   if ! git diff --quiet HEAD -- "$f"; then echo "PACK FAIL: $f has uncommitted changes; commit it so the pack and the release docs match" >&2; exit 1; fi
 done
+# The served/e2e client must be built from the current HEAD (see tools/check-www-fresh.sh).
+"$(dirname "$0")/check-www-fresh.sh"
 git archive --format=tar --prefix="$name/" HEAD -- . ':(exclude)superseded' | gzip -9 > "$out"
 node tools/check-pack.mjs "$out"
 if [ -n "$docs" ]; then
