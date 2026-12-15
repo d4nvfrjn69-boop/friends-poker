@@ -823,3 +823,61 @@ export async function heroHeadProblems(page: Page, state: string): Promise<strin
   if (r.phone && r.figVis! < 80) out.push(`${state}: hero figure only ${r.figVis!.toFixed(1)}% visible (need 80)`);
   return out;
 }
+
+/** Gork (Dec 14, 19:17 PST): the result / win banner (.result) must not sit over any seat's avatar, name tag (name + chips),
+ *  status badge or cards, nor over your own cards, tag or portrait. At 390x844 5 players the split-pot banner lay over the
+ *  lower seats' avatars and their faces showed through it; at 834x1194 5 players the wide split banner lay over the lower
+ *  name tags. Avatar and portrait images are judged on their OPAQUE pixels (alpha >= 40), read from the image itself and
+ *  mapped through object-fit; tags, badges and cards on their boxes. Fails closed if an image's pixels cannot be read. */
+export async function bannerSeatProblems(page: Page, state: string): Promise<string[]> {
+  const vp = page.viewportSize()!;
+  const tag = `${state} ${vp.width}x${vp.height}`;
+  return page.evaluate((tag) => {
+    const out: string[] = [];
+    const rb = document.querySelector('.result') as HTMLElement | null;
+    if (!rb) return out;
+    const cs = getComputedStyle(rb);
+    const r = rb.getBoundingClientRect();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || r.width === 0) return out;
+    const B = { x: r.left, y: r.top, r: r.right, b: r.bottom };
+    const text = (rb.textContent ?? '').trim().slice(0, 50);
+    const vis = (el: Element) => { const c = getComputedStyle(el); const q = el.getBoundingClientRect(); return c.visibility !== 'hidden' && c.display !== 'none' && Number(c.opacity) !== 0 && q.width > 0 && q.height > 0; };
+    const who = (el: Element) => { const s = el.closest('.seat'); if (s) return (s.querySelector('.tag') as HTMLElement | null)?.dataset.name ?? 'seat'; return 'you'; };
+    const hit = (q: DOMRect) => q.left < B.r - 0.5 && B.x < q.right - 0.5 && q.top < B.b - 0.5 && B.y < q.bottom - 0.5;
+    const boxes: [string, Element][] = [
+      ...[...document.querySelectorAll('.seat:not(.empty) .tag, .hero-tag .tag')].map((el) => ['name tag', el] as [string, Element]),
+      ...[...document.querySelectorAll('.tag-status')].map((el) => ['status badge', el] as [string, Element]),
+      ...[...document.querySelectorAll('.seat:not(.empty) .seat-cards .card, .hero-cards .card')].map((el) => ['card ' + (el.getAttribute('data-card') ?? ''), el] as [string, Element]),
+    ];
+    for (const [kind, el] of boxes) if (vis(el) && hit(el.getBoundingClientRect())) out.push(`${tag}: result banner "${text}" overlaps the ${kind} of ${who(el)}`);
+    for (const el of [...document.querySelectorAll('.seat:not(.empty) .bust img, img.hero-back')] as HTMLImageElement[]) {
+      if (!vis(el)) continue;
+      const q = el.getBoundingClientRect();
+      if (!hit(q)) continue;
+      if (!el.complete || !el.naturalWidth) { out.push(`${tag}: result banner check: avatar image of ${who(el)} not loaded`); continue; }
+      const cv = document.createElement('canvas'); cv.width = el.naturalWidth; cv.height = el.naturalHeight;
+      const g = cv.getContext('2d')!;
+      let px: Uint8ClampedArray;
+      try { g.drawImage(el, 0, 0); px = g.getImageData(0, 0, cv.width, cv.height).data; } catch { out.push(`${tag}: result banner check: avatar pixels of ${who(el)} cannot be read`); continue; }
+      const fit = getComputedStyle(el).objectFit;
+      let kx = q.width / cv.width, ky = q.height / cv.height, ox = 0, oy = 0;
+      if (fit === 'contain' || fit === 'cover' || fit === 'none' || fit === 'scale-down') {
+        let k = fit === 'cover' ? Math.max(kx, ky) : fit === 'none' ? 1 : Math.min(kx, ky);
+        if (fit === 'scale-down') k = Math.min(1, k);
+        kx = ky = k;
+        const pos = getComputedStyle(el).objectPosition.split(' ');
+        const fr = (v: string | undefined) => (v && v.endsWith('%') ? parseFloat(v) / 100 : 0.5);
+        ox = (q.width - cv.width * k) * fr(pos[0]); oy = (q.height - cv.height * k) * fr(pos[1] ?? pos[0]);
+      }
+      let opaque = 0;
+      const x0 = Math.max(q.left, B.x), x1 = Math.min(q.right, B.r), y0 = Math.max(q.top, B.y), y1 = Math.min(q.bottom, B.b);
+      for (let y = Math.floor(y0); y < Math.ceil(y1); y++) for (let x = Math.floor(x0); x < Math.ceil(x1); x++) {
+        const ix = Math.floor((x + 0.5 - q.left - ox) / kx), iy = Math.floor((y + 0.5 - q.top - oy) / ky);
+        if (ix < 0 || iy < 0 || ix >= cv.width || iy >= cv.height) continue;
+        if (px[(iy * cv.width + ix) * 4 + 3] >= 40) opaque++;
+      }
+      if (opaque > 0) out.push(`${tag}: result banner "${text}" covers the avatar of ${who(el)} (${opaque} opaque avatar pixels under the banner)`);
+    }
+    return out;
+  }, tag);
+}

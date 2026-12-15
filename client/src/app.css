@@ -700,3 +700,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    and move right, clear of the head; the right card still clears your name tag in the right-hand column. */
 .table-screen.portrait .hero-cards { gap: 6px; transform: translateX(calc(-50% + 31px)); }
 .table-screen.portrait .hero-cards .card.xl { width: 64px; height: 90px; font-size: 16px; }
+
+/* Gork (Dec 14, 19:17 PST): the result banner sat over seats. 390x844 5 players: over the lower seats' avatars (faces showed
+   through it). 390x844 8-9 players: its bottom edge over the top of your back-view figure's head. 834x1194 5 players: the wide
+   split banner over the lower seats' name tags and badges. */
+@media (max-width: 500px) {
+  .table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar.waiting) .center > .result { top: auto; bottom: calc(100% + 8px); padding: 3px 14px; line-height: 1.2; }
+}
+.table-screen.portrait.compact[data-ring='8'] .center > .result, .table-screen.portrait.compact[data-ring='9'] .center > .result { padding: 3px 14px; top: calc(100% + 6px); }
+@media (max-width: 500px) { .table-screen.portrait:not(.compact)[data-ring='5']:has(.result) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: calc(100% + 8px); } }
+
+@media (min-width: 501px) {
+  .table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar.waiting) .center > .result { top: calc(100% + 58px); }
+}
