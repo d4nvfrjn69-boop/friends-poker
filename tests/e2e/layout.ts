@@ -881,3 +881,49 @@ export async function bannerSeatProblems(page: Page, state: string): Promise<str
     return out;
   }, tag);
 }
+
+// Gork checklist 2011 item 1: pot label vs seat avatars/portraits, hero name tag and dealer button vs hero cards,
+// truncated/clipped text (incl. Style Shop tabs), and every stack label saying "chips".
+export async function checklistProblems(page: Page, tag: string): Promise<string[]> {
+  return page.evaluate((tag) => {
+    const out: string[] = [];
+    const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05; };
+    const R = (e: Element) => e.getBoundingClientRect();
+    const inter = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const name = (e: Element) => (e.closest('[data-name]') as HTMLElement | null)?.dataset.name ?? (e as HTMLElement).className;
+    // pot label vs seats (the portrait/bust and the seat's own tag)
+    for (const pot of [...document.querySelectorAll('.pot')].filter(vis)) {
+      for (const s of [...document.querySelectorAll('.seat:not(.empty) .bust, .seat:not(.empty) > .tag')].filter(vis)) {
+        if (inter(R(pot), R(s))) out.push(`${tag}: pot label "${pot.textContent?.trim()}" overlaps ${s.classList.contains('bust') ? 'avatar' : 'name tag'} of ${name(s)}`);
+      }
+    }
+    // hero name tag and dealer button vs hero cards
+    const heroCards = [...document.querySelectorAll('.hero-cards .card, .hero .card')].filter(vis);
+    const heroTag = document.querySelector('.hero .tag');
+    if (heroTag && vis(heroTag)) for (const c of heroCards) if (inter(R(heroTag), R(c))) { out.push(`${tag}: your name tag "${heroTag.textContent?.trim()}" overlaps your card ${(c as HTMLElement).dataset.card ?? ''}`); break; }
+    for (const d of [...document.querySelectorAll('.dealer-btn')].filter(vis)) for (const c of heroCards) if (inter(R(d), R(c))) { out.push(`${tag}: dealer button overlaps your card ${(c as HTMLElement).dataset.card ?? ''}`); break; }
+    // every stack label must say "chips"
+    for (const c of [...document.querySelectorAll('.tag-chips')].filter(vis)) if (!/chips/i.test(c.textContent ?? '')) out.push(`${tag}: stack label "${c.textContent?.trim()}" of ${name(c)} drops the word "chips"`);
+    // truncated or clipped text
+    const W = innerWidth;
+    for (const e of [...document.querySelectorAll('body *')].filter(vis)) {
+      const h = e as HTMLElement;
+      const own = [...h.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+      if (!own) continue;
+      const cs = getComputedStyle(h);
+      const text = (h.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (h.scrollWidth > h.clientWidth + 1 && cs.overflowX !== 'visible') { out.push(`${tag}: text "${text}" is truncated (${h.scrollWidth}>${h.clientWidth})`); continue; }
+      const r = R(h);
+      if (r.right > W + 0.5 || r.left < -0.5) { out.push(`${tag}: text "${text}" runs past the screen edge`); continue; }
+      for (let p = h.parentElement; p && p !== document.body; p = p.parentElement) {
+        const pcs = getComputedStyle(p);
+        if (pcs.overflowX !== 'visible' || pcs.overflowY !== 'visible') {
+          const pr = R(p);
+          if ((pcs.overflowX !== 'visible' && (r.right > pr.right + 1 || r.left < pr.left - 1)) || (pcs.overflowY !== 'visible' && (r.bottom > pr.bottom + 1 || r.top < pr.top - 1))) { out.push(`${tag}: text "${text}" is clipped by .${(p as HTMLElement).className}`); }
+          break;
+        }
+      }
+    }
+    return out;
+  }, tag);
+}

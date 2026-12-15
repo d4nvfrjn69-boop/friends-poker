@@ -94,7 +94,7 @@ function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolea
           {me ? ` (${S.you})` : ''}
         </div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
-          {short ? fmtChips(s.stack) : S.roomChips(s.stack)}
+          {short ? `${fmtChips(s.stack)} ${S.chips}` : S.roomChips(s.stack)}
         </div>
       </div>
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
