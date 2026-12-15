@@ -43,7 +43,13 @@
       "id": "toon-ink",
       "kind": "cartoon",
       "placeholder": true,
-      "tokens": {},
+      "tokens": {
+        "--felt-1": "#f1ecdc",
+        "--felt-2": "#d9d2bf",
+        "--felt-3": "#a9a28f",
+        "--rim-1": "#28282f",
+        "--rim-2": "#5a5a66"
+      },
       "assets": {
         "table": {
           "felt": "/styles/toon-ink/felt_galaxy.webp",
