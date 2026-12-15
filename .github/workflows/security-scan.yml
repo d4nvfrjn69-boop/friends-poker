@@ -1,0 +1,124 @@
+# Report-only security scan (free/OSS tools). Never fails the build.
+# Added by Vex (Cyber Dojo) with Woody's OK, 2026-12-14.
+name: security-scan
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 9 * * 1" # Mondays 09:17 UTC (~1:17 AM Pacific)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SKIP_DIRS: node_modules,vendor,dist,build,.next,coverage,.git
+
+jobs:
+  scan:
+    name: Report-only security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (full history so Gitleaks can see past commits)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare results folder
+        run: mkdir -p security-results
+
+      # ---- Semgrep OSS CLI (no login, no app token) ----
+      - name: Semgrep (OSS, p/default rules)
+        continue-on-error: true
+        run: |
+          docker run --rm -v "${PWD}:/src" -w /src semgrep/semgrep:1.189.0 \
+            semgrep scan --config p/default --metrics=off \
+              --exclude node_modules --exclude vendor --exclude dist --exclude build --exclude .next --exclude coverage \
+              --sarif --output security-results/semgrep.sarif || true
+          docker run --rm -v "${PWD}:/src" -w /src semgrep/semgrep:1.189.0 \
+            semgrep scan --config p/default --metrics=off \
+              --exclude node_modules --exclude vendor --exclude dist --exclude build --exclude .next --exclude coverage \
+              --text --output security-results/semgrep.txt || true
+
+      # ---- Trivy filesystem: vulns + secrets + misconfig ----
+      - name: Trivy fs (vuln, secret, misconfig)
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          skip-dirs: ${{ env.SKIP_DIRS }}
+          format: table
+          output: security-results/trivy.txt
+          exit-code: "0"
+          version: v0.77.0
+      - name: Trivy fs SARIF
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          skip-dirs: ${{ env.SKIP_DIRS }}
+          format: sarif
+          output: security-results/trivy.sarif
+          exit-code: "0"
+          version: v0.77.0
+          skip-setup-trivy: true
+
+      # ---- OSV-Scanner (Google) ----
+      - name: OSV-Scanner
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --recursive
+            --format=table
+            --output=security-results/osv.txt
+            ./
+
+      # ---- Gitleaks CLI (OSS binary, no license needed, secrets redacted) ----
+      - name: Gitleaks (git history, redacted)
+        continue-on-error: true
+        run: |
+          V=8.30.1
+          cd /tmp
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_checksums.txt"
+          grep "gitleaks_${V}_linux_x64.tar.gz" "gitleaks_${V}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${V}_linux_x64.tar.gz" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          /tmp/gitleaks git . --redact --no-banner --exit-code 0 \
+            --report-format sarif --report-path security-results/gitleaks.sarif || true
+          /tmp/gitleaks git . --redact --no-banner --exit-code 0 \
+            --report-format json --report-path security-results/gitleaks.json || true
+
+      # ClamAV skipped on purpose: its virus database download (~200 MB) plus freshclam
+      # adds a few minutes per run for little value on a small source-only repo.
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo "## Report-only security scan"
+            echo "Results are in the **security-results** artifact. This job never fails the build."
+            for f in security-results/*; do echo "- $(basename "$f"): $(wc -c < "$f") bytes"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-results
+          path: security-results/
+          retention-days: 14
+          if-no-files-found: warn
