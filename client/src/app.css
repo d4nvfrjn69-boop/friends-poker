@@ -698,5 +698,5 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Phone: your hole cards covered the back-view figure's head (head 97.5% covered, 27.1% of the figure visible, opaque pixels).
    Gork's rule (Paul r7 PASS, card-anim 27c68b4): head 0% covered, figure at least 80% visible. The cards are 64x90 (were 84x118)
    and move right, clear of the head; the right card still clears your name tag in the right-hand column. */
-.table-screen.portrait .hero-cards { gap: 6px; transform: translateX(calc(-50% + 34px)); }
+.table-screen.portrait .hero-cards { gap: 6px; transform: translateX(calc(-50% + 31px)); }
 .table-screen.portrait .hero-cards .card.xl { width: 64px; height: 90px; font-size: 16px; }
