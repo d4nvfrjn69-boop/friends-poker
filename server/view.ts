@@ -2,7 +2,7 @@
 // for clients. Hole cards: only the viewer's own, plus cards that are face up for everyone
 // (all-in runout or showdown). Spectators get no hole cards. The deck is never included.
 import { cardToString } from './engine/cards.ts';
-import { visibleHoles } from './history.ts';
+import { visibleHoles, shownOpenings } from './history.ts';
 import type { Room } from './game.ts';
 import { SNG_LEVELS, SNG_STACK, awardFor } from '../shared/sitgo.ts';
 
@@ -167,8 +167,8 @@ export function buildView(room: Room, viewerId: string | null, now: number) {
           table: lr.table,
           handNo: lr.handNo,
           commit: lr.fairness.commit,
-          serverSeed: lr.fairness.serverSeed,
-          clientSeeds: lr.fairness.clientSeeds,
+          positionCommits: lr.fairness.positionCommits ?? [],
+          openings: shownOpenings(lr, viewerId),
           dealOrder: lr.dealOrder,
           holes: visibleHoles(lr, viewerId),
           board: lr.board,

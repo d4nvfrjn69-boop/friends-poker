@@ -154,8 +154,12 @@ describe("Paul's dev lessons", () => {
     }
     expect(checked).toBeGreaterThan(50);
   });
-  it('PAUL-b: the Verify panel says plainly that the revealed seed also shows folded cards', () => {
-    expect(S.fairNote.toLowerCase()).toContain('folded cards');
+  it('PAUL-b (updated Dec 14 for red-team Medium 1): the Verify panel says plainly what the check proves, and that cards not shown stay hidden', () => {
+    const note = S.fairNote.toLowerCase();
+    expect(note).toContain('the cards shown match the ones committed before the hand');
+    expect(note).toContain('does not prove the shuffle itself was fair');
+    expect(note).toContain('not shown stay hidden');
+    expect(note).not.toContain('folded cards can be worked out');
     expect(read('client/src/ui/Verify.tsx')).toContain('S.fairNote');
     expect(read('docs/SHUFFLE-SPEC.md').toLowerCase()).toContain('folded');
   });

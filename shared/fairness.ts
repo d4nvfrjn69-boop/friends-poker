@@ -155,3 +155,41 @@ export async function verifyHand(subtle: SubtleCrypto, r: FairnessRecord): Promi
   });
   return { ok: problems.length === 0, problems, deck };
 }
+
+export interface CardOpening { pos: number; card: string; salt: string; commit: string }
+export interface CardProofRecord {
+  handNo: number;
+  positionCommits: string[];
+  openings: CardOpening[];
+  dealOrder: number[];
+  holes: Record<number, string[]>;
+  board: string[];
+}
+const cardId = (name: string) => RANKS.indexOf(name[0]) * 4 + SUITS.indexOf(name[1]);
+/**
+ * Verify the shown cards: 52 position commitments, and every opened position's salt + card hashes to its commitment.
+ * Every hole card the viewer may see (own + shown) and every dealt board card must be opened and match.
+ */
+export async function verifyShownCards(subtle: SubtleCrypto, r: CardProofRecord): Promise<{ ok: boolean; problems: string[] }> {
+  const problems: string[] = [];
+  if (!Array.isArray(r.positionCommits) || r.positionCommits.length !== 52 || r.positionCommits.some((c) => !/^[0-9a-f]{64}$/.test(c))) return { ok: false, problems: ['commitFormat'] };
+  const opened = new Map<number, string>();
+  for (const o of r.openings ?? []) {
+    if (!Number.isInteger(o.pos) || o.pos < 0 || o.pos > 51 || !/^[0-9a-f]{32}$/.test(o.salt)) { problems.push('openingFormat'); continue; }
+    const id = cardId(o.card);
+    if (id < 0 || o.card.length !== 2) { problems.push('cardFormat:' + o.pos); continue; }
+    const data = new Uint8Array([...fromHex(o.salt), id, o.pos]);
+    const h = toHex(new Uint8Array(await subtle.digest('SHA-256', data as BufferSource)));
+    if (h !== r.positionCommits[o.pos] || o.commit !== h) problems.push('cardCommitMismatch:' + o.pos);
+    opened.set(o.pos, o.card);
+  }
+  const n = r.dealOrder.length;
+  r.dealOrder.forEach((seat, i) => {
+    const want = r.holes[seat];
+    if (!want) return;
+    if (opened.get(i) !== want[0] || opened.get(i + n) !== want[1]) problems.push('holeMismatch:' + seat);
+  });
+  const pos = [2 * n + 1, 2 * n + 2, 2 * n + 3, 2 * n + 5, 2 * n + 7];
+  r.board.forEach((c, i) => { if (opened.get(pos[i]) !== c) problems.push('boardMismatch:' + i); });
+  return { ok: problems.length === 0, problems };
+}

@@ -3,7 +3,7 @@ import { Store } from '../../server/db.ts';
 import { GameServer, hashToken } from '../../server/game.ts';
 import { DEFAULT_SETTINGS } from '../../server/engine/settings.ts';
 import { walletId, seatId, STARTING_CHIPS, DAILY_CHIPS } from '../../server/wallet.ts';
-import { verifyHand } from '../../shared/fairness.ts';
+import { verifyShownCards } from '../../shared/fairness.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const servers: GameServer[] = [];
@@ -348,11 +348,14 @@ describe('server-authoritative play and privacy', () => {
     await until(() => !!all[0].view.lastFair);
     const fair = all[0].view.lastFair;
     expect(fair.commit).toBe(commit);
-    const res = await verifyHand(globalThis.crypto.subtle, fair);
+    const res = await verifyShownCards(globalThis.crypto.subtle, fair);
+    expect(fair.serverSeed).toBeUndefined();
+    expect(fair.clientSeeds).toBeUndefined();
+    expect(fair.positionCommits).toHaveLength(52);
     expect(res).toMatchObject({ ok: true, problems: [] });
     // viewer only gets own hole cards in the fairness record when nothing was shown
     expect(Object.keys(fair.holes)).toEqual([String(all[0].view.me.seat)]);
-    const tampered = await verifyHand(globalThis.crypto.subtle, { ...fair, clientSeeds: [] });
+    const tampered = await verifyShownCards(globalThis.crypto.subtle, { ...fair, openings: fair.openings.map((o: any, i: number) => (i === 0 ? { ...o, card: o.card === 'As' ? 'Ks' : 'As' } : o)) });
     expect(tampered.ok).toBe(false);
   });
   it('turn timer: auto-check when free, auto-fold when facing a bet', async () => {
@@ -466,7 +469,8 @@ describe('history download', () => {
     expect(h.count).toBe(3);
     expect(h.text).toContain('=== #1');
     expect(h.text).toContain('=== #3');
-    expect(h.text).toContain('Revealed seed:');
+    expect(h.text).not.toContain('Revealed seed:');
+    expect(h.text).toContain('Card proof: position');
     expect(h.text).toContain('Cards Jo222:');
     expect(h.text).not.toContain('Cards Hosty:');
     expect(h.text).not.toMatch(/\$/);

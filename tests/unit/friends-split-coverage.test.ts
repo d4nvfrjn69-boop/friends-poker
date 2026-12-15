@@ -15,6 +15,10 @@ const PAT = /expect\(|shot\(|\.screenshot\(|check[A-Z]\w*\(|post\(|\.click\(|\.f
 const REWRITES: Record<string, string> = {
   [`await expect(H.locator('[data-testid="seat-1"] .ava img')).toHaveAttribute('src', /char_hana/);`]:
     `await expectSeatAvatar(H, '[data-testid="seat-1"] .ava', 'char_hana');`,
+  // deliberate rewrite (Dec 14, listed in FRIENDS-SPLIT-COVERAGE.md item 8): red-team Medium 1 means the seed is never
+  // revealed, so the old note "folded cards can be worked out too" is no longer true. The check now asserts the new note.
+  [`await expect(H.getByTestId('verify')).toContainText('folded cards can be worked out too');`]:
+    `await expect(H.getByTestId('verify')).toContainText('does not prove the shuffle itself was fair');`,
 };
 const norm = (l: string) =>
   l.trim().replace(/\bC!/g, 'C').replace(/^export const post/, 'const post').replace(" (pages are held on the all-in view)'", "'");

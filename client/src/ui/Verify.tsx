@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
-import { verifyHand } from '../../../shared/fairness.ts';
+import { verifyShownCards } from '../../../shared/fairness.ts';
 import { Modal, Card } from './bits.tsx';
 
 export function VerifyPanel({ t, onClose }: { t: any; onClose: () => void }) {
@@ -10,7 +10,7 @@ export function VerifyPanel({ t, onClose }: { t: any; onClose: () => void }) {
     if (!r) return;
     setRes('busy');
     try {
-      const v = await verifyHand(crypto.subtle, r);
+      const v = await verifyShownCards(crypto.subtle, r);
       setRes({ ok: v.ok, problems: v.problems, handNo: r.handNo });
     } catch {
       setRes({ ok: false, problems: ['error'], handNo: r.handNo });
@@ -31,7 +31,7 @@ export function VerifyPanel({ t, onClose }: { t: any; onClose: () => void }) {
       {r && (
         <>
           <p class="mono small">
-            #{r.handNo} · {S.fairSeed}: {r.serverSeed}
+            #{r.handNo} · {S.fairSeed}: {(r.positionCommits ?? []).length} card commitments
           </p>
           <div class="row">
             {r.board.map((c: string) => (

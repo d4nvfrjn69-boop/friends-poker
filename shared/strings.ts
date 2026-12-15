@@ -138,7 +138,7 @@ export const S = {
   // fairness
   fairTitle: 'Checkable shuffle',
   fairExplain:
-    'Before each hand the server shows a fingerprint (hash) of its secret seed. Every device at the table adds its own random seed. After the hand the server reveals its seed, and your browser rebuilds the deck to check it.',
+    'Before each hand the server shows a fingerprint (hash) of its secret seed. Every device at the table adds its own random seed. Before the hand the server also commits to each card position separately. After the hand it opens only the cards that were shown, and your browser checks each one against its commitment. The seed itself is never revealed, so folded cards stay hidden.',
   fairNextCommit: 'Next hand fingerprint',
   fairThisCommit: 'This hand fingerprint',
   fairSeedsIn: (n: number) => `${n} device seeds mixed in`,
@@ -147,8 +147,8 @@ export const S = {
   fairChecking: 'Checking in your browser…',
   fairOk: (n: number) => `Verified: hand #${n} was dealt from the committed seed.`,
   fairBad: (n: number) => `Verification FAILED for hand #${n}.`,
-  fairNote: 'Once a hand ends, its deck can be rebuilt from the revealed seed, so folded cards can be worked out too.',
-  fairSeed: 'Revealed seed',
+  fairNote: 'The check proves the cards shown match the ones committed before the hand. It does not prove the shuffle itself was fair. Cards that were not shown stay hidden.',
+  fairSeed: 'Card commitments',
 
   // history
   history: 'Hand history',
@@ -384,6 +384,7 @@ export const S = {
     slowDown: 'Slow down a little.',
     badSession: 'Your session expired. Pick a nickname again.',
     badName: 'Nickname must be 2–16 letters or numbers, and polite.',
+    nameTaken: 'That nickname is already used by another player at your table. Pick a different one.',
     signInFirst: 'Pick a nickname first.',
     signupLimit: 'Too many new players from this network today. Try again later.',
     noTable: 'Table not found.',
