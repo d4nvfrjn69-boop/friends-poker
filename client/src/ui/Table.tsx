@@ -13,6 +13,7 @@ import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, compactSeats, denseSeats, ringFor } from './betpos.ts';
+import { dockSeatStacks } from './stackdock.ts';
 import { measureTable, placeBets, placedBets, betTight, tightClass, MAX_TIGHT, type Pos } from './betlayout.ts';
 import { sliderLabels } from './slider.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
@@ -205,6 +206,22 @@ function useBetLayout(stage: HTMLElement | null) {
     setTight(new Map(betTight)); // re-render so the pills (and the chip-slide ghosts) get their slim class from React, not only from the DOM
   });
   return pos;
+}
+
+/** Checklist #37: dock the chip stacks on their tags after the bets are placed (runs after every render and on resize). */
+function useStackDock(stage: HTMLElement | null, dep: unknown) {
+  useLayoutEffect(() => {
+    if (stage) dockSeatStacks(stage);
+  });
+  useEffect(() => {
+    if (!stage) return;
+    let raf = 0;
+    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => dockSeatStacks(stage)); };
+    window.addEventListener('resize', again);
+    stage.addEventListener('animationend', again);
+    return () => { window.removeEventListener('resize', again); stage.removeEventListener('animationend', again); cancelAnimationFrame(raf); };
+  }, [stage]);
+  void dep;
 }
 
 
@@ -466,6 +483,7 @@ export function TableScreen() {
   const [stageEl, setStageEl] = useState<HTMLElement | null>(null);
   const slide = useChipSlide(t, portrait);
   const betPos = useBetLayout(stageEl);
+  useStackDock(stageEl, betPos);
   const pulse = usePulse(t, st.tableFresh);
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenu, setSeatMenu] = useState<SeatMenuInfo | null>(null);
