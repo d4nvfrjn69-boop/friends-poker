@@ -768,22 +768,28 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   background: linear-gradient(90deg, #5a4462 0 14%, #3b2a3f 14% 86%, #5a4462 86% 100%); }
 .table-screen.compact .seat > .bust::after { left: -22%; right: -22%; bottom: 0; height: 26%; }
 
-/* Checklist #37: physical chip stack on the felt in front of every seat, with a count badge. */
-.seat-stack { position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
-.seat-stack img { width: 34px; height: 24px; object-fit: contain; filter: drop-shadow(0 0 4px rgba(58,209,255,.8)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
-.seat-stack-count { margin-top: 1px; padding: 0 5px; border-radius: 999px; background: rgba(12,4,24,.88); border: 1px solid rgba(58,209,255,.8); color: #fff; font-size: 11px; line-height: 14px; font-weight: 700; white-space: nowrap; }
-.seat-stack.empty img { opacity: .35; }
-/* opponents: toward the table centre */
-.seat.side-left > .seat-stack { left: calc(100% + 4px); top: 8px; }
-.seat.side-right > .seat-stack { right: calc(100% + 4px); top: 8px; }
-.table-screen.compact .seat > .seat-stack img { width: 24px; height: 16px; }
-.table-screen.compact .seat.side-left > .seat-stack { left: calc(100% + 3px); top: 0; }
-.table-screen.compact .seat.side-right > .seat-stack { right: calc(100% + 3px); top: 0; }
-/* hero: on the felt above your cards */
-.hero > .seat-stack { left: 50%; bottom: calc(100% - 10px); transform: translateX(-50%); }
-/* Compact: the bet pill sits right beside the seat's cards; the stack goes under the bet pill, in the channel
-   beside the name tag (seat 84 px tall, bet bottom ~36 px from the seat top). */
-.table-screen.compact .seat.side-left > .seat-stack { top: 40px; left: calc(100% + 4px); }
-.table-screen.compact .seat.side-right > .seat-stack { top: 40px; right: calc(100% + 4px); }
-/* phone compact: keep the stack narrow (badge under the chips) so the left and right stacks do not meet in the middle */
-@media (max-width: 500px) { .table-screen.compact .seat > .seat-stack { flex-direction: column; gap: 0; } }
+/* Checklist #37: physical chip stack docked to the name tag on its outer side (away from the table centre), as one unit with the tag.
+   The count badge is the tag's own "N chips" line. */
+.tag > .seat-stack { position: absolute; z-index: 2; display: block; pointer-events: none; width: 26px; height: 20px; top: 50%; transform: translateY(-50%); }
+.tag > .seat-stack img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 3px rgba(58,209,255,.85)) drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.tag > .seat-stack.empty img { opacity: .35; }
+.seat.side-left > .tag > .seat-stack { right: calc(100% + 2px); }
+.seat.side-right > .tag > .seat-stack { left: calc(100% + 2px); }
+.hero-tag .tag > .seat-stack { left: calc(100% + 3px); }
+.table-screen.compact .tag > .seat-stack { width: 16px; height: 13px; }
+/* Phone / iPad portrait: the tags reach the screen edge, so there is no room outside them. The stack is docked to the tag's
+   outer top corner, sitting on the tag's top edge above the outer end (over the portrait in the tag / the empty end of the tag). */
+.table-screen.portrait .seat.side-left > .tag > .seat-stack { right: auto; left: 0; top: 0; transform: translateY(-85%); width: 20px; height: 15px; }
+.table-screen.portrait .seat.side-right > .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 20px; height: 15px; }
+.table-screen.portrait .hero-tag .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
+.table-screen.portrait.compact .seat.side-left > .tag > .seat-stack,
+.table-screen.portrait.compact .seat.side-right > .tag > .seat-stack { width: 16px; height: 12px; }
+/* Hero: the dealer button and the ALL-IN badge sit at the right end of your tag, so your stack docks on the left end of the tag's top edge. */
+.table-screen.portrait .hero-tag .tag > .seat-stack { right: auto; left: 0; }
+/* iPad landscape: side seats' tags reach the screen edge, so every stack docks on its tag's outer top corner (inside the tag's width). */
+.table-screen.landscape .seat.side-left > .tag > .seat-stack { right: auto; left: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
+.table-screen.landscape .seat.side-right > .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
+.table-screen.landscape .hero-tag .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
+/* 4 players: the side tags start past the screen edge (left -8 on phone, right 398), so the stack sits 10 px in from the tag's outer corner. */
+.table-screen[data-ring='4'] .seat.side-left > .tag > .seat-stack { left: 10px; }
+.table-screen[data-ring='4'] .seat.side-right > .tag > .seat-stack { right: 10px; }

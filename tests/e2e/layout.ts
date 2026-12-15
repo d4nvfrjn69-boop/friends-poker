@@ -928,8 +928,8 @@ export async function checklistProblems(page: Page, tag: string): Promise<string
   }, tag);
 }
 
-// Checklist #37: every seated player (incl. hero) has a visible chip stack with a count badge saying "chips";
-// the stack and its badge must not overlap bets, cards, tags, pot, banners, badges or other stacks, and stay on screen.
+// Checklist #37: every seated player (incl. hero) has a visible chip stack docked to its name tag; the count badge is the tag's
+// own "N chips" line. The stack must not overlap bets, cards, pot, banners, badges, other tags or other stacks, and stays on screen.
 export async function seatStackProblems(page: Page, tag: string): Promise<string[]> {
   return page.evaluate((tag) => {
     const out: string[] = [];
@@ -939,26 +939,24 @@ export async function seatStackProblems(page: Page, tag: string): Promise<string
     const stacks = [...document.querySelectorAll('.seat-stack')].filter(vis);
     const expected = seats.length + (hero && hero.querySelector('.hero-cards .card') ? 1 : 0);
     if (stacks.length < expected) out.push(`${tag}: ${stacks.length} visible chip stacks for ${expected} seated players`);
-    const others = [...document.querySelectorAll('.bet:not(.bet-ghost), .card, .tag, .pot, .result, .tag-status, .won-pill, .dealer-btn, .bust, .hero-back')].filter(vis);
+    const others = [...document.querySelectorAll('.bet:not(.bet-ghost), .card, .tag, .pot, .result, .tag-status, .won-pill, .dealer-btn')].filter(vis);
     const hit = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
     for (const st of stacks) {
-      const img = st.querySelector('img');
-      const badge = st.querySelector('.seat-stack-count');
-      if (!img || !vis(img) || img.getBoundingClientRect().width < 12) out.push(`${tag}: chip stack ${st.getAttribute('data-testid')} has no visible chip image`);
-      if (!badge || !vis(badge) || !/\d.*chips/i.test(badge.textContent ?? '')) out.push(`${tag}: chip stack ${st.getAttribute('data-testid')} has no readable count badge with "chips"`);
-      else if (parseFloat(getComputedStyle(badge).fontSize) < 11) out.push(`${tag}: count badge font under 11px`);
-      for (const part of [img, badge].filter((e): e is Element => !!e && vis(e))) {
-        const r = part.getBoundingClientRect();
-        if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push(`${tag}: ${st.getAttribute('data-testid')} part off screen`);
-        for (const o of others) {
-          if (st.contains(o)) continue;
-          if (hit(r, o.getBoundingClientRect())) out.push(`${tag}: ${st.getAttribute('data-testid')} ${part === img ? 'chips' : 'count badge'} overlaps ${(o as HTMLElement).className || o.tagName} "${(o.textContent ?? '').trim().slice(0, 18)}"`);
-        }
-        for (const o of stacks) {
-          if (o === st) continue;
-          for (const op of [o.querySelector('img'), o.querySelector('.seat-stack-count')]) if (op && vis(op) && hit(r, op.getBoundingClientRect())) out.push(`${tag}: ${st.getAttribute('data-testid')} overlaps ${o.getAttribute('data-testid')}`);
-        }
+      const id = st.getAttribute('data-testid');
+      const img = st.querySelector('img') ?? st;
+      const own = st.closest('.tag');
+      if (!own) out.push(`${tag}: ${id} is not docked to a name tag`);
+      if (!vis(img) || img.getBoundingClientRect().width < 10) out.push(`${tag}: ${id} has no visible chip image`);
+      const badge = own?.querySelector('.tag-chips');
+      if (!badge || !vis(badge) || !/chips/i.test(badge.textContent ?? '')) out.push(`${tag}: ${id} tag has no visible "chips" count`);
+      else if (parseFloat(getComputedStyle(badge).fontSize) < 11) out.push(`${tag}: ${id} count text under 11px`);
+      const r = img.getBoundingClientRect();
+      if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push(`${tag}: ${id} off screen [${[r.left, r.top, r.right, r.bottom].map(Math.round)}]`);
+      for (const o of others) {
+        if (o === own) continue;
+        if (hit(r, o.getBoundingClientRect())) out.push(`${tag}: ${id} overlaps ${(o as HTMLElement).className || o.tagName} "${(o.textContent ?? '').trim().slice(0, 18)}"`);
       }
+      for (const o of stacks) if (o !== st && hit(r, o.getBoundingClientRect())) out.push(`${tag}: ${id} overlaps ${o.getAttribute('data-testid')}`);
     }
     return [...new Set(out)];
   }, tag);

@@ -80,7 +80,7 @@ function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero
   );
 }
 
-function SeatTag({ s, t, me, hideWon, tap, short, brief }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean; brief?: boolean }) {
+function SeatTag({ s, t, me, hideWon, tap, short, brief, stack }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean; brief?: boolean; stack?: boolean }) {
   const st = useStore();
   const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
@@ -88,6 +88,7 @@ function SeatTag({ s, t, me, hideWon, tap, short, brief }: { s: any; t: any; me:
   return (
     <div class={'tag' + (s.isTurn ? ' turn' : '') + (s.folded ? ' folded' : '') + (s.won ? ' won' : '') + (winnersOf(t).has(s.seat) ? ' neon' : '')} data-testid={`seat-${s.seat}`} data-name={s.name}>
       <Avatar id={s.avatar} size={30} frame={s.frame} />
+      {stack && <SeatStack s={s} />}
       <div class="tag-text">
         <div class="tag-name">
           {s.name}
@@ -118,13 +119,14 @@ function SeatTag({ s, t, me, hideWon, tap, short, brief }: { s: any; t: any; me:
 
 
 // Checklist #37: a physical chip stack on the felt in front of every seat, with a chip-count badge.
-function SeatStack({ s, hero }: { s: any; hero?: boolean }) {
-  if (!s || s.stack == null) return null;
+// Checklist #37: a physical chip stack docked to the seat's name tag on its outer side (away from the table centre).
+// The count badge is the tag's own "N chips" line.
+function SeatStack({ s }: { s: any }) {
+  if (!s || s.stack == null || !art('chips_stack')) return null;
   return (
-    <div class={'seat-stack' + (hero ? ' hero-stack' : '') + (s.stack <= 0 ? ' empty' : '')} data-testid={`seat-stack-${s.seat}`} aria-hidden="true">
-      {art('chips_stack') ? <img src={art('chips_stack')} alt="" draggable={false} /> : null}
-      <span class="seat-stack-count">{fmtChips(s.stack)} {S.chips}</span>
-    </div>
+    <span class={'seat-stack' + (s.stack <= 0 ? ' empty' : '')} data-testid={`seat-stack-${s.seat}`} aria-hidden="true">
+      <img src={art('chips_stack')} alt="" draggable={false} />
+    </span>
   );
 }
 
@@ -219,8 +221,7 @@ function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: numb
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatStack s={s} />
-      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} />
+      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} stack />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
     </div>
   );
@@ -390,10 +391,9 @@ function Hero({ t }: { t: any }) {
       <div class="hero-cards" data-testid="my-cards">
         {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} delay={i * 90} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />)}
       </div>
-      <SeatStack s={s} hero />
       <div class="hero-tag">
         <QuickChatBubble seat={s.seat} place="hero" />
-        <SeatTag s={s} t={t} me={true} />
+        <SeatTag s={s} t={t} me={true} stack />
       </div>
     </div>
   );
