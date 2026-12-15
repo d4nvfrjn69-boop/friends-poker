@@ -136,7 +136,7 @@ export const S = {
   streets: { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River', showdown: 'Showdown', complete: 'Hand over' } as Record<string, string>,
 
   // fairness
-  fairTitle: 'Checkable shuffle',
+  fairTitle: 'Check the cards',
   fairExplain:
     'Before each hand the server shows a fingerprint (hash) of its secret seed. Every device at the table adds its own random seed. Before the hand the server also commits to each card position separately. After the hand it opens only the cards that were shown, and your browser checks each one against its commitment. The seed itself is never revealed, so folded cards stay hidden.',
   fairNextCommit: 'Next hand fingerprint',
@@ -382,6 +382,9 @@ export const S = {
   errors: {
     badRequest: 'That did not work. Please try again.',
     slowDown: 'Slow down a little.',
+    tooManySockets: 'Too many open connections. Close another tab and try again.',
+    sessionExpired: 'Your session expired. Please join again.',
+    renameLimit: 'You can change your nickname once every 10 minutes.',
     badSession: 'Your session expired. Pick a nickname again.',
     badName: 'Nickname must be 2–16 letters or numbers, and polite.',
     nameTaken: 'That nickname is already used by another player at your table. Pick a different one.',
@@ -447,6 +450,17 @@ export const S = {
   } as Record<string, string>,
 };
 
+/** Compact seat tags (100 px, one line): 950 -> "950", 4,950 -> "4.9K", 50,000 -> "50K", 1,200,000 -> "1.2M", 250,000,000 -> "250M", 1,500,000,000 -> "1.5B". */
+export function shortChips(n: number): string {
+  const v = Math.round(n);
+  const f = (x: number, u: string) => (Math.floor(x * 10 + 1e-9) / 10).toString().replace(/\.0\x24/, '') + u;
+  if (v >= 1_000_000_000) return f(v / 1_000_000_000, 'B');
+  if (v >= 100_000_000) return Math.floor(v / 1_000_000) + 'M';
+  if (v >= 1_000_000) return f(v / 1_000_000, 'M');
+  if (v >= 10_000) return Math.round(v / 1000) + 'K';
+  if (v >= 1000) return f(v / 1000, 'K');
+  return String(v);
+}
 export function fmtChips(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }

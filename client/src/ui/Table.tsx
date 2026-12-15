@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { S, fmtChips } from '../../../shared/strings.ts';
+import { S, fmtChips, shortChips } from '../../../shared/strings.ts';
 import { ITEM } from '../../../shared/catalog.ts';
 import { send, useStore, navigate, set } from '../store.ts';
 import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
-import { art, lookVars } from './art.ts';
+import { art, lookVars, useArt } from './art.ts';
 import { QUICK_CHAT_IDS, isQuickChatId, quickChatRemainingMs, visibleQuickChat } from '../../../shared/quickchat.ts';
 import { ChatPanel } from './Chat.tsx';
 import { SeatMenuCtx, SeatTap, SeatMenuLayer, type SeatMenuInfo } from './SeatMenu.tsx';
@@ -13,6 +13,8 @@ import { HistoryPanel } from './History.tsx';
 import { SupportPanel } from './Screens.tsx';
 import { SitGoBar, SitGoFinish } from './SitGo.tsx';
 import { seatPos, compactSeats, denseSeats, ringFor } from './betpos.ts';
+import { fitTagNames } from './tagfit.ts';
+import { dockSeatStacks } from './stackdock.ts';
 import { measureTable, placeBets, placedBets, betTight, tightClass, MAX_TIGHT, type Pos } from './betlayout.ts';
 import { sliderLabels } from './slider.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
@@ -80,7 +82,7 @@ function QuickChatBubble({ seat, place }: { seat: number; place: 'above' | 'hero
   );
 }
 
-function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean }) {
+function SeatTag({ s, t, me, hideWon, tap, short, brief, stack }: { s: any; t: any; me: boolean; hideWon?: boolean; tap?: boolean; short?: boolean; brief?: boolean; stack?: boolean }) {
   const st = useStore();
   const turnLeft = s.isTurn && t.hand ? t.hand.turnMsLeft : 0;
   const status = !s.connected ? S.offlineTag : s.away ? S.away : s.sittingOut ? S.sittingOut : s.folded ? S.foldedTag : s.allIn ? S.allInTag : null;
@@ -88,13 +90,14 @@ function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolea
   return (
     <div class={'tag' + (s.isTurn ? ' turn' : '') + (s.folded ? ' folded' : '') + (s.won ? ' won' : '') + (winnersOf(t).has(s.seat) ? ' neon' : '')} data-testid={`seat-${s.seat}`} data-name={s.name}>
       <Avatar id={s.avatar} size={30} frame={s.frame} />
+      {stack && <SeatStack s={s} />}
       <div class="tag-text">
         <div class="tag-name">
           {s.name}
           {me ? ` (${S.you})` : ''}
         </div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
-          {short ? fmtChips(s.stack) : S.roomChips(s.stack)}
+          {brief ? shortChips(s.stack) + ' ' + S.chips : short ? fmtChips(s.stack) + ' ' + S.chips : S.roomChips(s.stack)}
         </div>
       </div>
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
@@ -113,6 +116,19 @@ function SeatTag({ s, t, me, hideWon, tap, short }: { s: any; t: any; me: boolea
       )}
       {tap && <SeatTap playerId={s.playerId} name={s.name} where="tag" />}
     </div>
+  );
+}
+
+
+// Checklist #37: a physical chip stack on the felt in front of every seat, with a chip-count badge.
+// Checklist #37: a physical chip stack docked to the seat's name tag on its outer side (away from the table centre).
+// The count badge is the tag's own "N chips" line.
+function SeatStack({ s }: { s: any }) {
+  if (!s || s.stack == null || !art('chips_stack')) return null;
+  return (
+    <span class={'seat-stack' + (s.stack <= 0 ? ' empty' : '')} data-testid={`seat-stack-${s.seat}`} aria-hidden="true">
+      <img src={art('chips_stack')} alt="" draggable={false} />
+    </span>
   );
 }
 
@@ -193,6 +209,22 @@ function useBetLayout(stage: HTMLElement | null) {
   return pos;
 }
 
+/** Checklist #37: dock the chip stacks on their tags after the bets are placed (runs after every render and on resize). */
+function useStackDock(stage: HTMLElement | null, dep: unknown) {
+  useLayoutEffect(() => {
+    if (stage) { fitTagNames(stage); dockSeatStacks(stage); }
+  });
+  useEffect(() => {
+    if (!stage) return;
+    let raf = 0;
+    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { fitTagNames(stage); dockSeatStacks(stage); }); };
+    window.addEventListener('resize', again);
+    stage.addEventListener('animationend', again);
+    return () => { window.removeEventListener('resize', again); stage.removeEventListener('animationend', again); cancelAnimationFrame(raf); };
+  }, [stage]);
+  void dep;
+}
+
 
 function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: number; t: any; portrait: boolean; sp: boolean }) {
   const p = seatPos(k, n, portrait, sp);
@@ -207,7 +239,7 @@ function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: numb
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} />
+      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} stack />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
     </div>
   );
@@ -379,7 +411,7 @@ function Hero({ t }: { t: any }) {
       </div>
       <div class="hero-tag">
         <QuickChatBubble seat={s.seat} place="hero" />
-        <SeatTag s={s} t={t} me={true} />
+        <SeatTag s={s} t={t} me={true} stack />
       </div>
     </div>
   );
@@ -452,6 +484,7 @@ export function TableScreen() {
   const [stageEl, setStageEl] = useState<HTMLElement | null>(null);
   const slide = useChipSlide(t, portrait);
   const betPos = useBetLayout(stageEl);
+  useStackDock(stageEl, betPos);
   const pulse = usePulse(t, st.tableFresh);
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenu, setSeatMenu] = useState<SeatMenuInfo | null>(null);
@@ -463,7 +496,8 @@ export function TableScreen() {
   }, []);
   const eq = st.me?.locker?.equipped ?? {};
   const felt = st.previewFelt ?? eq.felt ?? 'felt_neon';
-  const vars = useMemo(() => lookVars(felt, eq.cardback ?? 'cardback_neon'), [felt, eq.cardback, st.tableAt > 0]);
+  useArt(); // re-render when the style switcher swaps art, so the table scene follows the chosen style
+  const vars = lookVars(felt, eq.cardback ?? 'cardback_neon');
   if (!t) return <div class="center-msg">{st.conn === 'open' ? S.connecting : S.reconnecting}</div>;
   const n = t.seats.length;
   const base = t.me.seat >= 0 ? t.me.seat : 0;
@@ -509,14 +543,14 @@ export function TableScreen() {
           <svg class="ptable" viewBox="0 0 390 620" preserveAspectRatio="none" focusable="false">
             <defs>
               <linearGradient id="pt-rim" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#4a2472" />
-                <stop offset=".55" stop-color="#341452" />
-                <stop offset="1" stop-color="#7a45aa" />
+                <stop offset="0" style="stop-color: var(--rim-1, #4a2472)" />
+                <stop offset=".55" style="stop-color: var(--rim-1, #341452)" />
+                <stop offset="1" style="stop-color: var(--rim-2, #7a45aa)" />
               </linearGradient>
               <radialGradient id="pt-felt" cx="50%" cy="22%" r="85%">
-                <stop offset="0" stop-color="#5a25a0" />
-                <stop offset=".6" stop-color="#3b1477" />
-                <stop offset="1" stop-color="#240a4c" />
+                <stop offset="0" style="stop-color: var(--felt-1, #5a25a0)" />
+                <stop offset=".6" style="stop-color: var(--felt-2, #3b1477)" />
+                <stop offset="1" style="stop-color: var(--felt-3, #240a4c)" />
               </radialGradient>
               <linearGradient id="pt-neon" x1="0" x2="1">
                 <stop offset="0" stop-color="#ff3fae" />
@@ -528,7 +562,7 @@ export function TableScreen() {
               </filter>
             </defs>
             <path d="M105 14 C 160 4, 230 4, 285 14 C 330 24, 388 300, 386 490 C 385 570, 320 608, 195 610 C 70 608, 5 570, 4 490 C 2 300, 60 24, 105 14 Z" fill="url(#pt-rim)" />
-            <path d="M110 28 C 162 19, 228 19, 280 28 C 320 38, 374 302, 372 486 C 371 556, 312 590, 195 592 C 78 590, 19 556, 18 486 C 16 302, 70 38, 110 28 Z" fill="#1c0936" />
+            <path d="M110 28 C 162 19, 228 19, 280 28 C 320 38, 374 302, 372 486 C 371 556, 312 590, 195 592 C 78 590, 19 556, 18 486 C 16 302, 70 38, 110 28 Z" style="fill: var(--felt-3, #1c0936)" />
             <path d="M114 40 C 164 32, 226 32, 276 40 C 312 50, 362 304, 360 482 C 359 546, 306 576, 195 578 C 84 576, 31 546, 30 482 C 28 304, 78 50, 114 40 Z" fill="url(#pt-felt)" />
             <path d="M22 548 C 70 604, 320 604, 368 548" fill="none" stroke="url(#pt-neon)" stroke-width="9" filter="url(#pt-glow)" />
           </svg>

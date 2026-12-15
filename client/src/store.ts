@@ -33,6 +33,7 @@ export interface ChatItem {
   name: string;
   text: string;
   ts: number;
+  host?: boolean;
 }
 
 export interface Emote {
@@ -289,7 +290,7 @@ function onMessage(m: any) {
       set({ notice: { code: m.code, amount: m.amount, at: Date.now() } });
       return;
     case 'error':
-      if (m.code === 'badSession') {
+      if (m.code === 'badSession' || m.code === 'sessionExpired') {
         outbox.length = 0; // queued actions belong to the session that is gone; never replay them as someone else
         ls.del(TOKEN_KEY);
         set({ needSignup: true, me: null });

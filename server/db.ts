@@ -165,6 +165,12 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS awards_player ON awards(player_id);
     `);
+    // Session token activity (sliding expiry, lows Dec 14): last time the token signed in.
+    const cols = this.db.prepare('PRAGMA table_info(players)').all() as { name: string }[];
+    if (!cols.some((c) => c.name === 'token_seen_at')) {
+      this.db.exec('ALTER TABLE players ADD COLUMN token_seen_at INTEGER');
+      this.db.exec('UPDATE players SET token_seen_at = created_at WHERE token_seen_at IS NULL');
+    }
   }
 
   private depth = 0;
@@ -204,7 +210,10 @@ export class Store {
     return this.get<PlayerRow>('SELECT id, name, created_at FROM players WHERE id = ?', id);
   }
   playerByTokenHash(h: string) {
-    return this.get<PlayerRow>('SELECT id, name, created_at FROM players WHERE token_hash = ?', h);
+    return this.get<PlayerRow & { token_seen_at: number | null }>('SELECT id, name, created_at, token_seen_at FROM players WHERE token_hash = ?', h);
+  }
+  touchToken(id: string, at: number) {
+    this.run('UPDATE players SET token_seen_at = ? WHERE id = ?', at, id);
   }
   signupsFromIpSince(ip: string, since: number): number {
     return Number(this.get<any>('SELECT COUNT(*) AS n FROM players WHERE created_ip = ? AND created_at >= ?', ip, since)!.n);

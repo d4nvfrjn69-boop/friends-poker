@@ -10,6 +10,11 @@ import { Wallet, WalletError, walletId, seatId } from './wallet.ts';
 import { claimDaily, canClaim, dayKey } from './daily.ts';
 import { parseClientMsg, cleanName, nameKey, isReservedName, cleanTableName, cleanChat, ClientMsg, ID_ALPHABET } from './validate.ts';
 import { Bucket, KeyedLimiter } from './ratelimit.ts';
+
+// Lows (red-team 2026-12-14): cap open sockets per IP and per signed-in player.
+export const MAX_SOCKETS_PER_IP = 20;
+export const MAX_SOCKETS_PER_PLAYER = 5;
+export const TOKEN_IDLE_MS = 30 * 86400000;
 import { buildView } from './view.ts';
 import { deckFor, newServerSeed, commitOf, positionCommitments } from './fair.ts';
 import { HandRecord, historyText } from './history.ts';
@@ -134,6 +139,8 @@ export class GameServer {
   private helloLimiter: KeyedLimiter;
   private inviteLimiter: KeyedLimiter;
   private chatLimiter: KeyedLimiter;
+  private renameLimiter: KeyedLimiter;
+  private actionLimiter: KeyedLimiter; // #40: one rename per player per 10 minutes
   private emoteLimiter: KeyedLimiter;
   private createLimiter: KeyedLimiter;
   private blockCache = new Map<string, Set<string>>();
@@ -161,6 +168,8 @@ export class GameServer {
     this.helloLimiter = new KeyedLimiter(30, 0.5, this.now);
     this.inviteLimiter = new KeyedLimiter(20, 20 / 600, this.now);
     this.chatLimiter = new KeyedLimiter(5, 0.5, this.now);
+    this.renameLimiter = new KeyedLimiter(1, 1 / 600, this.now);
+    this.actionLimiter = new KeyedLimiter(30, 10, this.now);
     this.emoteLimiter = new KeyedLimiter(3, 0.5, this.now);
     this.createLimiter = new KeyedLimiter(10, 10 / 600, this.now);
     this.recoverSitGos();
@@ -199,6 +208,13 @@ export class GameServer {
   // ---------- connection lifecycle ----------
   connect(ip: string, send: (m: object) => void, close: () => void): Conn {
     const c: Conn = { id: randomUUID(), ip, send, close, playerId: null, room: null, bucket: new Bucket(40, 20, this.now) };
+    let sameIp = 0;
+    for (const o of this.conns) if (o.ip === ip) sameIp++;
+    if (sameIp >= MAX_SOCKETS_PER_IP) {
+      this.dbg('conn refused', { ip, sameIp });
+      close();
+      return c;
+    }
     this.conns.add(c);
     this.dbg('conn+', { conn: c.id.slice(0, 8), ip: c.ip, total: this.conns.size });
     return c;
@@ -283,7 +299,14 @@ export class GameServer {
     return b;
   }
 
-  private markOnline(c: Conn, playerId: string) {
+  private markOnline(c: Conn, playerId: string): boolean {
+    let mine = 0;
+    for (const o of this.conns) if (o !== c && o.playerId === playerId) mine++;
+    if (mine >= MAX_SOCKETS_PER_PLAYER) {
+      this.err(c, 'tooManySockets');
+      c.close();
+      return false;
+    }
     c.playerId = playerId;
     this.dbg('online', { conn: c.id.slice(0, 8), player: playerId.slice(0, 8), wasOfflineMs: this.offlineSince.has(playerId) ? this.now() - this.offlineSince.get(playerId)! : null });
     const wasOffline = this.offlineSince.delete(playerId);
@@ -300,6 +323,7 @@ export class GameServer {
         this.maybeStart(r, false, 'player back online');
       }
     }
+    return true;
   }
 
   private handle(c: Conn, m: ClientMsg) {
@@ -308,7 +332,10 @@ export class GameServer {
       if (!this.helloLimiter.take(c.ip)) return this.err(c, 'slowDown');
       const p = this.store.playerByTokenHash(hashToken(m.token));
       if (!p) return this.err(c, 'badSession');
-      this.markOnline(c, p.id);
+      // Sliding expiry: a session token unused for 30 days stops working.
+      if (this.now() - (p.token_seen_at ?? p.created_at) > TOKEN_IDLE_MS) return this.err(c, 'sessionExpired');
+      this.store.touchToken(p.id, this.now());
+      if (!this.markOnline(c, p.id)) return;
       c.send(this.meMsg(p.id));
       return;
     }
@@ -329,12 +356,15 @@ export class GameServer {
         const n = this.store.get<{ n: number }>('SELECT COUNT(*) AS n FROM players')!.n;
         this.shop.equip(id, free[((Number(n) - 1) * 3) % free.length].id); // new players cycle through the 8 adults
       });
-      this.markOnline(c, id);
+      if (!this.markOnline(c, id)) return;
+      this.store.touchToken(id, this.now());
       c.send({ t: 'session', token });
       c.send(this.meMsg(id));
       return;
     }
     if (!c.playerId) return this.err(c, 'signInFirst');
+    // Lows: per-player limit on game actions (across all of that player's sockets), on top of the per-socket limit.
+    if (!this.actionLimiter.take(c.playerId)) return this.err(c, 'slowDown');
     const pid = c.playerId;
     const me = this.store.player(pid);
     if (!me) return this.err(c, 'badSession');
@@ -345,6 +375,7 @@ export class GameServer {
         if (!name) return this.err(c, 'badName');
         if (isReservedName(name)) return this.err(c, 'badName');
         if (this.nameTakenAtMyTables(pid, name)) return this.err(c, 'nameTaken');
+        if (name !== me.name && !this.renameLimiter.take(pid)) return this.err(c, 'renameLimit');
         this.store.rename(pid, name);
         for (const r of this.rooms.values()) {
           const i = r.table.seatOf(pid);
@@ -561,7 +592,7 @@ export class GameServer {
         const text = maskBadWords(raw);
         const ts = this.now();
         const id = this.store.addChat(room.id, pid, me.name, text, ts);
-        const item = { id, playerId: pid, name: me.name, text, ts };
+        const item = { id, playerId: pid, name: me.name, text, ts, host: pid === room.hostId };
         for (const rc of room.conns) if (!rc.playerId || !this.blocks(rc.playerId).has(pid)) rc.send({ t: 'chat', item });
         return;
       }
@@ -1055,7 +1086,7 @@ export class GameServer {
     const blocked = c.playerId ? this.blocks(c.playerId) : new Set<string>();
     c.send({
       t: 'chatHistory',
-      items: this.store.recentChat(room.id).filter((r) => !blocked.has(r.player_id)).map((r) => ({ id: r.id, playerId: r.player_id, name: r.name, text: r.text, ts: r.ts })),
+      items: this.store.recentChat(room.id).filter((r) => !blocked.has(r.player_id)).map((r) => ({ id: r.id, playerId: r.player_id, name: r.name, text: r.text, ts: r.ts, host: r.player_id === room.hostId })),
     });
   }
 
