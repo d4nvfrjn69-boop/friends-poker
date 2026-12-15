@@ -16,7 +16,8 @@ test('friends 4/6 verify and history: verify the last hand in the browser, downl
   await H.getByTestId('verify-open').click();
   await H.getByTestId('verify-run').click();
   await expect(H.getByTestId('verify-result')).toContainText('Verified');
-  await expect(H.getByTestId('verify')).toContainText('folded cards can be worked out too');
+  await expect(H.getByTestId('verify')).toContainText('does not prove the shuffle itself was fair');
+  await expect(H.getByTestId('verify')).not.toContainText('folded cards can be worked out too');
   await shot(H, '12-verify');
   await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
 
