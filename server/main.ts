@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { Store } from './db.ts';
 import { GameServer } from './game.ts';
 import { appendFileSync } from 'node:fs';
+import { InviteGate, inviteConfigFromEnv, clientIp } from './invite.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -15,6 +16,18 @@ const DB = process.env.DB_FILE ?? join(import.meta.dirname, '..', 'data', 'poker
 // Comma-separated host names (no scheme). Default: loopback only. LAN play: set ALLOWED_HOSTS to the LAN name/IP.
 const ALLOWED_HOSTS = new Set((process.env.ALLOWED_HOSTS ?? 'localhost,127.0.0.1,[::1]').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 const TEST_HOOKS = process.env.POKER_TEST_HOOKS === '1';
+// Hosted behind a TLS-terminating proxy (e.g. Railway): only when TRUST_PROXY_TLS=1 is set explicitly. Then the proxy's
+// X-Forwarded-Proto must be https, the client IP is the last X-Forwarded-For hop, ALLOWED_HOSTS must be set, and the
+// invite gate is required. Off by default (fail closed: a plain non-loopback bind still needs TLS_CERT/TLS_KEY).
+const TRUST_PROXY_TLS = process.env.TRUST_PROXY_TLS === '1';
+if (TRUST_PROXY_TLS && !process.env.ALLOWED_HOSTS) {
+  console.error('TRUST_PROXY_TLS=1 needs ALLOWED_HOSTS (the public host name). Refusing to start.');
+  process.exit(1);
+}
+if (TEST_HOOKS && (process.env.NODE_ENV === 'production' || TRUST_PROXY_TLS)) {
+  console.error('POKER_TEST_HOOKS is for tests only. Refusing to start in production.');
+  process.exit(1);
+}
 
 // Debug trace: off unless POKER_DEBUG_LOG=<file> is set (testing/diagnosis only). Every line carries the wall clock
 // and a monotonic clock, so a wall-clock jump (suspend/resume, NTP step) can be told apart from a real delay.
@@ -92,6 +105,12 @@ async function serveFile(res: ServerResponse, file: string, cache: boolean) {
 
 async function handleHttp(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://x');
+  if (TRUST_PROXY_TLS && url.pathname !== '/healthz' && req.headers['x-forwarded-proto'] !== 'https') {
+    res.writeHead(403, { 'Content-Type': 'text/plain' }).end('HTTPS only');
+    return;
+  }
+  // Invite gate before anything else (test hooks excepted: they exist only with POKER_TEST_HOOKS=1, never in production).
+  if (!(TEST_HOOKS && url.pathname.startsWith('/__test/')) && (await invite.handle(req, res, url.pathname, clientIp(req, TRUST_PROXY_TLS)))) return;
   if (TEST_HOOKS && url.pathname.startsWith('/__test/') && req.method === 'POST') {
     if (url.pathname === '/__test/day') {
       dayOffset = Number(url.searchParams.get('offset') ?? 0) | 0;
@@ -160,8 +179,15 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
 // LAN mode (listening beyond loopback) must use TLS: set TLS_CERT and TLS_KEY (e.g. a local mkcert certificate). Fail closed otherwise.
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 const TLS_CERT = process.env.TLS_CERT, TLS_KEY = process.env.TLS_KEY;
-if (!LOOPBACK.has(HOST) && !(TLS_CERT && TLS_KEY)) {
+if (!LOOPBACK.has(HOST) && !(TLS_CERT && TLS_KEY) && !TRUST_PROXY_TLS) {
   console.error('Refusing to listen on ' + HOST + ' without TLS. Set TLS_CERT and TLS_KEY for LAN mode.');
+  process.exit(1);
+}
+let invite: InviteGate;
+try {
+  invite = new InviteGate(inviteConfigFromEnv(process.env, Boolean(TLS_CERT && TLS_KEY) || TRUST_PROXY_TLS));
+} catch (e) {
+  console.error((e as Error).message);
   process.exit(1);
 }
 // Security headers go on every response (static files, SPA routes, /healthz, 400, 404, 405, 500) before any routing, so an error
@@ -181,6 +207,12 @@ server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const origin = req.headers.origin;
   if (url.pathname !== '/ws') return socket.destroy();
+  if (TRUST_PROXY_TLS && req.headers['x-forwarded-proto'] !== 'https') return socket.destroy();
+  // Invite gate: no valid invite cookie, no socket.
+  if (!invite.allowed(req)) {
+    socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    return;
+  }
   // Host allowlist: the Host header must be a known host (stops DNS rebinding), and a browser Origin must match it.
   const hostHeader = String(req.headers.host ?? '').toLowerCase();
   if (!ALLOWED_HOSTS.has(hostHeader.replace(/:\d+$/, '')) && !ALLOWED_HOSTS.has(hostHeader)) return socket.destroy();
@@ -192,7 +224,7 @@ server.on('upgrade', (req, socket, head) => {
     }
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    const ip = req.socket.remoteAddress ?? '?';
+    const ip = clientIp(req, TRUST_PROXY_TLS);
     const conn = gs.connect(
       ip,
       (m) => {
@@ -234,6 +266,7 @@ setInterval(doBackup, 3600000).unref();
 server.listen(PORT, HOST, () => {
   console.log(`Play-money poker running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (play money only, no cash value)`);
   if (TEST_HOOKS) console.log('TEST HOOKS ENABLED (testing only)');
+  console.log(invite.enabled ? 'Invite gate ON' : 'Invite gate off (no INVITE_CODE)');
 });
 
 const stop = () => {
