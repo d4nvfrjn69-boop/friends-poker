@@ -8,6 +8,9 @@ function freePort(): number {
 }
 const PORT = Number(process.env.E2E_PORT) || freePort();
 process.env.E2E_PORT = String(PORT); // workers inherit the same port
+// Anti chip-farming sign-up cap for the e2e server only (product default 8 per network per day). All e2e players come from
+// 127.0.0.1 and share one server DB, so the whole suite must fit under it: with 50, the 4 new reserved-name-toast
+// sign-ups pushed the suite to exactly 50 and tap-negative's next sign-up was refused (gate 49801334625, 0/12).
 const DB = `data/e2e-${Date.now()}.db`;
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -22,6 +25,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { PORT: String(PORT), DB_FILE: DB, POKER_TEST_HOOKS: '1', POKER_RESULT_MS: '900', POKER_START_MS: '200', POKER_RUNOUT_MS: '500', POKER_GRACE_MS: '4000', POKER_SNG_LEVEL_MS: '8000', POKER_SIGNUPS_PER_IP: '50', POKER_DAILY_PER_IP: '50', ...(process.env.E2E_DEBUG_LOG ? { POKER_DEBUG_LOG: process.env.E2E_DEBUG_LOG } : {}) },
+    env: { PORT: String(PORT), DB_FILE: DB, POKER_TEST_HOOKS: '1', POKER_RESULT_MS: '900', POKER_START_MS: '200', POKER_RUNOUT_MS: '500', POKER_GRACE_MS: '4000', POKER_SNG_LEVEL_MS: '8000', POKER_SIGNUPS_PER_IP: '200', POKER_DAILY_PER_IP: '50', ...(process.env.E2E_DEBUG_LOG ? { POKER_DEBUG_LOG: process.env.E2E_DEBUG_LOG } : {}) },
   },
 });
