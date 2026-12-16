@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
-import { send, useStore, confirmAge, navigate } from '../store.ts';
+import { send, set, useStore, confirmAge, navigate } from '../store.ts';
 import { Badge, Footer, Avatar, Modal } from './bits.tsx';
 import { SitGoCreate, ProfileBadges } from './SitGo.tsx';
 import { chooseStyle, useStyles } from './style.ts';
@@ -28,6 +28,11 @@ export function AgeGate() {
   );
 }
 
+// The reserved-name (or bad-name) toast belongs to the name that was submitted; editing the name ends it.
+function clearNameError() {
+  set({ error: null });
+}
+
 export function Signup() {
   const st = useStore();
   const [name, setName] = useState('');
@@ -42,7 +47,7 @@ export function Signup() {
       >
         <h1 class="logo">{S.appName}</h1>
         <h2>{S.nicknameTitle}</h2>
-        <input value={name} maxLength={16} placeholder={S.nicknamePlaceholder} aria-label={S.nicknamePlaceholder} data-testid="nickname" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <input value={name} maxLength={16} placeholder={S.nicknamePlaceholder} aria-label={S.nicknamePlaceholder} data-testid="nickname" onInput={(e) => { setName((e.target as HTMLInputElement).value); clearNameError(); }} />
         <p class="dim small">{S.nicknameHint}</p>
         <button class="btn primary big" data-testid="signup" disabled={st.conn !== 'open'}>
           {st.conn === 'open' ? S.continue : S.connecting}
@@ -241,7 +246,7 @@ function RenameModal({ onClose }: { onClose: () => void }) {
           onClose();
         }}
       >
-        <input value={n} maxLength={16} aria-label={S.nicknamePlaceholder} onInput={(e) => setN((e.target as HTMLInputElement).value)} />
+        <input value={n} maxLength={16} aria-label={S.nicknamePlaceholder} onInput={(e) => { setN((e.target as HTMLInputElement).value); clearNameError(); }} />
         <button class="btn primary">{S.save}</button>
       </form>
     </Modal>

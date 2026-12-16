@@ -235,13 +235,15 @@ function onMessage(m: any) {
   switch (m.t) {
     case 'session':
       ls.set(TOKEN_KEY, m.token);
-      set({ needSignup: false });
+      set({ needSignup: false, error: null }); // sign-up accepted: a sign-up error (e.g. reserved name) is done
       return;
     case 'me': {
       const first = !state.me;
       const rejoin = rejoinOnMe;
       rejoinOnMe = false;
-      set({ me: m.me, needSignup: false });
+      // a rename was accepted: its earlier error (e.g. reserved name) is done
+      const renamed = !!state.me && state.me.name !== m.me.name;
+      set(renamed ? { me: m.me, needSignup: false, error: null } : { me: m.me, needSignup: false });
       signedIn = true; // before the rejoin openTable, so it goes out before any queued action
       if (first || rejoin) afterSignedIn();
       flushOutbox();
