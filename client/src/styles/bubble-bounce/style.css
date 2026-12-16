@@ -1,0 +1,9 @@
+/* Bubble Bounce: rounded white cards with pastel rim and polka dots, round bubbly ranks, glossy suits; puffy plum chairs. */
+:root[data-style='bubble-bounce'] .card.face > .card-lift { background: var(--card-face-image, none) center / 100% 100% no-repeat, var(--card-face); border-radius: 14px; box-shadow: 0 4px 12px rgba(90,60,160,.45); }
+:root[data-style='bubble-bounce'] .card.sm.face > .card-lift { border-radius: 9px; }
+:root[data-style='bubble-bounce'] .card.face .cr { font-family: 'Arial Rounded MT Bold', 'Fredoka', 'Baloo 2', sans-serif; font-weight: 700; }
+:root[data-style='bubble-bounce'] .card.face .cbig { text-shadow: -2px -2px 0 rgba(255,255,255,.75), 0 3px 4px rgba(90,60,160,.35); }
+:root[data-style='bubble-bounce'] .seat > .bust::before {
+  border-radius: 46% 46% 22% 22% / 30% 30% 12% 12%;
+  background: radial-gradient(ellipse at 35% 22%, rgba(255,255,255,.35) 0 18%, transparent 40%), linear-gradient(180deg, #8a5aa8 0%, #6a3f8a 60%, #4a2a66 100%);
+  box-shadow: var(--frame, 0 0 0 3px #ffb3d9), inset 0 -8px 12px rgba(40,10,60,.35), 0 8px 16px rgba(0,0,0,.45); }

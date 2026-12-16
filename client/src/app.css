@@ -770,29 +770,29 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 
 /* Checklist #37: physical chip stack docked to the name tag on its outer side (away from the table centre), as one unit with the tag.
    The count badge is the tag's own "N chips" line. */
-.tag > .seat-stack { position: absolute; z-index: 2; display: block; pointer-events: none; width: 26px; height: 20px; top: 50%; transform: translateY(-50%); }
-.tag > .seat-stack img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 3px rgba(58,209,255,.85)) drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
-.tag > .seat-stack.empty img { opacity: .35; }
-.seat.side-left > .tag > .seat-stack { right: calc(100% + 2px); }
-.seat.side-right > .tag > .seat-stack { left: calc(100% + 2px); }
-.hero-tag .tag > .seat-stack { left: calc(100% + 3px); }
-.table-screen.compact .tag > .seat-stack { width: 16px; height: 13px; }
+/* moved (felt stacks): .tag > .seat-stack { position: absolute; z-index: 2; display: block; pointer-events: none; width: 26px; height: 20px; top: 50%; transform: translateY(-50%); } */
+/* moved (felt stacks): .tag > .seat-stack img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 3px rgba(58,209,255,.85)) drop-shadow(0 1px 2px rgba(0,0,0,.6)); } */
+/* moved (felt stacks): .tag > .seat-stack.empty img { opacity: .35; } */
+/* moved (felt stacks): .seat.side-left > .tag > .seat-stack { right: calc(100% + 2px); } */
+/* moved (felt stacks): .seat.side-right > .tag > .seat-stack { left: calc(100% + 2px); } */
+/* moved (felt stacks): .hero-tag .tag > .seat-stack { left: calc(100% + 3px); } */
+/* moved (felt stacks): .table-screen.compact .tag > .seat-stack { width: 16px; height: 13px; } */
 /* Phone / iPad portrait: the tags reach the screen edge, so there is no room outside them. The stack is docked to the tag's
    outer top corner, sitting on the tag's top edge above the outer end (over the portrait in the tag / the empty end of the tag). */
-.table-screen.portrait .seat.side-left > .tag > .seat-stack { right: auto; left: 0; top: 0; transform: translateY(-85%); width: 20px; height: 15px; }
-.table-screen.portrait .seat.side-right > .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 20px; height: 15px; }
-.table-screen.portrait .hero-tag .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
-.table-screen.portrait.compact .seat.side-left > .tag > .seat-stack,
-.table-screen.portrait.compact .seat.side-right > .tag > .seat-stack { width: 16px; height: 12px; }
+/* moved (felt stacks): .table-screen.portrait .seat.side-left > .tag > .seat-stack { right: auto; left: 0; top: 0; transform: translateY(-85%); width: 20px; height: 15px; } */
+/* moved (felt stacks): .table-screen.portrait .seat.side-right > .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 20px; height: 15px; } */
+/* moved (felt stacks): .table-screen.portrait .hero-tag .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; } */
+/* moved (felt stacks): .table-screen.portrait.compact .seat.side-left > .tag > .seat-stack, */
+/* moved (felt stacks): .table-screen.portrait.compact .seat.side-right > .tag > .seat-stack { width: 16px; height: 12px; } */
 /* Hero: the dealer button and the ALL-IN badge sit at the right end of your tag, so your stack docks on the left end of the tag's top edge. */
-.table-screen.portrait .hero-tag .tag > .seat-stack { right: auto; left: 0; }
+/* moved (felt stacks): .table-screen.portrait .hero-tag .tag > .seat-stack { right: auto; left: 0; } */
 /* iPad landscape: side seats' tags reach the screen edge, so every stack docks on its tag's outer top corner (inside the tag's width). */
-.table-screen.landscape .seat.side-left > .tag > .seat-stack { right: auto; left: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
-.table-screen.landscape .seat.side-right > .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
-.table-screen.landscape .hero-tag .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; }
+/* moved (felt stacks): .table-screen.landscape .seat.side-left > .tag > .seat-stack { right: auto; left: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; } */
+/* moved (felt stacks): .table-screen.landscape .seat.side-right > .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; } */
+/* moved (felt stacks): .table-screen.landscape .hero-tag .tag > .seat-stack { left: auto; right: 0; top: 0; transform: translateY(-85%); width: 22px; height: 16px; } */
 /* 4 players: the side tags start past the screen edge (left -8 on phone, right 398), so the stack sits 10 px in from the tag's outer corner. */
-.table-screen[data-ring='4'] .seat.side-left > .tag > .seat-stack { left: 10px; }
-.table-screen[data-ring='4'] .seat.side-right > .tag > .seat-stack { right: 10px; }
+/* moved (felt stacks): .table-screen[data-ring='4'] .seat.side-left > .tag > .seat-stack { left: 10px; } */
+/* moved (felt stacks): .table-screen[data-ring='4'] .seat.side-right > .tag > .seat-stack { right: 10px; } */
 /* Big stacks: a compact tag whose name is still cut after widening stacks its chips line under the name (text stays 11/12 px). */
 .table-screen.compact .seat > .tag.tag-stacked { height: auto; padding: 1px 2px; }
 .table-screen.compact .seat > .tag.tag-stacked .tag-text { flex-direction: column; align-items: center; justify-content: center; gap: 0; }
@@ -895,3 +895,31 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   .table-screen.portrait:not(.compact)[data-ring='5'] .bet { gap: 2px; padding: 2px 4px 2px 1px; }
   .table-screen.portrait:not(.compact)[data-ring='5'] .bet .chip-img { height: 18px; }
 }
+
+/* Dec 15 2026 (Gork screenshot check): "You" and "Host" badges on the name tag. They sit on the tag's top edge as small pills,
+   so they never take width from the name. Text 11 px. */
+.tag > .tag-you, .tag > .tag-host { position: absolute; top: -9px; font-size: 11px; line-height: 13px; font-weight: 800; padding: 0 5px; border-radius: 999px; white-space: nowrap; z-index: 3; pointer-events: none; }
+.tag > .tag-you { left: 6px; background: #efe6ff; color: #2a1247; }
+.tag > .tag-host { right: 6px; background: var(--gold, #ffcf5a); color: #1a1024; }
+.table-screen.compact .seat > .tag > .tag-host { top: -15px; right: auto; left: 4px; }
+.table-screen.portrait .hero-tag .tag > .tag-you { left: auto; right: 6px; }
+.table-screen.portrait .hero-tag .tag > .tag-host { right: auto; left: 6px; }
+
+/* Names: the fit pass (tagfit.ts) may widen a tag, shrink the name to no less than 11 px, or wrap it onto two lines. */
+.tag .tag-name.tag-name-wrap { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.05; }
+
+/* Phone age gate / footer: the three legal links share one row (the Refund Policy link used to wrap alone below). */
+@media (max-width: 420px) {
+  .footer { padding-left: 6px; padding-right: 6px; }
+  .legal-links { gap: 14px; flex-wrap: nowrap; }
+  .legal-links a { white-space: nowrap; }
+}
+
+/* Checklist #37 (Dec 15 2026): a real chip stack on the felt in front of each seat, drawn from single chips.
+   Height grows with the stack (data-levels). stackdock.ts sets left/top in stage coordinates. */
+.stage > .seat-stack, .seat > .seat-stack, .hero > .seat-stack { position: absolute; z-index: 3; display: block; pointer-events: none; }
+.seat-stack img { position: absolute; left: 0; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; bottom: calc(var(--i, 0) * var(--chip-step, 4px)); filter: drop-shadow(0 1px 1px rgba(0,0,0,.55)); }
+.seat-stack.empty img { opacity: .35; }
+
+/* Hero: the ALL-IN badge sits above your name tag (phone, iPad 8-9 players), so your You/Host pills go on the tag's bottom edge. */
+.hero-tag .tag > .tag-you, .hero-tag .tag > .tag-host { top: auto; bottom: -9px; }

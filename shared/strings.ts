@@ -387,6 +387,7 @@ export const S = {
     renameLimit: 'You can change your nickname once every 10 minutes.',
     badSession: 'Your session expired. Pick a nickname again.',
     badName: 'Nickname must be 2–16 letters or numbers, and polite.',
+    reservedName: 'That nickname is reserved. Please pick a different one.',
     nameTaken: 'That nickname is already used by another player at your table. Pick a different one.',
     signInFirst: 'Pick a nickname first.',
     signupLimit: 'Too many new players from this network today. Try again later.',

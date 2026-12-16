@@ -90,16 +90,14 @@ function SeatTag({ s, t, me, hideWon, tap, short, brief, stack }: { s: any; t: a
   return (
     <div class={'tag' + (s.isTurn ? ' turn' : '') + (s.folded ? ' folded' : '') + (s.won ? ' won' : '') + (winnersOf(t).has(s.seat) ? ' neon' : '')} data-testid={`seat-${s.seat}`} data-name={s.name}>
       <Avatar id={s.avatar} size={30} frame={s.frame} />
-      {stack && <SeatStack s={s} />}
       <div class="tag-text">
-        <div class="tag-name">
-          {s.name}
-          {me ? ` (${S.you})` : ''}
-        </div>
+        <div class="tag-name">{s.name}</div>
         <div class="tag-chips" data-testid={`stack-${s.seat}`}>
           {brief ? shortChips(s.stack) + ' ' + S.chips : short ? fmtChips(s.stack) + ' ' + S.chips : S.roomChips(s.stack)}
         </div>
       </div>
+      {me && <span class="tag-you" data-testid="you-badge">{S.you}</span>}
+      {s.playerId != null && s.playerId === t.hostId && <span class="tag-host" data-testid={'seat-host-' + s.seat}>{S.host}</span>}
       {t.button === s.seat && <span class="dealer-btn">{S.dealer}</span>}
       {status && <span class={'tag-status' + (s.allIn ? ' allin' : '')}>{status}</span>}
       {s.isTurn && turnLeft > 0 && <span key={`${t.handNo}-${t.hand?.toAct}-${t.hand?.street}`} class="timer" style={{ animationDuration: `${turnLeft}ms`, width: `${(100 * turnLeft) / t.hand.turnMs}%` }} />}
@@ -123,11 +121,20 @@ function SeatTag({ s, t, me, hideWon, tap, short, brief, stack }: { s: any; t: a
 // Checklist #37: a physical chip stack on the felt in front of every seat, with a chip-count badge.
 // Checklist #37: a physical chip stack docked to the seat's name tag on its outer side (away from the table centre).
 // The count badge is the tag's own "N chips" line.
-function SeatStack({ s }: { s: any }) {
-  if (!s || s.stack == null || !art('chips_stack')) return null;
+// Drawn from the single chip image (which follows the cartoon style), one chip per level, so the height shows the stack size
+// (stackLevels, in big blinds). stackdock.ts places it on the felt in front of its seat.
+export function stackLevels(stack: number, bigBlind: number): number {
+  if (!(stack > 0)) return 0;
+  const bb = bigBlind > 0 ? bigBlind : 1;
+  const n = stack / bb;
+  return n < 10 ? 1 : n < 30 ? 2 : n < 80 ? 3 : n < 200 ? 4 : 5;
+}
+function SeatStack({ s, t }: { s: any; t: any }) {
+  if (!s || s.stack == null || !art('chip_pink')) return null;
+  const levels = stackLevels(s.stack, Number(t?.settings?.bigBlind));
   return (
-    <span class={'seat-stack' + (s.stack <= 0 ? ' empty' : '')} data-testid={`seat-stack-${s.seat}`} aria-hidden="true">
-      <img src={art('chips_stack')} alt="" draggable={false} />
+    <span class={'seat-stack' + (levels === 0 ? ' empty' : '')} data-testid={'seat-stack-' + s.seat} data-seat={s.seat} data-levels={levels} aria-hidden="true">
+      {Array.from({ length: Math.max(1, levels) }, (_, i) => <img key={i} src={art('chip_pink')} alt="" draggable={false} style={{ '--i': i } as any} />)}
     </span>
   );
 }
@@ -239,7 +246,8 @@ function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: numb
       <div class="seat-cards">
         {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
       </div>
-      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} stack />
+      <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} />
+      <SeatStack s={s} t={t} />
       {s.won > 0 && <span class="won-pill seat-won">+{fmtChips(s.won)}</span>}
     </div>
   );
@@ -411,8 +419,9 @@ function Hero({ t }: { t: any }) {
       </div>
       <div class="hero-tag">
         <QuickChatBubble seat={s.seat} place="hero" />
-        <SeatTag s={s} t={t} me={true} stack />
+        <SeatTag s={s} t={t} me={true} />
       </div>
+      <SeatStack s={s} t={t} />
     </div>
   );
 }

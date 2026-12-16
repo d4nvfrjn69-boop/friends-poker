@@ -342,7 +342,7 @@ export class GameServer {
     if (m.t === 'signup') {
       const name = cleanName(m.name);
       if (!name) return this.err(c, 'badName');
-      if (isReservedName(name)) return this.err(c, 'badName');
+      if (isReservedName(name)) return this.err(c, 'reservedName');
       // Anti chip-farming: limit new accounts per network per day.
       if (this.store.signupsFromIpSince(c.ip, this.now() - 86400000) >= this.opts.signupsPerIpPerDay) return this.err(c, 'signupLimit');
       const token = randomBytes(32).toString('base64url');
@@ -373,7 +373,7 @@ export class GameServer {
       case 'rename': {
         const name = cleanName(m.name);
         if (!name) return this.err(c, 'badName');
-        if (isReservedName(name)) return this.err(c, 'badName');
+        if (isReservedName(name)) return this.err(c, 'reservedName');
         if (this.nameTakenAtMyTables(pid, name)) return this.err(c, 'nameTaken');
         if (name !== me.name && !this.renameLimiter.take(pid)) return this.err(c, 'renameLimit');
         this.store.rename(pid, name);

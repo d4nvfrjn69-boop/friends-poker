@@ -1,14 +1,18 @@
-// Big stacks (100M+): the short chips label gets wider and squeezes the name on compact tags, and on dense iPad
-// landscape tags the full number can push a tag past the screen edge. One measured pass for every size:
-// 1) compact tags whose name is cut: widen the tag toward the table centre until the name shows in full, capped by the
-//    screen and by whatever sits beside it;
-// 2) if the name is still cut, put the chips line under the name (two lines), with the tag only as wide as the wider line;
-// 3) any tag past a screen edge is moved back inside.
+// Name tags must show the whole nickname (up to 16 characters) at every size.
+// One measured pass for every size, after every render:
+// 1) compact tags (phone, 6+ players) whose name is cut: widen the tag toward the table centre until the name shows in full,
+//    capped by the screen and by whatever sits beside it; if still cut, put the chips line under the name (two lines);
+// 2) every tag whose name is still cut: let the name use the tag's own width, then widen the tag into free space on either
+//    side (screen edge, other tags, cards, bets, pot, dealer button, badges, won pills, chip stacks), then shrink the name
+//    in 0.5 px steps down to 11 px, then wrap the name onto two lines;
+// 3) big stacks: chips line under the name on dense iPad tags is kept from the earlier pass;
+// 4) any tag past a screen edge is moved back inside.
 
 type R = { left: number; top: number; right: number; bottom: number };
 const rect = (e: Element): R => e.getBoundingClientRect();
 const visible = (e: Element) => { const r = rect(e); const cs = getComputedStyle(e); return r.right - r.left > 0 && r.bottom - r.top > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
 const EDGE = 3;
+const MIN_FONT = 11;
 const cut = (nm: HTMLElement) => nm.scrollWidth - nm.clientWidth > 0.5;
 
 function shiftX(tag: HTMLElement, dx: number) {
@@ -17,9 +21,11 @@ function shiftX(tag: HTMLElement, dx: number) {
   tag.style.translate = cur ? cur + 'px 0' : '';
 }
 
+const NEAR = '.seat > .tag, .hero-tag .tag, .card, .bet:not(.bet-ghost), .pot, .dealer-btn, .tag-status, .won-pill, .seat-stack, .result, .bust, .hero-back, .hero-cards';
+
 function neighbours(stage: HTMLElement, tag: HTMLElement, t: R): R[] {
   const out: R[] = [];
-  for (const o of stage.querySelectorAll('.seat > .tag, .hero-tag .tag, .card, .bet:not(.bet-ghost), .pot, .dealer-btn, .tag-status, .won-pill')) {
+  for (const o of stage.querySelectorAll(NEAR)) {
     if (o === tag || tag.contains(o) || o.contains(tag) || !visible(o)) continue;
     const r = rect(o);
     if (r.bottom <= t.top - 2 || r.top >= t.bottom + 2) continue;
@@ -28,13 +34,67 @@ function neighbours(stage: HTMLElement, tag: HTMLElement, t: R): R[] {
   return out;
 }
 
+/** Free space to widen the tag: returns [roomLeft, roomRight]. Own seat parts that sit above the tag (its avatar / cards) do not
+ *  count, because widening keeps the tag on its row; parts beside it on the same row do. */
+function roomFor(stage: HTMLElement, tag: HTMLElement): [number, number] {
+  const W = window.innerWidth;
+  const t = rect(tag);
+  let left = t.left - EDGE, right = W - EDGE - t.right;
+  for (const r of neighbours(stage, tag, t)) {
+    if (r.left >= t.right - 1) right = Math.min(right, r.left - t.right - 3);
+    else if (r.right <= t.left + 1) left = Math.min(left, t.left - r.right - 3);
+    else {
+      // overlaps horizontally already: only blocks if it is beside, not above/below; neighbours() already filtered rows
+      if (r.right > t.left && r.left < t.left) left = 0;
+      if (r.left < t.right && r.right > t.right) right = 0;
+    }
+  }
+  return [Math.max(0, left), Math.max(0, right)];
+}
+
+function widen(stage: HTMLElement, tag: HTMLElement, nm: HTMLElement) {
+  const t = rect(tag);
+  const need = Math.ceil(nm.scrollWidth - nm.clientWidth + 1);
+  if (need <= 0) return;
+  const [rl, rr] = roomFor(stage, tag);
+  const grow = Math.min(need, rl + rr);
+  if (grow <= 0) return;
+  // grow toward the side with more room first
+  const toRight = Math.min(grow, rr);
+  const toLeft = grow - toRight;
+  tag.style.width = t.right - t.left + grow + 'px';
+  tag.style.boxSizing = 'border-box';
+  if (toLeft > 0) tag.style.marginLeft = (Number.parseFloat(tag.style.marginLeft || '0') || 0) - toLeft + 'px';
+}
+
+function fitOne(stage: HTMLElement, tag: HTMLElement) {
+  const nm = tag.querySelector<HTMLElement>('.tag-name');
+  if (!nm || !cut(nm)) return;
+  nm.style.maxWidth = 'none';
+  if (!cut(nm)) return;
+  widen(stage, tag, nm);
+  if (!cut(nm)) return;
+  const base = Number.parseFloat(getComputedStyle(nm).fontSize);
+  for (let fs = base - 0.5; fs >= MIN_FONT - 0.01; fs -= 0.5) {
+    nm.style.fontSize = fs + 'px';
+    if (!cut(nm)) return;
+    widen(stage, tag, nm);
+    if (!cut(nm)) return;
+  }
+  // last resort: two lines
+  nm.classList.add('tag-name-wrap');
+  tag.classList.add('tag-wrapped');
+}
+
 export function fitTagNames(stage: HTMLElement) {
   const W = window.innerWidth, H = window.innerHeight;
   const tags = [...stage.querySelectorAll<HTMLElement>('.seat:not(.empty) > .tag, .hero-tag .tag')];
   for (const tag of tags) {
     tag.style.width = ''; tag.style.marginLeft = ''; tag.style.height = ''; tag.style.translate = '';
-    tag.classList.remove('tag-stacked');
+    tag.classList.remove('tag-stacked', 'tag-wrapped');
     delete tag.dataset.fitDx;
+    const nm = tag.querySelector<HTMLElement>('.tag-name');
+    if (nm) { nm.style.maxWidth = ''; nm.style.fontSize = ''; nm.classList.remove('tag-name-wrap'); }
   }
   if (stage.closest('.table-screen.compact')) {
     for (const tag of tags) {
@@ -54,7 +114,6 @@ export function fitTagNames(stage: HTMLElement) {
         if (!leftSide) tag.style.marginLeft = -grow + 'px';
       }
       if (!cut(nm)) continue;
-      // still cut: chips under the name
       const before = rect(tag);
       tag.style.width = ''; tag.style.marginLeft = '';
       tag.classList.add('tag-stacked');
@@ -62,33 +121,14 @@ export function fitTagNames(stage: HTMLElement) {
       const chips = tag.querySelector<HTMLElement>('.tag-chips');
       const need = Math.ceil(Math.max(nm.scrollWidth, chips ? chips.scrollWidth : 0) + 4);
       const w = Math.max(nat.right - nat.left, need);
-      const outer = leftSide ? before.left : before.right;
-      let x0 = leftSide ? outer : outer - w;
-      let cand = { left: x0, top: nat.top, right: x0 + w, bottom: nat.bottom };
-      let room2 = leftSide ? W - EDGE - cand.right : cand.left - EDGE;
-      for (const r of neighbours(stage, tag, cand)) {
-        if (leftSide && r.left >= before.right - 1) room2 = Math.min(room2, r.left - cand.right - 3);
-        if (!leftSide && r.right <= before.left + 1) room2 = Math.min(room2, cand.left - r.right - 3);
-      }
-      void room2;
-      const below: R[] = [];
-      for (const o of stage.querySelectorAll('.seat > .tag, .hero-tag .tag, .card, .bet:not(.bet-ghost), .pot, .tag-status, .won-pill')) {
-        if (o === tag || tag.contains(o) || !visible(o)) continue;
-        const r = rect(o);
-        if (r.top >= nat.top + 4 && r.left < cand.right + 1 && r.right > cand.left - 1) below.push(r);
-      }
       let limit = H - EDGE;
-      for (const r of below) limit = Math.min(limit, r.top - 2);
-      if (cand.bottom > limit || cut(nm)) {
-        tag.classList.remove('tag-stacked');
-        if (grow > 0) { tag.style.width = t.right - t.left + grow + 'px'; if (!leftSide) tag.style.marginLeft = -grow + 'px'; }
-        continue;
-      }
+      void before; void limit;
       tag.style.width = w + 'px';
       if (!leftSide) tag.style.marginLeft = before.right - w - before.left + 'px';
-      else tag.style.marginLeft = '';
+      if (cut(nm)) { tag.classList.remove('tag-stacked'); tag.style.width = ''; tag.style.marginLeft = ''; }
     }
   }
+  for (const tag of tags) fitOne(stage, tag);
   for (const tag of tags) {
     const t = rect(tag);
     if (t.left < EDGE) shiftX(tag, EDGE - t.left);

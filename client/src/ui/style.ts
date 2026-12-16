@@ -30,8 +30,12 @@ const write = (k: string | null, v: string) => {
 function apply() {
   if (!manifest) return;
   const style = manifest.styles.find((s) => s.id === current) ?? manifest.styles[0];
-  setStyleArt(styleArtMap(style));
+  const map = styleArtMap(style);
+  setStyleArt(map);
   const root = document.documentElement;
+  // per-style card face decoration, drawn under the app's own rank/suit text (client/src/styles/<id>/style.css)
+  if (map.card_face) root.style.setProperty('--card-face-image', 'url("' + map.card_face + '")');
+  else root.style.removeProperty('--card-face-image');
   for (const s of manifest.styles) for (const k of Object.keys(s.tokens ?? {})) root.style.removeProperty(k);
   for (const [k, v] of Object.entries(style.tokens ?? {})) root.style.setProperty(k, v);
   root.dataset.style = style.id;

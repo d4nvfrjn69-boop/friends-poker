@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import './theme.css';
 import './app.css';
+import './styles/index.css';
 import { App } from './App.tsx';
 import { connect, navigate } from './store.ts';
 import { loadArt } from './ui/art.ts';

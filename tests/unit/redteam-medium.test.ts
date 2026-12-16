@@ -119,6 +119,6 @@ describe('Medium 2: name spoofing', () => {
   it('signup refuses reserved names', () => {
     const gs = setup();
     const c = new Client(gs).signup('System');
-    expect(c.lastError()).toBe('badName');
+    expect(c.lastError()).toBe('reservedName');
   });
 });

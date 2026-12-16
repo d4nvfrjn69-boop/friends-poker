@@ -69,7 +69,7 @@ describe('style manifest', () => {
     const m = manifest();
     for (const s of m.styles) {
       const map = styleArtMap(s);
-      for (const k of ['felt_galaxy', 'bg_felt_neon', 'cardback_neon', 'player_back', 'card_As', 'chip_pink', 'chips_stack', 'char_hana', 'award_first_trophy'])
+      for (const k of ['felt_galaxy', 'bg_felt_neon', 'cardback_neon', 'player_back', 'card_face', 'chip_pink', 'chips_stack', 'char_hana', 'award_first_trophy'])
         expect(map[k], `${s.id} ${k}`).toMatch(/^\/styles\//);
     }
   });

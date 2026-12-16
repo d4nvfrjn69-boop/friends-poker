@@ -971,10 +971,14 @@ export async function seatStackProblems(page: Page, tag: string): Promise<string
     for (const st of stacks) {
       const id = st.getAttribute('data-testid');
       const img = st.querySelector('img') ?? st;
-      const own = st.closest('.tag');
-      if (!own) out.push(`${tag}: ${id} is not docked to a name tag`);
+      const own = st.closest('.seat, .hero');
+      if (!own) out.push(`${tag}: ${id} is not attached to a seat`);
+      if (st.closest('.tag')) out.push(`${tag}: ${id} is still docked on a name tag instead of the felt`);
+      if (st.getAttribute('data-corner') === 'fallback') out.push(`${tag}: ${id} found no free spot on the felt (fallback placement)`);
+      if (st.querySelectorAll('img').length < 1) out.push(`${tag}: ${id} has no chips`);
+      if (img.getBoundingClientRect().height < 16) out.push(`${tag}: ${id} chip stack is under 16 px tall`);
       if (!vis(img) || img.getBoundingClientRect().width < 10) out.push(`${tag}: ${id} has no visible chip image`);
-      const badge = own?.querySelector('.tag-chips');
+      const badge = own?.querySelector('.tag .tag-chips');
       if (!badge || !vis(badge) || !/chips/i.test(badge.textContent ?? '')) out.push(`${tag}: ${id} tag has no visible "chips" count`);
       else if (parseFloat(getComputedStyle(badge).fontSize) < 11) out.push(`${tag}: ${id} count text under 11px`);
       const r = img.getBoundingClientRect();

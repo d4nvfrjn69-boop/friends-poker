@@ -1,0 +1,8 @@
+/* Toon Ink: cream cards with a black ink frame, marker-pen ranks, inked suits; brown leather chairs with ink outline. */
+:root[data-style='toon-ink'] .card.face > .card-lift { background: var(--card-face-image, none) center / 100% 100% no-repeat, var(--card-face); box-shadow: 0 0 0 2px #1a1a1f, 0 4px 10px rgba(0,0,0,.4); }
+:root[data-style='toon-ink'] .card.face .cr { font-family: 'Marker Felt', 'Comic Neue', 'Comic Sans MS', sans-serif; font-weight: 800; }
+:root[data-style='toon-ink'] .card.face .cbig { -webkit-text-stroke: 1.5px #1a1a1f; paint-order: stroke fill; }
+:root[data-style='toon-ink'] .card.face.black .cbig { color: #2a2a33; }
+:root[data-style='toon-ink'] .seat > .bust::before {
+  background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.18) 0 3px, transparent 3.5px) 0 0 / 14px 14px, linear-gradient(180deg, #7a4a30 0%, #5b3422 55%, #3a2016 100%);
+  box-shadow: var(--frame, 0 0 0 3px #1a1a1f), inset 0 3px 0 rgba(255,255,255,.18), inset 0 -6px 10px rgba(0,0,0,.4), 0 8px 16px rgba(0,0,0,.5); }
