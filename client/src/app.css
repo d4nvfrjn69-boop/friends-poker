@@ -131,7 +131,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .spectate { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--pill); padding: 8px 14px; border-radius: 999px; z-index: 4; }
 
 /* cards */
-.card { position: relative; border-radius: 10px; flex: none; animation: deal .35s ease-out backwards; } /* backwards, not both: "both" left transform as identity matrix(1,0,0,1,0,0) after the deal, which keeps the card a stacking context and traps its neon ring above the card before it */
+.card { position: relative; border-radius: 10px; flex: none; } /* deal / flip / shine / fold: Web Animations in ui/cardanim.ts + ui/motionfx.ts (display only) */
 .card.md { width: 64px; height: 90px; } .card.sm { width: 40px; height: 56px; border-radius: 7px; } .card.xl { width: 104px; height: 146px; border-radius: 14px; }
 .card.face { background: var(--card-face); /* pure #ffffff, no gradient (white-face cards, Dec 13) */ box-shadow: 0 6px 14px rgba(0,0,0,.45); color: var(--card-black); }
 .card.red { color: var(--card-red); }
@@ -152,8 +152,6 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .card.slot { border: 2px dashed rgba(255,255,255,.12); animation: none; }
 .card.hi { box-shadow: 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
 @keyframes deal { from { transform: translateY(-40px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
-[data-moves='moves_spin'] .card { animation-name: dealspin; }
-@keyframes dealspin { from { transform: translateY(-50px) rotate(-200deg) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* seats */
 .seat { position: absolute; transform: translate(-50%, -62%); display: flex; flex-direction: column; align-items: center; z-index: 2; transition: opacity .2s; }
@@ -193,8 +191,8 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 /* Your cards keep fill-mode both, as before: the deal ends on transform none, which holds them straight (the rotate below never
    showed after the deal). Your cards do not overlap, so their stacking context is harmless, and the straight cards keep the neon ring
    clear of the chat buttons on the phone (crowded.spec). */
-.hero-cards .card { animation-fill-mode: both; }
-.hero-cards .card:nth-child(1) { transform: rotate(-6deg); } .hero-cards .card:nth-child(2) { transform: rotate(5deg) translateY(-4px); }
+/* (the hero fan rotation rules moved to superseded: the old CSS deal animation's fill held every card at transform: none, so the fan was
+   never on screen; with the CSS deal animation gone the cards stay upright exactly as before) */
 .hero-tag { position: absolute; right: -190px; bottom: 30px; pointer-events: auto; }
 
 .bottom { position: relative; z-index: 6; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 10px; justify-content: center; }
@@ -708,7 +706,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   .table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar.waiting) .center > .result { top: auto; bottom: calc(100% + 8px); padding: 3px 14px; line-height: 1.2; }
 }
 .table-screen.portrait.compact[data-ring='8'] .center > .result, .table-screen.portrait.compact[data-ring='9'] .center > .result { padding: 3px 14px; top: calc(100% + 6px); }
-@media (max-width: 500px) { .table-screen.portrait:not(.compact)[data-ring='5']:has(.result) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: calc(100% + 8px); } }
+/* motion #36 seat grid: the lower side avatars start 31 px under the board; the pot (top +6, 4 px vertical padding) fits between with 3 px to spare */
+@media (max-width: 500px) { .table-screen.portrait:not(.compact)[data-ring='5']:has(.result) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: calc(100% + 6px); padding-top: 4px; padding-bottom: 4px; } }
 
 @media (min-width: 501px) {
   .table-screen.portrait:not(.compact)[data-ring='5']:has(.action-bar.waiting) .center > .result { top: calc(100% + 58px); }
@@ -719,13 +718,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    (bottom 513) and above their name tags (top 566). 4p: it stays between them but gets narrower (no chip icon, less padding), so it
    fits the 164 px gap between the avatars (113 and 277) for any pot size. */
 @media (max-width: 500px) {
-  .table-screen.portrait:not(.compact)[data-ring='5']:has(.result) .center > .pill.pot { top: calc(100% + 86px); }
+    /* motion #36 seat grid: the 5-player result rule that moved the pot down (top: calc(100% + 86px)) is in superseded/pot5-result.css: the
+     lower side avatars now sit outside the pot's columns and their tags right under them, so the pot keeps its normal spot under the board. */
   .table-screen.portrait:not(.compact)[data-ring='4']:has(.result) .center > .pill.pot { padding: 6px 8px; max-width: 150px; justify-content: center; }
   .table-screen.portrait:not(.compact)[data-ring='4']:has(.result) .center > .pill.pot .chip-img { display: none; }
 }
 /* iPad landscape, 8-9 players: your name tag and the dealer button sat on your right hole card (card right 725, tag left 714, D 703-729).
-   Your hole cards move 26 px left (head is at the left of them, still clear), so the cards end at 699 and the tag, D and badges stay put. */
-.table-screen.landscape.dense .hero-cards { left: 164px; }
+   Moving the cards 26 px left put them 2 % over your own figure (Gork #36, Dec 16). Now they stay at the normal left (190, clear of the
+   figure) and are a little smaller (92x129, gap 8), so they still end at 699 and the tag, D and badges stay put. */
+.table-screen.landscape.dense .hero-cards { left: 190px; gap: 8px; }
+.table-screen.landscape.dense .hero-cards .card.xl { width: 92px; height: 129px; font-size: 23px; }
 /* Compact seat tags (phone 6-9 players, iPad portrait 6-9): the stack keeps the word "chips" on the same single line. The tag is wider
    (128 px) and grows toward the table channel (left seats to the right, right seats to the left); height stays 16 px. */
 /* Style Shop on a phone: the tab row ran past the right edge ("Table Backgrounds" cut to "Table Backg"). Tabs wrap. */
@@ -923,3 +925,40 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 
 /* Hero: the ALL-IN badge sits above your name tag (phone, iPad 8-9 players), so your You/Host pills go on the tag's bottom edge. */
 .hero-tag .tag > .tag-you, .hero-tag .tag > .tag-host { top: auto; bottom: -9px; }
+
+/* Gork #36 motion (Dec 16): holographic edge glow, deal trail, flip ghost, shine sweep, fold particles, pot-to-winner chips.
+   The glow sits outside the card edge only, so the white face stays clean (Dec 13 white-face change). */
+.card.face:not(.hi) > .card-lift { box-shadow: 0 4px 10px rgba(0,0,0,.4), 0 0 0 1px var(--holo-edge), 0 0 9px var(--holo-glow); }
+.card.face.img:not(.hi) > .card-lift { box-shadow: none; filter: drop-shadow(0 0 1px var(--holo-edge)) drop-shadow(0 0 6px var(--holo-glow)) drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+.card.back > .card-lift { filter: drop-shadow(0 0 1px var(--holo-edge)) drop-shadow(0 0 7px var(--holo-glow)) drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+.card[data-anim] { pointer-events: none; z-index: 6; }
+.card[data-anim~='flip'] { transform-style: preserve-3d; }
+.card[data-anim~='flip'] > .card-lift { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.card-ghost-back { position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% - 3px); border-radius: inherit; background: var(--cardback-image) center / contain no-repeat;
+  transform: rotateY(180deg); -webkit-backface-visibility: hidden; backface-visibility: hidden; pointer-events: none; filter: drop-shadow(0 0 6px var(--holo-glow)); }
+.card-shine { position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% - 3px); border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 2; }
+.card-shine > i { position: absolute; top: -20%; left: 0; width: 62%; height: 140%; opacity: 0;
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, var(--shine-edge-a) 22%, var(--shine-core) 40%, var(--shine-core) 60%, var(--shine-edge-b) 78%, rgba(255,255,255,0) 100%); mix-blend-mode: screen; }
+.card-trail { pointer-events: none; z-index: 65; background: linear-gradient(160deg, rgba(58,209,255,.55), rgba(58,209,255,.08)); box-shadow: 0 0 14px 4px var(--holo-glow); filter: blur(1.5px); }
+.fold-ghost { pointer-events: none; z-index: 65; border-radius: 8px; background: linear-gradient(160deg, rgba(58,209,255,.45), rgba(20,40,70,.25)); box-shadow: 0 0 12px 3px var(--holo-glow); }
+.fold-particle { pointer-events: none; z-index: 66; border-radius: 50%; background: #bff3ff; box-shadow: 0 0 6px 2px rgba(58,209,255,.9); }
+.pot-chip { pointer-events: none; z-index: 66; border-radius: 50%; background: radial-gradient(circle, #fff 0 22%, #ff3fae 24% 58%, #fff 60% 66%, #ff3fae 68%); box-shadow: 0 0 8px rgba(58,209,255,.8), 0 2px 3px rgba(0,0,0,.4); }
+@media (prefers-reduced-motion: reduce) { .card-shine, .card-ghost-back, .card-trail, .fold-ghost, .fold-particle, .pot-chip { display: none; } }
+
+/* Gork #36 (Dec 16): phone 3-5 players (non-compact seats). The hole cards sat between the portrait and the name tag, so the tag, its chips
+   and the D floated 53 px under the avatar. Now the cards sit beside the portrait on the side that faces the table and the name tag sits
+   right under the portrait. The seat keeps its anchor on the portrait (not on the wider seat box). */
+.table-screen.portrait:not(.compact) .seat { display: grid; grid-template-columns: auto auto; grid-template-areas: 'bust cards' 'tag tag'; align-items: end; column-gap: 4px; }
+.table-screen.portrait:not(.compact) .seat.side-right { grid-template-areas: 'cards bust' 'tag tag'; }
+.table-screen.portrait:not(.compact) .seat > .bust { grid-area: bust; }
+.table-screen.portrait:not(.compact) .seat > .seat-cards { grid-area: cards; margin: 0 0 2px; min-height: 48px; }
+.table-screen.portrait:not(.compact) .seat > .tag { grid-area: tag; justify-self: center; margin-top: 4px; }
+/* Seat grid (motion #36): the name tag now sits right under the portrait, so the D (top -30 px) landed on the portrait. It sits on the tag's
+   inner end instead (the end facing the table: the outer end ran off a 390 px screen at 4 players), centred on the tag and fully outside it (4 px gap, never over the chips text). */
+.table-screen.portrait:not(.compact) .seat.side-left > .tag > .dealer-btn { left: auto; right: -30px; top: 50%; transform: translateY(-50%); }
+.table-screen.portrait:not(.compact) .seat.side-right > .tag > .dealer-btn { left: -30px; right: auto; top: 50%; transform: translateY(-50%); }
+/* Seat grid (motion #36): an opponent's "+won" pill sat beside the name tag, where the D now is. It goes above that seat's cards, on the
+   table side of the portrait (the cards sit at the bottom of the portrait row, so its top 30 px are free). */
+.table-screen.portrait:not(.compact) .seat.side-left > .seat-won { left: calc(var(--seat-bust-phone-grid) + 4px); right: auto; top: 4px; }
+.table-screen.portrait:not(.compact) .seat.side-right > .seat-won { right: calc(var(--seat-bust-phone-grid) + 4px); left: auto; top: 4px; }
+:root { --seat-bust-phone-grid: 84px; }

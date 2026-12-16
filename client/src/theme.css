@@ -3,6 +3,12 @@
    attributes on the table root), never by changing component code.
    Add a theme: copy a [data-felt="..."] block and change the tokens. */
 :root {
+  /* motion (Gork #36): holographic edge + shine sweep colours, one place */
+  --holo-edge: rgba(58, 209, 255, 0.7);
+  --holo-glow: rgba(58, 209, 255, 0.38);
+  --shine-core: #ffffff;
+  --shine-edge-a: rgba(120, 230, 255, 0.55);
+  --shine-edge-b: rgba(255, 120, 210, 0.45);
   --bg-0: #12061f;
   --bg-1: #1d0b33;
   --bg-2: #2a1247;
