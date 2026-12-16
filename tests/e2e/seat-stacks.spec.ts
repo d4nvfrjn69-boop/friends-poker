@@ -1,7 +1,7 @@
 // Checklist #37: every seated player (incl. hero) has a chip stack on the felt in front of its seat, scaled to stack size, with the tag's "N chips" line as count.
 import { test, expect } from '@playwright/test';
 import { fakeTable, resultTable, showdownAll } from './fake-table.ts';
-import { seatStackProblems } from './layout.ts';
+import { seatStackProblems, motionSettled } from './layout.ts';
 
 for (const vp of [{ width: 390, height: 844 }, { width: 360, height: 780 }, { width: 834, height: 1194 }, { width: 1194, height: 834 }])
   test('chip stacks on the felt ' + vp.width + 'x' + vp.height + ': n=3..9, deal / showdown / won', async ({ browser }) => {
@@ -23,7 +23,10 @@ for (const vp of [{ width: 390, height: 844 }, { width: 360, height: 780 }, { wi
       show(fakeTable(n, 0, false)); await page.waitForTimeout(300);
       show(v); await page.waitForTimeout(900);
       const tag = vp.width + 'x' + vp.height + ' ' + n + 'p ' + phase;
-      problems.push(...(await seatStackProblems(page, tag)));
+      // stacks are checked where the cards rest: wait out the deal / flip / pot motion (fails closed after 6 s)
+      const unsettled = await motionSettled(page, tag);
+      problems.push(...unsettled);
+      if (!unsettled.length) problems.push(...(await seatStackProblems(page, tag)));
       // belongs to its own seat (in that seat's DOM), sits on the felt outside its own name tag, and is close to its own seat
       problems.push(...(await page.evaluate((tag) => {
         const R = (e: Element) => e.getBoundingClientRect();
