@@ -17,7 +17,7 @@ jobs:
   e2e:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04  # GitHub-hosted, free now that the repo is public (Dec 15 2026); was [self-hosted, poker-box]. Pinned to 24.04: ubuntu-latest is Ubuntu 26.04, where Playwright 1.57.0 skips install-deps ("Cannot install dependencies for ubuntu26.04-x64") and its WebKit needs libicu76, which 26.04 does not ship (push run 49711841951: 140/140 failed to launch)
-    timeout-minutes: 50
+    timeout-minutes: 80  # gate run 49756566767: art sweep added ~15 min; 8 jobs passed in 42-50 min, 4 hit the old 50-min cap with no test failure
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -109,7 +109,7 @@ jobs:
   gate:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04  # GitHub-hosted, free now that the repo is public (Dec 15 2026); was [self-hosted, poker-box]. Pinned to 24.04: ubuntu-latest is Ubuntu 26.04, where Playwright 1.57.0 skips install-deps ("Cannot install dependencies for ubuntu26.04-x64") and its WebKit needs libicu76, which 26.04 does not ship (push run 49711841951: 140/140 failed to launch)
-    timeout-minutes: 50
+    timeout-minutes: 80  # see e2e job note
     strategy:
       fail-fast: false
       matrix:
