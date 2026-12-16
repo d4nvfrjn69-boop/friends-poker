@@ -43,30 +43,41 @@ function recorder(ms: number) {
   });
 }
 
-// Runs in the page once the card's flip has started: pauses its animations, steps them through their whole run
-// (FLIP_SCAN_STEP_MS apart), measures the card's on-screen width at each step, then puts every animation back where it
-// was and lets it play on. Frame-rate independent: a slow runner draws fewer frames, but every step of the flip is still
-// measured. Returns the narrowest width as a share of the card's own width, or undefined while the flip has not started.
+// Edge-on check, frame-rate independent and with no effect on playback: every animation the page creates is kept
+// (a finished animation is normally dropped, and the engine cancels it), and after the whole hand has played and
+// settled, the kept animations of the card are stepped through their whole run FLIP_SCAN_STEP_MS apart. At each step
+// the card's on-screen width is measured. Nothing is paused or stepped while the frame recorder runs: stepping a
+// running deal blocked the page for the length of the scan on a slow runner, so the flight was never sampled
+// (gate 49910121382). Afterwards every stepped animation is put back at its end, where it was.
 const FLIP_SCAN_STEP_MS = 4;
-function flipScan({ ck, stepMs }: { ck: string; stepMs: number }) {
+function keepAnimations() {
+  const w = window as any;
+  if (w.__keptAnims) return;
+  w.__keptAnims = [] as Animation[];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args: any[]) { const a = (animate as any).apply(this, args) as Animation; w.__keptAnims.push(a); return a; };
+  const cancel = Animation.prototype.cancel;
+  Animation.prototype.cancel = function () { if (this.playState === 'finished') return; return cancel.call(this); };
+}
+
+/** In the page: narrowest on-screen width of card ck over its kept animations, as a share of its own width. */
+function scanKeptFlip({ ck, stepMs }: { ck: string; stepMs: number }) {
   const el = document.querySelector<HTMLElement>('.card[data-ck="' + ck + '"]');
-  if (!el || !el.dataset.anim?.includes('flip')) return undefined;
-  const anims = el.getAnimations({ subtree: true });
+  if (!el) return { error: 'no card ' + ck };
+  const kept: Animation[] = (window as any).__keptAnims ?? [];
+  const anims = kept.filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target as Node | null; return !!t && (t === el || el.contains(t)); });
   const main = anims.filter((a) => (a.effect as KeyframeEffect | null)?.target === el);
-  if (!main.length) return undefined;
-  const was = anims.map((a) => ({ a, t: a.currentTime, playing: a.playState !== 'paused' && a.playState !== 'finished' }));
-  let min = Infinity, steps = 0, end = 0;
+  if (!main.length) return { error: 'no kept animation for ' + ck };
+  if (anims.some((a) => a.playState === 'running' || a.playState === 'paused')) return { error: 'animation still running on ' + ck };
+  const end = Math.max(...main.map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0)));
+  let min = Infinity, steps = 0;
   try {
-    anims.forEach((a) => a.pause());
-    end = Math.max(...main.map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0)));
     for (let t = 0; t <= end; t += stepMs) {
       anims.forEach((a) => (a.currentTime = Math.min(t, Number(a.effect?.getComputedTiming().endTime ?? t))));
       min = Math.min(min, el.getBoundingClientRect().width / el.offsetWidth); steps++;
     }
-  } catch (e) {
-    return { error: String(e) };
   } finally {
-    was.forEach(({ a, t, playing }) => { a.currentTime = t; if (playing) a.play(); });
+    anims.forEach((a) => (a.currentTime = Number(a.effect?.getComputedTiming().endTime ?? 0)));
   }
   return { minWidth: Math.round(min * 1000) / 1000, steps, endMs: Math.round(end) };
 }
@@ -77,14 +88,13 @@ async function setup(page: Page) {
     if (m.t === 'hello') { ws.send(JSON.stringify({ t: 'me', me: { id: 'p0', name: 'Ace', chips: 10000, canClaim: false, tables: [], locker: { owned: [], equipped: {} } } })); if (current) sock?.send(JSON.stringify({ t: 'table', table: current })); }
     else if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong' })); }); });
   await page.goto('/t/ABCDEFGHIJKLMNOP');
-  return async (v: any, ms: number, flipCk?: string) => {
+  return async (v: any, ms: number) => {
     // rest boxes of the cards before the change (the deal and flips compare against where the card ends up)
     current = v;
     const rec = page.evaluate(recorder, ms);
     sock?.send(JSON.stringify({ t: 'table', table: v }));
     await page.waitForFunction(() => { document.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((c) => { if (!(c as any).__rest && !c.dataset.anim) (c as any).__rest = c.getBoundingClientRect(); }); return true; });
-    const flip = flipCk ? await page.waitForFunction(flipScan, { ck: flipCk, stepMs: FLIP_SCAN_STEP_MS }, { polling: 'raf', timeout: 5000 }).then((h) => h.jsonValue(), (e) => ({ error: String(e).slice(0, 300) })) : null;
-    return { ...(await rec), flip };
+    return rec;
   };
 }
 
@@ -93,6 +103,7 @@ for (const vp of SIZES)
     test('motion frames: deal trail, flips, shine, fold dissolve, pot slide ' + vp.width + 'x' + vp.height + (reduced ? ' reduced-motion' : ''), async ({ browser }) => {
       test.setTimeout(120000);
       const ctx = await browser.newContext({ viewport: vp, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+      await ctx.addInitScript(keepAnimations);
       await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
       const page = await ctx.newPage();
       const errors: string[] = [];
@@ -103,26 +114,29 @@ for (const vp of SIZES)
       await show(handView(6, 1, BOARD), 600);
       // rest boxes: the hand-1 hero card is at the same spot as the hand-2 one
       await page.evaluate(() => document.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((c) => ((c as any).__rest = c.getBoundingClientRect())));
-      const deal = await show(handView(6, 2, []), 3600, reduced ? undefined : 'h0-0');
+      const deal = await show(handView(6, 2, []), 3600);
       const folded = handView(6, 2, []); folded.seats[2].folded = true; folded.seats[2].hasCards = false; folded.seats[2].inHand = false;
       const fold = await show(folded, 1400);
       await page.evaluate(() => document.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((c) => ((c as any).__rest = undefined)));
-      const flop = await show(handView(6, 2, BOARD.slice(0, 3)), 1800, reduced ? undefined : 'b0');
+      const flop = await show(handView(6, 2, BOARD.slice(0, 3)), 1800);
       const river = handView(6, 2, BOARD);
       await show(river, 2200);
       const sd = await show(showdownView(6, 2), 3200);
+      const flipHero = reduced ? null : await page.evaluate(scanKeptFlip, { ck: 'h0-0', stepMs: FLIP_SCAN_STEP_MS });
+      const flipBoard = reduced ? null : await page.evaluate(scanKeptFlip, { ck: 'b0', stepMs: FLIP_SCAN_STEP_MS });
+      console.log('FLIPSCAN', vp.width, reduced, JSON.stringify({ flipHero, flipBoard }));
       console.log('MOTION', vp.width, reduced, JSON.stringify({ deal, fold, flop, sd }));
       if (!reduced) {
         expect(deal.hero, 'hero card passes through many transforms while dealt').toBeGreaterThan(6);
         expect(deal.heroMid, 'hero card seen part-way along its flight').toBeGreaterThan(3);
-        expect(deal.flip?.minWidth ?? 1, 'hero card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
+        expect(flipHero?.minWidth ?? 1, 'hero card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
         expect(deal.trails, 'cyan trail echoes behind dealt cards').toBeGreaterThan(0);
         expect(deal.trailMid).toBeGreaterThan(2);
         expect(deal.shineMid, 'shine band mid-sweep when a card lands').toBeGreaterThan(2);
         expect(fold.particles, 'fold dissolves into particles').toBeGreaterThan(8);
         expect(fold.particleMid).toBeGreaterThan(3);
         expect(flop.board, 'flop card passes through many transforms').toBeGreaterThan(6);
-        expect(flop.flip?.minWidth ?? 1, 'flop card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
+        expect(flipBoard?.minWidth ?? 1, 'flop card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
         expect(sd.shineMid, 'winner shine sweep').toBeGreaterThan(2);
         expect(sd.chips, 'chips slide from the pot to the winner').toBeGreaterThan(0);
         expect(sd.chipPos, 'pot chip seen at several points of its path').toBeGreaterThan(4);
