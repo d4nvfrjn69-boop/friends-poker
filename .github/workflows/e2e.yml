@@ -108,11 +108,10 @@ jobs:
   # Manual 12-run gate (workflow_dispatch only): 12 independent full runs, same steps/tests, no retries.
   gate:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, poker-box]  # $0 self-hosted runner poker-box on the team box (Woody)
+    runs-on: ubuntu-24.04  # GitHub-hosted, free because the repo is public (Gork, Dec 17 2026: option a); was [self-hosted, poker-box], whose box freezes expired GitHub's job lease (gate 50121715470)
     timeout-minutes: 80  # see e2e job note
     strategy:
       fail-fast: false
-      max-parallel: 1  # one gate job at a time on the self-hosted box
       matrix:
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
