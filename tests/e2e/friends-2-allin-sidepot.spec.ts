@@ -42,10 +42,9 @@ async function setUnequalStacks(page: import('@playwright/test').Page) {
     // machine / missed clicks) and fewer than 2 players stay eligible, no new hand starts and the loop spins until
     // the test timeout. Bring sat-out players back, and restart the table if the host's Deal button is showing.
     for (const p of pages) if (await p.getByTestId('im-back').isVisible().catch(() => false)) await p.getByTestId('im-back').click({ timeout: 2500 }).catch(() => {});
-    if (await H.getByTestId('deal').isVisible().catch(() => false)) {
-      await setUnequalStacks(H);
-      await H.getByTestId('deal').click({ timeout: 2500 }).catch(() => {});
-    }
+    if (await H.getByTestId('deal').isVisible().catch(() => false)) await setUnequalStacks(H);
+    if (await H.getByTestId('deal').isVisible().catch(() => false)) await H.getByTestId('deal').click({ timeout: 2500 }).catch(() => {});
+
     // The raise slider shows only on the page of whoever has the turn, so look on every player's page, not just the host's
     // (host-only was flaky: the host is not always the one to act first). The shot and layout check use the page that has it.
     if (!sawSlider) {
