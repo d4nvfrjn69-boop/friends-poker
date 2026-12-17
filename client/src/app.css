@@ -961,3 +961,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .table-screen.portrait:not(.compact) .seat.side-left > .seat-won { left: calc(var(--seat-bust-phone-grid) + 4px); right: auto; top: 4px; }
 .table-screen.portrait:not(.compact) .seat.side-right > .seat-won { right: calc(var(--seat-bust-phone-grid) + 4px); left: auto; top: 4px; }
 :root { --seat-bust-phone-grid: 84px; }
+
+/* Gork (Dec 16, card-look 6ea63f9): on the phone the hero's hole cards covered the shoulder of the hero's back-view avatar
+   (390x844: cards from x 98, avatar opaque pixels reach x 120.5). The cards move 15 px right AND get a little narrower
+   (64x90 -> 52x73 at 390, 59x83 -> 52x73 at 360; gap 6/5 -> 4); sticker-comic's avatar reaches 4 px further right, so 54 px wide still touched it by 1 px on 390 deal 4-9p, because the gap to the hero name tag on the right was only
+   6 px at 390 (10 px at 360): a move right alone put the right card over the tag. Rank font stays 16 px (>= 13). */
+@media (max-width: 500px) {
+  .table-screen.portrait .hero-cards { gap: 4px; transform: translateX(calc(-50% + 47px)); }
+  .table-screen.portrait .hero-cards .card.xl { width: 52px; height: 73px; }
+}
