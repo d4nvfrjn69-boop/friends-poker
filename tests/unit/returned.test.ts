@@ -58,9 +58,9 @@ import { seatId } from '../../server/wallet.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(fn: () => boolean, ms = 4000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (!fn()) {
-    if (Date.now() > end) throw new Error('timeout waiting');
+    if (performance.now() > end) throw new Error('timeout waiting');
     await sleep(5);
   }
 }

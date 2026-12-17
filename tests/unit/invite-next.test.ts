@@ -64,8 +64,8 @@ async function start() {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   procs.push(p);
-  const end = Date.now() + 20000;
-  while (Date.now() < end) {
+  const end = performance.now() + 20000;
+  while (performance.now() < end) {
     try { if ((await fetch('http://127.0.0.1:' + port + '/healthz')).ok) return port; } catch {}
     await new Promise((r) => setTimeout(r, 150));
   }

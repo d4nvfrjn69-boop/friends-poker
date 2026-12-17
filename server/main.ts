@@ -157,11 +157,8 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
       const busy = !!hand && !hand.isComplete;
       const seated = room ? room.table.seats.filter((s) => !!s).length : 0;
       const ok = !!room && !busy && stacks.length === 3 && room.table.seats.length >= 3 && stacks.every((n) => Number.isInteger(n) && n > 0) && seated >= 3;
-      if (ok && room) {
-        stacks.forEach((n, i) => { const s = room.table.seats[i]; if (s) s.stack = n; });
-        gs.broadcast(room);
-      }
-      res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok, busy }));
+      const done = ok && !!room && gs.setSeatStacksForTest(room, stacks);
+      res.writeHead(done ? 200 : 400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: done, busy }));
       return;
     }
     if (url.pathname === '/__test/chips') {

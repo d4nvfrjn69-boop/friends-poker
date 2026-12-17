@@ -61,9 +61,9 @@ class Client {
   }
 }
 async function until(fn: () => boolean, ms = 4000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (!fn()) {
-    if (Date.now() > end) throw new Error('timeout waiting');
+    if (performance.now() > end) throw new Error('timeout waiting');
     await sleep(5);
   }
 }
@@ -89,9 +89,9 @@ function seatAll(all: Client[]) {
 }
 /** Everyone shoves or calls: each hand ends with busts, so a Sit & Go finishes quickly. */
 async function playToFinish(room: () => any, all: Client[], ms = 60000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (room().sng.status !== 'finished') {
-    if (Date.now() > end) throw new Error('Sit & Go did not finish: ' + JSON.stringify(room().sng.finish));
+    if (performance.now() > end) throw new Error('Sit & Go did not finish: ' + JSON.stringify(room().sng.finish));
     for (const c of all) {
       const v = c.view;
       const L = v?.me?.legal;
@@ -474,8 +474,8 @@ describe('SNG-X3 disconnected players', () => {
     const awaySeat = 2;
     gs.disconnect(away.conn);
     let timeouts = 0;
-    const end = Date.now() + 15000;
-    while (Date.now() < end && timeouts < 3 && room().sng.status === 'running') {
+    const end = performance.now() + 15000;
+    while (performance.now() < end && timeouts < 3 && room().sng.status === 'running') {
       const v = all[0].view;
       for (const c of [all[0], all[1]]) {
         const cv = c.view;

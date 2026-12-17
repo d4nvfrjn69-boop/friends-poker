@@ -33,8 +33,8 @@ async function start(env: Record<string, string>) {
   let log = '';
   p.stdout!.on('data', (d) => (log += d));
   p.stderr!.on('data', (d) => (log += d));
-  const end = Date.now() + 20000;
-  while (Date.now() < end) {
+  const end = performance.now() + 20000;
+  while (performance.now() < end) {
     if (p.exitCode !== null) return { port, started: false, code: p.exitCode, log: () => log };
     try { const r = await fetch('http://127.0.0.1:' + port + '/healthz', { headers: env.TRUST_PROXY_TLS ? { 'x-forwarded-proto': 'https' } : {} }); if (r.ok) return { port, started: true, code: null, log: () => log }; } catch {}
     await new Promise((r) => setTimeout(r, 150));

@@ -29,8 +29,8 @@ class Client {
   signup(name: string) { this.send({ t: 'signup', name }); this.id = this.last('me')?.me?.id ?? ''; return this; }
 }
 async function until(fn: () => boolean, ms = 3000) {
-  const end = Date.now() + ms;
-  while (!fn()) { if (Date.now() > end) throw new Error('timeout waiting'); await sleep(5); }
+  const end = performance.now() + ms;
+  while (!fn()) { if (performance.now() > end) throw new Error('timeout waiting'); await sleep(5); }
 }
 function tableWith(gs: GameServer, names: string[]) {
   const host = new Client(gs).signup(names[0]);

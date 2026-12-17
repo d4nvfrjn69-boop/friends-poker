@@ -75,9 +75,9 @@ class Client {
   }
 }
 async function until(fn: () => boolean, ms = 8000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (!fn()) {
-    if (Date.now() > end) throw new Error('timeout waiting');
+    if (performance.now() > end) throw new Error('timeout waiting');
     await sleep(5);
   }
 }

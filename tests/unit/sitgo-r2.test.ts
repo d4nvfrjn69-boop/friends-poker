@@ -58,9 +58,9 @@ class Client {
   }
 }
 async function until(fn: () => boolean, ms = 4000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (!fn()) {
-    if (Date.now() > end) throw new Error('timeout waiting');
+    if (performance.now() > end) throw new Error('timeout waiting');
     await sleep(5);
   }
 }
@@ -86,9 +86,9 @@ function seatAll(all: Client[]) {
 }
 /** Everyone shoves or calls: each hand ends with busts, so a Sit & Go finishes quickly. */
 async function playToFinish(room: () => any, all: Client[], ms = 60000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (room().sng.status !== 'finished') {
-    if (Date.now() > end) throw new Error('Sit & Go did not finish: ' + JSON.stringify(room().sng.finish));
+    if (performance.now() > end) throw new Error('Sit & Go did not finish: ' + JSON.stringify(room().sng.finish));
     for (const c of all) {
       const v = c.view;
       const L = v?.me?.legal;
@@ -175,8 +175,8 @@ describe('Paul r1 S5 (HIGH): a Sit & Go always ends', () => {
     const firstHand = room().table.handNo;
     gs.disconnect(all[1].conn);
     gs.disconnect(all[2].conn);
-    const end = Date.now() + 20000;
-    while (room().table.handNo - firstHand < SNG_IDLE_HANDS + 4 && Date.now() < end && room().sng.status === 'running') {
+    const end = performance.now() + 20000;
+    while (room().table.handNo - firstHand < SNG_IDLE_HANDS + 4 && performance.now() < end && room().sng.status === 'running') {
       const v = all[0].view;
       const L = v?.me?.legal;
       if (L && v.hand?.toAct === v.me.seat) all[0].send({ t: 'act', action: L.canCheck ? 'check' : 'fold', hand: v.handNo });
@@ -192,9 +192,9 @@ describe('Paul r1 S5 (HIGH): a Sit & Go always ends', () => {
     seatAll(all);
     await until(() => all[0].view?.hand?.live);
     // everybody folds (or checks when free): nobody busts, so only the cap can end it
-    const end = Date.now() + 20000;
+    const end = performance.now() + 20000;
     let sawEndIn = false;
-    while (room().sng.status === 'running' && Date.now() < end) {
+    while (room().sng.status === 'running' && performance.now() < end) {
       for (const c of all) {
         const v = c.view;
         const L = v?.me?.legal;
@@ -242,12 +242,13 @@ describe('Paul r1 S4: going away after the turn timer is armed', () => {
     const hand = room().table.handNo;
     const nActs = room().table.hand.actions.length;
     expect(room().turnDeadline - Date.now()).toBeGreaterThan(25000);
-    const t0 = Date.now();
+    const t0 = Date.now(); // same clock as the server turnDeadline
+    const m0 = performance.now(); // elapsed on the monotonic clock (a box freeze steps Date.now)
     gs.disconnect(who.conn);
     expect(room().turnDeadline - t0).toBeLessThanOrEqual(150 + 50 + 5);
     await until(() => room().table.handNo !== hand || room().table.hand.actions.length > nActs, 3000);
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(150);
-    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(performance.now() - m0).toBeGreaterThanOrEqual(150);
+    expect(performance.now() - m0).toBeLessThan(3000);
   });
   it('coming back before the grace ends gives the normal turn time back (never cut it)', async () => {
     const { gs } = setup({ graceMs: 150, sngAwayActMs: 50 });

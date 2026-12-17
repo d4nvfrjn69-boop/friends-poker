@@ -29,9 +29,9 @@ const tableBooks = (store: Store, tableId: string) => {
 };
 /** Plays every hand with all-in / call so a Sit & Go finishes; stops as soon as stop() is true. */
 async function playUntil(room: () => any, all: Client[], stop: () => boolean, ms = 60000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (!stop()) {
-    if (Date.now() > end) throw new Error('timeout in playUntil');
+    if (performance.now() > end) throw new Error('timeout in playUntil');
     for (const c of all) {
       const v = c.view;
       const L = v?.me?.legal;
@@ -98,8 +98,8 @@ describe('daily balance unchanged: overtime finish', () => {
     const before = dailySnap(store);
     seatAll(all);
     await until(() => all[0].view?.hand?.live);
-    const end = Date.now() + 20000;
-    while (room().sng.status === 'running' && Date.now() < end) {
+    const end = performance.now() + 20000;
+    while (room().sng.status === 'running' && performance.now() < end) {
       for (const c of all) {
         const v = c.view;
         const L = v?.me?.legal;

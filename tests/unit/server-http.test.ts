@@ -29,8 +29,8 @@ async function start(env: Record<string, string>) {
   p.stdout!.on('data', (d) => (log += d));
   p.stderr!.on('data', (d) => (log += d));
   const exit = new Promise<number | null>((res) => p.on('exit', (c) => res(c)));
-  const end = Date.now() + 20000;
-  while (Date.now() < end) {
+  const end = performance.now() + 20000;
+  while (performance.now() < end) {
     if (p.exitCode !== null) return { port, started: false, exit: await exit, log: () => log };
     try { const r = await fetch(`http://127.0.0.1:${port}/healthz`); if (r.ok) return { port, started: true, exit, log: () => log }; } catch {}
     await new Promise((r) => setTimeout(r, 150));

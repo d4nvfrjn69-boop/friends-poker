@@ -6,7 +6,7 @@ import { cardToString } from './engine/cards.ts';
 import { validateSettings, DEFAULT_SETTINGS } from './engine/settings.ts';
 import { allInOdds, OddsResult } from './engine/odds.ts';
 import { Store, Currency, TableRow } from './db.ts';
-import { Wallet, WalletError, walletId, seatId } from './wallet.ts';
+import { Wallet, WalletError, walletId, seatId, roomIssuerId } from './wallet.ts';
 import { claimDaily, canClaim, dayKey } from './daily.ts';
 import { parseClientMsg, cleanName, nameKey, isReservedName, cleanTableName, cleanChat, ClientMsg, ID_ALPHABET } from './validate.ts';
 import { Bucket, KeyedLimiter } from './ratelimit.ts';
@@ -1131,6 +1131,29 @@ export class GameServer {
     if (h && h.isComplete && t.handIds.size > 0) this.onHandComplete(room);
     this.broadcast(room);
     if (!h || h.isComplete) this.maybeStart(room, false, 'afterChange (no live hand)');
+  }
+
+  /** E2E hook only (main.ts serves it under POKER_TEST_HOOKS): set the first seats' stacks between hands.
+   *  Each seat's room-chip ledger account is moved to the same amount through the room issuer, so the
+   *  ledger keeps equal to the table stack and the next settlement cannot underflow (gate 50096074064:
+   *  setting only the table stack made settleHand throw insufficientChips and killed the server). */
+  setSeatStacksForTest(room: Room, stacks: number[]): boolean {
+    const t = room.table;
+    if (room.sng || (t.hand && !t.hand.isComplete)) return false;
+    if (!stacks.every((n) => Number.isSafeInteger(n) && n > 0)) return false;
+    this.store.tx(() => {
+      stacks.forEach((n, i) => {
+        const s = t.seats[i];
+        if (!s) return;
+        const acct = room.seatAcct(s.playerId);
+        const delta = n - this.wallet.balance(acct);
+        if (delta > 0) this.wallet.grantRoomChips(room.id, room.session, s.playerId, delta, 'rebuy');
+        else if (delta < 0) this.wallet.transfer('roomReset', 'room chips reset', 'system', room.id, acct, roomIssuerId(room.id, room.session), -delta);
+        s.stack = n;
+      });
+    });
+    this.broadcast(room);
+    return true;
   }
 
   private updateOdds(room: Room) {

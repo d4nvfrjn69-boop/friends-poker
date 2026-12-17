@@ -43,9 +43,10 @@ export class Client {
   }
 }
 export async function until(fn: () => boolean, ms = 4000) {
-  const end = Date.now() + ms;
+  // monotonic deadline: a box freeze steps Date.now() forward and expired wall-clock deadlines early (gate 50096074064 gate 2)
+  const end = performance.now() + ms;
   while (!fn()) {
-    if (Date.now() > end) throw new Error('timeout waiting');
+    if (performance.now() > end) throw new Error('timeout waiting');
     await sleep(5);
   }
 }
@@ -71,9 +72,9 @@ export function seatAll(all: Client[]) {
 }
 /** Everyone shoves or calls: each hand ends with busts, so a Sit & Go finishes quickly. */
 export async function playToFinish(room: () => any, all: Client[], ms = 60000) {
-  const end = Date.now() + ms;
+  const end = performance.now() + ms;
   while (room().sng.status !== 'finished') {
-    if (Date.now() > end) throw new Error('Sit & Go did not finish: ' + JSON.stringify(room().sng.finish));
+    if (performance.now() > end) throw new Error('Sit & Go did not finish: ' + JSON.stringify(room().sng.finish));
     for (const c of all) {
       const v = c.view;
       const L = v?.me?.legal;
