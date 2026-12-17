@@ -60,12 +60,36 @@ function cookieValue(req: IncomingMessage): string | null {
 
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-function entryPage(res: ServerResponse, status: number, msg: string) {
+/**
+ * Where to go after the right code: only a same-origin relative path. It must start with exactly one '/', and must not
+ * contain '//', a backslash (raw or %5c), a scheme or a host, whitespace or control characters. Checked raw and after one
+ * decode. Anything else -> '/'. (Open redirect guard, validated on the server.)
+ */
+export function safeNext(raw: unknown): string {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 512) return '/';
+  const ok = (v: string) =>
+    v.startsWith('/') && !v.startsWith('//') && !v.includes('//') && !v.includes('\\') && !v.includes(':') &&
+    !/[\s\u0000-\u001f\u007f]/.test(v) && !v.includes('\\');
+  if (!ok(raw)) return '/';
+  let dec: string;
+  try {
+    dec = decodeURIComponent(raw);
+  } catch {
+    return '/';
+  }
+  if (!ok(dec) || /%5c/i.test(raw)) return '/';
+  if (raw === INVITE_PATH || raw.startsWith(INVITE_PATH + '?')) return '/';
+  return raw;
+}
+
+const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function entryPage(res: ServerResponse, status: number, msg: string, next = '/') {
   const body =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>The Felt - invite only</title><style>body{font:16px system-ui,sans-serif;background:#0b1410;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0}' +
     'form{display:grid;gap:12px;padding:24px;max-width:320px}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #476}button{background:#1d6b4a;color:#fff}' +
-    'p{margin:0}.e{color:#f99}</style></head><body><form method="post" action="' + INVITE_PATH + '"><p>The Felt is invite only (play money).</p>' +
+    'p{margin:0}.e{color:#f99}</style></head><body><form method="post" action="' + INVITE_PATH + '">' + (next !== '/' ? '<input type="hidden" name="next" value="' + esc(next) + '">' : '') + '<p>The Felt is invite only (play money).</p>' +
     (msg ? '<p class="e" role="alert">' + msg + '</p>' : '') +
     '<label for="c">Invite code</label><input id="c" name="code" type="password" autocomplete="current-password" required maxlength="200">' +
     '<button type="submit">Enter</button></form></body></html>';
@@ -101,26 +125,28 @@ export class InviteGate {
     if (pathname === INVITE_PATH) {
       if (req.method !== 'POST') return entryPage(res, 405, ''), true;
       const body = await readBody(req);
-      const code = body === null ? null : new URLSearchParams(body).get('code');
+      const form = body === null ? null : new URLSearchParams(body);
+      const code = form === null ? null : form.get('code');
+      const next = safeNext(form === null ? null : form.get('next'));
       if (!this.perIp.take(ip) || !this.global.take()) {
         // every try spends one token (right or wrong); a try over the limit is not checked at all
-        entryPage(res, 429, 'Too many tries. Wait a few minutes.');
+        entryPage(res, 429, 'Too many tries. Wait a few minutes.', next);
         return true;
       }
       if (code !== null && this.cfg.code !== null && safeEqual(code, this.cfg.code)) {
         res.writeHead(303, {
-          Location: '/',
+          Location: next,
           'Cache-Control': 'no-store',
           'Set-Cookie': INVITE_COOKIE + '=' + this.token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + COOKIE_MAX_AGE_S + (this.cfg.secureCookie ? '; Secure' : ''),
         });
         res.end();
         return true;
       }
-      entryPage(res, 403, 'That code is not right.');
+      entryPage(res, 403, 'That code is not right.', next);
       return true;
     }
     if (this.allowed(req)) return false;
-    entryPage(res, 401, '');
+    entryPage(res, 401, '', safeNext(req.url ?? '/'));
     return true;
   }
 }

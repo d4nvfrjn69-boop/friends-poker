@@ -100,3 +100,42 @@ test('invite gate: the right code lets three friends in and they play a full han
   expect(errors).toEqual([]);
   expect(bad).toEqual([]);
 });
+
+test('invite gate: a table invite link opened without the code is kept after the right code is entered', async ({ browser }) => {
+  // host (already through the gate via the config cookie) makes a table and gets its invite link
+  const hctx = await browser.newContext({ viewport: IPAD });
+  const H = await hctx.newPage();
+  await enter(H, '/', 'Ace');
+  await expect(H.getByTestId('hello')).toHaveText('Hi, Ace');
+  await H.getByTestId('table-name-input').fill('Link Felt');
+  await H.getByTestId('create').click();
+  await expect(H.getByTestId('table-name')).toHaveText('Link Felt');
+  await H.getByTestId('menu').click();
+  await H.getByTestId('invite-open').click();
+  const link = await H.getByTestId('invite-link').inputValue();
+  await closeModal(H);
+  const path = new URL(link).pathname;
+  expect(path).toMatch(/^\/j\/[A-Za-z0-9_-]{22}$/);
+
+  // friend opens the link with NO invite cookie: code form, and the form remembers the link
+  const bctx = await browser.newContext({ viewport: PHONE, storageState: NO_COOKIE });
+  const B = await bctx.newPage();
+  expect((await B.goto(link))!.status()).toBe(401);
+  await expect(B.locator('input[name="next"]')).toHaveValue(path);
+  // wrong code first: still refused, and the link is still remembered
+  await B.getByLabel('Invite code').fill('definitely-not-the-code');
+  await B.getByRole('button', { name: 'Enter' }).click();
+  await expect(B.getByRole('alert')).toHaveText('That code is not right.');
+  await expect(B.locator('input[name="next"]')).toHaveValue(path);
+  // right code: back on the invite link, not the lobby
+  await B.getByLabel('Invite code').fill(E2E_INVITE_CODE);
+  await B.getByRole('button', { name: 'Enter' }).click();
+  await expect(B.getByTestId('age-ok')).toBeVisible();
+  expect(new URL(B.url()).pathname).toBe(path);
+  await B.getByTestId('age-ok').click();
+  await B.getByTestId('nickname').fill('Bee');
+  await B.getByTestId('signup').click();
+  await expect(B.getByText('Request sent. Waiting for the host to approve you.')).toBeVisible();
+  await hctx.close();
+  await bctx.close();
+});
