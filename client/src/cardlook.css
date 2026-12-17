@@ -59,5 +59,9 @@
 .card-shine > i { width: var(--shine-w); background: linear-gradient(90deg, transparent 0%, var(--shine-edge-a) 20%, var(--shine-core) 42%, var(--shine-core) 58%, var(--shine-edge-b) 80%, transparent 100%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .card:not(.slot) > .card-lift::after, .card:not(.slot) > .card-lift::before, .card:not(.slot)::before { animation: none; }
+  /* The shimmer / glow rules above are ':root[data-style] .card...' (higher specificity), so the plain selectors lost and the
+     bezel shimmer and edge glow kept animating under reduced motion (proof run on a0f0b2e: background-position 148% -> 241%). */
+  :root[data-style] .card:not(.slot) > .card-lift::after, .card:not(.slot) > .card-lift::after,
+  :root[data-style] .card:not(.slot) > .card-lift::before, .card:not(.slot) > .card-lift::before,
+  .card:not(.slot)::before { animation: none; }
 }
