@@ -103,8 +103,23 @@ async function serveFile(res: ServerResponse, file: string, cache: boolean) {
   res.end(body);
 }
 
+/** Parse the request target. "//" (and "///", "//[") is read by the URL parser as a protocol-relative URL with an empty
+ *  host and throws ERR_INVALID_URL; that used to reject handleHttp and exit the process (felt-batch a1ac5d5, Dec 16). Such a
+ *  target is refused with null so the caller can answer 400 and keep serving. */
+function parseRequestUrl(target: string | undefined): URL | null {
+  try {
+    return new URL(target ?? '/', 'http://x');
+  } catch {
+    return null;
+  }
+}
+
 async function handleHttp(req: IncomingMessage, res: ServerResponse) {
-  const url = new URL(req.url ?? '/', 'http://x');
+  const url = parseRequestUrl(req.url);
+  if (url === null) {
+    res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' }).end('Bad request');
+    return;
+  }
   if (TRUST_PROXY_TLS && url.pathname !== '/healthz' && req.headers['x-forwarded-proto'] !== 'https') {
     res.writeHead(403, { 'Content-Type': 'text/plain' }).end('HTTPS only');
     return;
@@ -204,7 +219,8 @@ const server = TLS_CERT && TLS_KEY ? createHttpsServer({ cert: readFileSync(TLS_
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 server.on('upgrade', (req, socket, head) => {
-  const url = new URL(req.url ?? '/', 'http://x');
+  const url = parseRequestUrl(req.url);
+  if (url === null) return socket.destroy();
   const origin = req.headers.origin;
   if (url.pathname !== '/ws') return socket.destroy();
   if (TRUST_PROXY_TLS && req.headers['x-forwarded-proto'] !== 'https') return socket.destroy();

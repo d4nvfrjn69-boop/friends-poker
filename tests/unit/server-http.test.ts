@@ -104,3 +104,35 @@ describe('server HTTP/WS hardening', () => {
     expect(s.log()).toMatch(/without TLS/);
   }, 40000);
 });
+
+describe('unparseable request target (felt-batch a1ac5d5: GET // threw ERR_INVALID_URL and killed the server)', () => {
+  it('answers 400 for //, ///, //[ and an unparseable absolute target, and keeps serving', async () => {
+    const s = await start({});
+    expect(s.started, s.log()).toBe(true);
+    for (const p of ['//', '///', '//[', 'http://[']) {
+      const r = await rawGet(s.port, p);
+      expect(r.status, p).toBe(400);
+      expect(String(r.headers['content-security-policy'] ?? ''), p).toMatch(/connect-src 'self'(;|$)/);
+    }
+    // still up, and normal routes still work
+    expect((await rawGet(s.port, '/healthz')).status).toBe(200);
+    expect((await rawGet(s.port, '/')).status).toBe(200);
+    expect((await rawGet(s.port, '//evil.example/x')).status).not.toBe(500);
+  }, 40000);
+
+  it('drops a WebSocket upgrade with an unparseable target and keeps serving', async () => {
+    const s = await start({});
+    expect(s.started, s.log()).toBe(true);
+    const closed = await new Promise<string>((res) => {
+      const req = request({ host: '127.0.0.1', port: s.port, path: '//', headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } });
+      req.on('upgrade', (_r, sock) => { sock.destroy(); res('upgraded'); });
+      req.on('response', (r) => res('response ' + r.statusCode));
+      req.on('error', () => res('closed'));
+      req.on('close', () => res('closed'));
+      req.end();
+      setTimeout(() => res('timeout'), 8000);
+    });
+    expect(closed).not.toBe('upgraded');
+    expect((await rawGet(s.port, '/healthz')).status).toBe(200);
+  }, 40000);
+});
