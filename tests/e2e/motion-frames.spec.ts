@@ -114,6 +114,37 @@ function scanKeptDeal(ck: string) {
   return { hero: seen.size, heroMid: mid, endMs: Math.round(end), rest: !!rest };
 }
 
+/** Frame-rate independent pot-chip slide: step the kept animation of the first .pot-chip every 16 ms
+ *  and count distinct on-screen positions (same 4 px bucket + opacity > 0.5 check as recorder).
+ *  rAF sampling under load saw only 4 frames during the slide on gate 50121715470 gate (5). */
+function scanKeptPotChip() {
+  const kept: Animation[] = (window as any).__keptAnims ?? [];
+  const chipAnim = kept.find((a) => {
+    const el = (a.effect as KeyframeEffect | null)?.target as HTMLElement | null;
+    return !!el && el.classList?.contains('pot-chip');
+  });
+  if (!chipAnim) return { error: 'no kept pot-chip animation', chipPos: 0, endMs: 0 };
+  const el = (chipAnim.effect as KeyframeEffect).target as HTMLElement;
+  const end = Number(chipAnim.effect?.getComputedTiming().endTime ?? 0);
+  const pos = new Set<string>();
+  const before = chipAnim.currentTime;
+  const detached = !el.isConnected;
+  if (detached) document.body.appendChild(el);
+  try {
+    for (let t = 0; t <= end; t += 16) {
+      chipAnim.currentTime = Math.min(t, end);
+      if (parseFloat(getComputedStyle(el).opacity) > 0.5) {
+        const r = el.getBoundingClientRect();
+        pos.add(Math.round(r.left / 4) + ',' + Math.round(r.top / 4));
+      }
+    }
+  } finally {
+    chipAnim.currentTime = before;
+    if (detached) el.remove();
+  }
+  return { chipPos: pos.size, endMs: Math.round(end) };
+}
+
 async function setup(page: Page) {
   let sock: any = null, current: any = null;
   await page.routeWebSocket(/\/ws$/, (ws: any) => { sock = ws; ws.onMessage((raw: any) => { const m = JSON.parse(String(raw));
@@ -153,9 +184,13 @@ for (const vp of SIZES)
       const fold = await show(folded, 1400);
       await page.evaluate(() => document.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((c) => ((c as any).__rest = undefined)));
       const flop = await show(handView(6, 2, BOARD.slice(0, 3)), 1800);
+      const flopScan = reduced ? null : await page.evaluate(scanKeptDeal, 'b0');
+      if (!reduced) console.log('FLOPSCAN', vp.width, JSON.stringify(flopScan));
       const river = handView(6, 2, BOARD);
       await show(river, 2200);
       const sd = await show(showdownView(6, 2), 3200);
+      const chipScan = reduced ? null : await page.evaluate(scanKeptPotChip);
+      if (!reduced) console.log('CHIPSCAN', vp.width, JSON.stringify(chipScan));
       const flipHero = reduced ? null : await page.evaluate(scanKeptFlip, { ck: 'h0-0', stepMs: FLIP_SCAN_STEP_MS });
       const flipBoard = reduced ? null : await page.evaluate(scanKeptFlip, { ck: 'b0', stepMs: FLIP_SCAN_STEP_MS });
       console.log('FLIPSCAN', vp.width, reduced, JSON.stringify({ flipHero, flipBoard }));
@@ -169,11 +204,11 @@ for (const vp of SIZES)
         expect(deal.shineMid, 'shine band mid-sweep when a card lands').toBeGreaterThan(2);
         expect(fold.particles, 'fold dissolves into particles').toBeGreaterThan(8);
         expect(fold.particleMid).toBeGreaterThan(3);
-        expect(flop.board, 'flop card passes through many transforms').toBeGreaterThan(6);
+        expect(flopScan?.hero ?? 0, 'flop card passes through many transforms').toBeGreaterThan(6);
         expect(flipBoard?.minWidth ?? 1, 'flop card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
         expect(sd.shineMid, 'winner shine sweep').toBeGreaterThan(2);
         expect(sd.chips, 'chips slide from the pot to the winner').toBeGreaterThan(0);
-        expect(sd.chipPos, 'pot chip seen at several points of its path').toBeGreaterThan(4);
+        expect(chipScan?.chipPos ?? 0, 'pot chip seen at several points of its path').toBeGreaterThan(4);
       } else {
         for (const r of [deal, fold, flop, sd]) {
           expect(r.anim + r.trails + r.particles + r.chips + r.shineMid).toBe(0);
