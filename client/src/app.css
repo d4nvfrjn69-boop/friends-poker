@@ -968,5 +968,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    6 px at 390 (10 px at 360): a move right alone put the right card over the tag. Rank font stays 16 px (>= 13). */
 @media (max-width: 500px) {
   .table-screen.portrait .hero-cards { gap: 4px; transform: translateX(calc(-50% + 47px)); }
-  .table-screen.portrait .hero-cards .card.xl { width: 52px; height: 73px; }
+  /* Sweep on felt-batch c363cd9: the right hero card was 0.2-2.8 px from the hero name tag including its ring (needs 3 px).
+     4 px narrower on each side: the tag gap grows by 4 px, and the left card moves 4 px further from the avatar. */
+  .table-screen.portrait .hero-cards .card.xl { width: 44px; height: 62px; }
 }
