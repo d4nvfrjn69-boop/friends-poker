@@ -2,7 +2,7 @@
 // pot-to-winner chips. Each is a fixed-position element on document.body that only exists while it animates (Web Animations,
 // transform / opacity only, pointer-events none). The caller tracks the returned elements and animations and removes the
 // elements when they finish or are snapped. Callers skip all of this under prefers-reduced-motion.
-import { TRAIL_ECHOES, TRAIL_GAP_MS, DISSOLVE_MS, DISSOLVE_PARTICLES, DISSOLVE_RISE_PX, POT_CHIP_MS, POT_CHIPS, POT_CHIP_GAP_MS, POT_ARC_PX } from './motion-config.ts';
+import { TRAIL_ECHOES, TRAIL_GAP_MS, DISSOLVE_MS, DISSOLVE_PARTICLES, DISSOLVE_RISE_PX, POT_CHIP_MS, POT_CHIPS, POT_CHIP_GAP_MS, POT_ARC_PX, TRAIL_PEAK_OPACITY } from './motion-config.ts';
 
 export type Fx = { els: HTMLElement[]; anims: Animation[] };
 
@@ -35,7 +35,7 @@ export function trailEchoes(el: HTMLElement, kf: Keyframe[], timing: KeyframeAni
   for (let k = 1; k <= TRAIL_ECHOES; k++) {
     const e = fixedBox('card-trail', r);
     e.style.borderRadius = radius;
-    const fade = 0.62 / k;
+    const fade = TRAIL_PEAK_OPACITY / k;
     const frames = flight.map((f, i) => ({ transform: f.transform, offset: (f.offset as number) / land, opacity: i === 0 || i === flight.length - 1 ? 0 : fade }));
     const dur = (timing.duration as number) * land;
     out.push({ el: e, anim: e.animate(frames, { duration: dur, delay: ((timing.delay as number) ?? 0) + k * TRAIL_GAP_MS, easing: timing.easing, fill: 'both' }) });

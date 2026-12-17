@@ -2,9 +2,11 @@
 // Display only: nothing here changes game state.
 
 /** Cyan light trail behind a dealt card: this many fading echoes follow the card along its flight. */
-export const TRAIL_ECHOES = 3;
+export const TRAIL_ECHOES = 4;
 /** Each echo starts this much later than the one in front of it. */
-export const TRAIL_GAP_MS = 38;
+export const TRAIL_GAP_MS = 34;
+/** Opacity of the first echo; each one behind it is fainter (peak / k). */
+export const TRAIL_PEAK_OPACITY = 0.85;
 
 /** Fold: the folded cards break into glowing cyan particles. */
 export const DISSOLVE_MS = 700;

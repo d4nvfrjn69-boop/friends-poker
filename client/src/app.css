@@ -927,10 +927,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .hero-tag .tag > .tag-you, .hero-tag .tag > .tag-host { top: auto; bottom: -9px; }
 
 /* Gork #36 motion (Dec 16): holographic edge glow, deal trail, flip ghost, shine sweep, fold particles, pot-to-winner chips.
-   The glow sits outside the card edge only, so the white face stays clean (Dec 13 white-face change). */
-.card.face:not(.hi) > .card-lift { box-shadow: 0 4px 10px rgba(0,0,0,.4), 0 0 0 1px var(--holo-edge), 0 0 9px var(--holo-glow); }
+   The glow sits outside the card edge only, so the white face stays clean (Dec 13 white-face change). Card body, glow,
+   beam, trail and shine look: cardlook.css. */
 .card.face.img:not(.hi) > .card-lift { box-shadow: none; filter: drop-shadow(0 0 1px var(--holo-edge)) drop-shadow(0 0 6px var(--holo-glow)) drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
-.card.back > .card-lift { filter: drop-shadow(0 0 1px var(--holo-edge)) drop-shadow(0 0 7px var(--holo-glow)) drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
 .card[data-anim] { pointer-events: none; z-index: 6; }
 .card[data-anim~='flip'] { transform-style: preserve-3d; }
 .card[data-anim~='flip'] > .card-lift { -webkit-backface-visibility: hidden; backface-visibility: hidden; }

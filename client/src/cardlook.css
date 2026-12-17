@@ -1,0 +1,63 @@
+/* Card look: black holographic glass cards, levitation, glow, trails, shine (CHECKLIST 61 / 93 / 95).
+   - 93 (Woody, Dec 12): futuristic floating dark-glass holographic cards, cyan light trails on the deal, hover / shimmer while
+     active, 3D holo flip, cyan particle dissolve on fold.
+   - 95 (Dec 12): every card levitates for the whole hand with a soft cyan projection beam beneath it, never flat on the felt.
+   - 61 (Dec 10): animated deal, flip and a glossy light sweep (shine).
+   - 99 (Woody, Dec 13) keeps the FACE white (red / near-black ink, 4.5:1), with the glow on the card edge and back only. So a face
+     card is a white face panel framed by a black holographic glass bezel; a back is all black holographic glass.
+   Loaded after the per-style sheets (main.tsx) and keyed on :root[data-style], so every art style gets the same card body.
+   Colours, sizes and timings: theme.css (--holo-*, --beam-*, --shine-*). Motion off under prefers-reduced-motion. */
+
+/* Black glass bezel with an iridescent band that drifts along it (the shimmer). Drawn as a ring inside the card edge, so the
+   card keeps its footprint and the white face keeps its full contrast; it never covers the rank (top inset 4%). */
+:root[data-style] .card:not(.slot) > .card-lift::after,
+.card:not(.slot) > .card-lift::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; padding: var(--holo-ring);
+  background: var(--holo-sheen) 0 0 / 320% 100%, linear-gradient(160deg, var(--holo-body-2), var(--holo-body-1) 62%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: holo-shimmer var(--holo-shimmer-ms) linear infinite;
+}
+.table-screen.compact .seat > .seat-cards .card > .card-lift::after { padding: var(--holo-ring-compact); }
+/* Edge glow: outside the card only (an outer shadow never paints on the face). */
+:root[data-style] .card:not(.slot) > .card-lift::before,
+.card:not(.slot) > .card-lift::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 1px var(--holo-edge), 0 0 var(--holo-glow-blur) var(--holo-glow-spread) var(--holo-glow-strong);
+  animation: holo-glow var(--levitate-ms) ease-in-out infinite;
+}
+.card.hi > .card-lift::before { box-shadow: 0 0 0 1px var(--holo-edge), 0 0 var(--holo-glow-blur) var(--holo-glow-spread) var(--holo-glow-strong), 0 0 18px var(--gold); }
+@keyframes holo-shimmer { from { background-position: 0 0, 0 0; } to { background-position: 320% 0, 0 0; } }
+@keyframes holo-glow { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+
+/* Back: all black holographic glass, a faint hex grid, a cyan core and the cosmetic back art multiplied in as a dark texture. */
+.card.back > .card-lift, .card-ghost-back {
+  background:
+    radial-gradient(ellipse at 50% 46%, var(--holo-core) 0%, transparent 52%),
+    repeating-linear-gradient(60deg, var(--holo-grid) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-60deg, var(--holo-grid) 0 1px, transparent 1px 7px),
+    var(--cardback-image) center / contain no-repeat,
+    linear-gradient(160deg, var(--holo-body-2), var(--holo-body-1) 62%);
+  background-blend-mode: screen, normal, normal, multiply, normal;
+}
+.card.back > .card-lift { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .45)); }
+.card-ghost-back { filter: none; }
+
+/* Levitation (95): the face bobs inside its slot (app.css card-bob); the projection beam under it is a bright cyan cone that
+   swells as the card rises, and the edge glow breathes with it. */
+.card:not(.slot)::before {
+  background: radial-gradient(ellipse at 50% 0%, var(--beam-core) 0%, var(--beam-mid) 42%, transparent 76%);
+  height: var(--beam-h); filter: blur(.6px); animation: beam-pulse var(--levitate-ms) ease-in-out infinite;
+}
+.card.sm:not(.slot)::before { height: var(--beam-h-sm); }
+@keyframes beam-pulse { 0%, 100% { opacity: .75; transform: scaleX(.9); } 50% { opacity: 1; transform: scaleX(1.08); } }
+
+/* Deal trail (93): holo card ghosts with a bright cyan edge. */
+.card-trail { background: linear-gradient(160deg, var(--trail-a), var(--trail-b)); box-shadow: 0 0 0 1px var(--holo-edge), 0 0 16px 5px var(--holo-glow-strong); filter: blur(1px); }
+
+/* Shine (61): a wide, bright glossy band (ui/cardanim.ts sweeps it on landing, on flips and on the winners). */
+.card-shine > i { width: var(--shine-w); background: linear-gradient(90deg, transparent 0%, var(--shine-edge-a) 20%, var(--shine-core) 42%, var(--shine-core) 58%, var(--shine-edge-b) 80%, transparent 100%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card:not(.slot) > .card-lift::after, .card:not(.slot) > .card-lift::before, .card:not(.slot)::before { animation: none; }
+}

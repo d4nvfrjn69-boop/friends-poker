@@ -7,8 +7,28 @@
   --holo-edge: rgba(58, 209, 255, 0.7);
   --holo-glow: rgba(58, 209, 255, 0.38);
   --shine-core: #ffffff;
-  --shine-edge-a: rgba(120, 230, 255, 0.55);
-  --shine-edge-b: rgba(255, 120, 210, 0.45);
+  --shine-edge-a: rgba(120, 230, 255, 0.85);
+  --shine-edge-b: rgba(255, 120, 210, 0.75);
+  /* card look (cardlook.css, CHECKLIST 61 / 93 / 95): black holographic glass body, glow, levitation beam, trail, shine */
+  --holo-body-1: #04060c;
+  --holo-body-2: #12203a;
+  --holo-sheen: linear-gradient(105deg, transparent 0%, transparent 34%, rgba(58, 209, 255, 0.95) 41%, rgba(255, 79, 216, 0.85) 46%, rgba(138, 92, 255, 0.9) 51%, transparent 58%, transparent 100%);
+  --holo-ring: 0.22em; /* bezel width, scales with the card's font size (md 13 px -> 2.9 px) */
+  --holo-ring-compact: 1.6px;
+  --holo-core: rgba(58, 209, 255, 0.42);
+  --holo-grid: rgba(58, 209, 255, 0.16);
+  --holo-glow-strong: rgba(58, 209, 255, 0.72);
+  --holo-glow-blur: 12px;
+  --holo-glow-spread: 1px;
+  --holo-shimmer-ms: 4.2s;
+  --levitate-ms: 3.2s; /* same period as the card bob (app.css card-bob) */
+  --beam-core: rgba(120, 232, 255, 0.95);
+  --beam-mid: rgba(58, 209, 255, 0.45);
+  --beam-h: 12px;
+  --beam-h-sm: 8px;
+  --trail-a: rgba(58, 209, 255, 0.8);
+  --trail-b: rgba(18, 32, 58, 0.55);
+  --shine-w: 78%;
   --bg-0: #12061f;
   --bg-1: #1d0b33;
   --bg-2: #2a1247;
