@@ -19,6 +19,7 @@ import { measureTable, placeBets, placedBets, betTight, tightClass, MAX_TIGHT, t
 import { sliderLabels } from './slider.ts';
 import { useChipSlide, SlideGhosts } from './chipslide.tsx';
 import { winnersOf, winCards, usePulse } from './winflash.ts';
+import { useCardAnim, holeKey, boardKey } from './cardanim.ts';
 
 type Panel = null | 'menu' | 'chat' | 'verify' | 'host' | 'invite' | 'history' | 'support';
 
@@ -244,7 +245,7 @@ function OpponentSeat({ s, k, n, t, portrait, sp }: { s: any; k: number; n: numb
         <SeatTap playerId={s.playerId} name={s.name} where="portrait" />
       </div>
       <div class="seat-cards">
-        {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} delay={i * 80} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" />, <Card c={null} size="sm" key="b" delay={80} />] : null}
+        {s.cards ? s.cards.map((c: string, i: number) => <Card c={c} size="sm" key={c} ck={holeKey(s.seat, i)} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />) : s.hasCards ? [<Card c={null} size="sm" key="a" ck={holeKey(s.seat, 0)} />, <Card c={null} size="sm" key="b" ck={holeKey(s.seat, 1)} />] : null}
       </div>
       <SeatTag s={s} t={t} me={false} hideWon tap short={p.compact || p.dense} brief={p.compact} />
       <SeatStack s={s} t={t} />
@@ -415,7 +416,7 @@ function Hero({ t }: { t: any }) {
     <div class="hero">
       <img class="hero-back" src={art('player_back')} alt="" draggable={false} />
       <div class="hero-cards" data-testid="my-cards">
-        {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} delay={i * 90} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />)}
+        {s.cards?.map((c: string, i: number) => <Card c={c} size="xl" key={c} ck={holeKey(s.seat, i)} hi={!!s.bestCards?.includes(c)} neon={!!winCards(t).hole.get(s.seat)?.has(c)} />)}
       </div>
       <div class="hero-tag">
         <QuickChatBubble seat={s.seat} place="hero" />
@@ -495,6 +496,7 @@ export function TableScreen() {
   const betPos = useBetLayout(stageEl);
   useStackDock(stageEl, betPos);
   const pulse = usePulse(t, st.tableFresh);
+  useCardAnim(t, st.tableFresh, st.conn === 'open', portrait, stageEl, st.me?.locker?.equipped?.moves === 'moves_spin');
   const [panel, setPanel] = useState<Panel>(null);
   const [seatMenu, setSeatMenu] = useState<SeatMenuInfo | null>(null);
   const [, tick] = useState(0);
@@ -589,7 +591,7 @@ export function TableScreen() {
             </div>
           )}
           <div class="board" data-testid="board">
-            {h?.board.map((c: string, i: number) => <Card c={c} size="md" key={c} delay={i < 3 ? i * 90 : 0} neon={winCards(t).board.has(c)} />)}
+            {h?.board.map((c: string, i: number) => <Card c={c} size="md" key={c} ck={boardKey(i)} neon={winCards(t).board.has(c)} />)}
             {h && Array.from({ length: Math.max(0, 5 - h.board.length) }).map((_, i) => <div class="card slot md" key={'s' + i} />)}
           </div>
           {h?.odds && <div class="odds-method">{h.odds.method === 'exact' ? `${S.oddsTitle} · ${S.oddsExact}` : `${S.oddsTitle} · ${S.oddsMc(h.odds.precision)}`}</div>}

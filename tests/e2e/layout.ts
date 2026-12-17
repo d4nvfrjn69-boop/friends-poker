@@ -841,12 +841,14 @@ export async function heroHeadProblems(page: Page, state: string): Promise<strin
     }
     if (!at || !ht) return { err: 'hero figure has no opaque pixels' };
     const phone = document.querySelector('.table-screen')?.classList.contains('portrait') ?? innerWidth < innerHeight;
-    return { phone, headCov: (100 * hcov) / ht, figVis: 100 * (1 - acov / at) };
+    return { phone, ipad: Math.min(innerWidth, innerHeight) >= 700, headCov: (100 * hcov) / ht, figVis: 100 * (1 - acov / at) };
   });
   const out: string[] = [];
   if ('err' in r) return [`${state}: ${r.err}`];
   if (r.headCov! > 0.05) out.push(`${state}: hero head ${r.headCov!.toFixed(1)}% covered by cards (need 0)`);
   if (r.phone && r.figVis! < 80) out.push(`${state}: hero figure only ${r.figVis!.toFixed(1)}% visible (need 80)`);
+  // Gork #36 (Dec 16): on the iPad (834x1194 and 1194x834) your hole cards must not cover your own figure at all.
+  if (r.ipad && r.figVis! < 99.9) out.push(`${state}: iPad hero figure ${(100 - r.figVis!).toFixed(1)}% covered by cards (need 0)`);
   return out;
 }
 
@@ -910,7 +912,16 @@ export async function bannerSeatProblems(page: Page, state: string): Promise<str
 
 // Gork checklist 2011 item 1: pot label vs seat avatars/portraits, hero name tag and dealer button vs hero cards,
 // truncated/clipped text (incl. Style Shop tabs), and every stack label saying "chips".
+/** Motion #36: the deal / flip / shine / fold / pot-slide motion is checked frame by frame in motion-frames.spec.ts. The layout checks
+ *  measure the cards where they rest, so they first wait until no card motion runs. Fails closed: motion still running after 6 s is a problem. */
+export async function motionSettled(page: Page, tag: string): Promise<string[]> {
+  const ok = await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .fold-particle, .fold-ghost, .pot-chip, .card-shine, .card-ghost-back'), null, { timeout: 6000 }).then(() => true, () => false);
+  return ok ? [] : [tag + ': card motion still running after 6 s'];
+}
+
 export async function checklistProblems(page: Page, tag: string): Promise<string[]> {
+  const unsettled = await motionSettled(page, tag);
+  if (unsettled.length) return unsettled;
   return page.evaluate((tag) => {
     const out: string[] = [];
     const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05; };

@@ -1,4 +1,5 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { placeToasts } from './ui/toastplace.ts';
 import { S } from '../../shared/strings.ts';
 import { useStore, set } from './store.ts';
 import { useArt } from './ui/art.ts';
@@ -10,13 +11,24 @@ import { AvatarPicker } from './ui/AvatarPicker.tsx';
 
 function Toasts() {
   const st = useStore();
+  const box = useRef<HTMLDivElement>(null);
+  const shown = !!(st.error || st.notice);
+  useLayoutEffect(() => {
+    if (!shown || !box.current) return;
+    const el = box.current;
+    const place = () => placeToasts(el);
+    place();
+    addEventListener('resize', place);
+    addEventListener('scroll', place, true);
+    return () => { removeEventListener('resize', place); removeEventListener('scroll', place, true); };
+  }, [shown, st.error?.at, st.notice?.at, st.route]);
   useEffect(() => {
     if (!st.error && !st.notice) return;
     const i = setTimeout(() => set({ error: null, notice: null }), 4000);
     return () => clearTimeout(i);
   }, [st.error?.at, st.notice?.at]);
   return (
-    <div class="toasts" aria-live="polite">
+    <div class="toasts" aria-live="polite" ref={box}>
       {st.error && (
         <div class="toast bad" data-testid="toast-error" data-code={st.error.code}>
           {S.errors[st.error.code] ?? S.errors.serverError}

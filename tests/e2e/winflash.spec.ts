@@ -102,7 +102,10 @@ for (const vp of [IPAD, PHONE]) {
       for (let i = 1; i < peaks.length; i++) expect(peaks[i] - peaks[i - 1], 'peak to peak, ms (3 Hz = 333 ms)').toBeGreaterThanOrEqual(500);
 
       // nothing moves or gets covered: every box (tags, cards, won pill, D, pot, action bar if any) is identical at the start, mid and end
-      await page.waitForTimeout(700); // the cards' own deal-in is .35 s; the paused pulse does not advance
+      // the cards' own motion (motion #36: board flips of a runout, the showdown reveal, the win shine, the pot-to-winner chips, up to
+      // about 2.5 s) ends first; the paused pulse does not advance. Fails closed after 8 s.
+      await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .fold-particle, .fold-ghost, .pot-chip, .card-shine, .card-ghost-back'), null, { timeout: 8000 });
+      await page.waitForTimeout(100);
       const b0 = await layoutBoxes(page);
       await page.evaluate(() => { for (const a of (window as unknown as { __neon: Animation[] }).__neon) a.currentTime = 255; });
       const mid = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.tag.neon')!, '::after').opacity));

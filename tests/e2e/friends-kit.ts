@@ -89,7 +89,6 @@ export async function tapAction(p: Page, id: string): Promise<boolean> {
   const before = await actionState(p);
   try {
     await el.click();
-    return true;
   } catch (err) {
     // Give a click that was sent late a moment to show up in the state; never click again.
     const end = Date.now() + 3000;
@@ -100,6 +99,12 @@ export async function tapAction(p: Page, id: string): Promise<boolean> {
     }
     throw new Error(`tap ${id}: click failed and the action did not land (state before ${JSON.stringify(before)}, now ${JSON.stringify(await actionState(p).catch(() => null))})`, { cause: err });
   }
+  // A click that went through can still show the old buttons for a moment (gate 49944730157 jobs 1 and 9: Cy's Call stayed
+  // ~1.3 s after the click landed, the next round saw it again and its click then waited 15 s for the vanished button).
+  // Wait until the action shows in the state, so the next round never acts on a stale button. Never clicks again.
+  const settled = Date.now() + 5000;
+  while (!landed(id, before, await actionState(p)) && Date.now() < settled) await p.waitForTimeout(100);
+  return true;
 }
 
 type ActionState = { bar: boolean; ids: string; slider: string | null; raiseMax: string | null };
