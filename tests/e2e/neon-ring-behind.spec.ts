@@ -1,8 +1,10 @@
 // Neon ring behind the cards (Gork's rule, Dec 13 2026): in the app the neon win ring sits behind / outside the winning cards,
 // never over their faces. Phone 390x844 and iPad 1194x834 showdown, 6 seats: Player 4 (seat 3) wins with J♥ A♥.
 // The table view is the suite's fixed-hand fixture over a mocked WebSocket (fake-table.ts resultTable 'opp' + mock-ws.ts),
-// with Player 4's cards set to Jh Ah. Pixels are sampled inside each winning card's face box (inset from the card edge, so the
-// card's own holo rim is not counted) and none may be a ring colour (neon pink #ff3fae, the cyan glow, or a pink/cyan blend).
+// with Player 4's cards set to Jh Ah. Pixels are sampled inside each winning card's visible face: the drawn .card-lift box
+// (3px shorter than the .card slot) inset by the usual margin plus its black holo bezel (cardlook.css ::after padding), so the
+// card's own holo rim is not counted, and skipping pixels covered by a later card of the same row (phone seat cards overlap, and
+// the later card paints its rim there; gate 49944730157 counted that rim and the bezel as "inside the face") and none may be a ring colour (neon pink #ff3fae, the cyan glow, or a pink/cyan blend).
 // The ring must also be visible just outside the card, so a missing ring cannot pass.
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -42,7 +44,17 @@ async function ringPixels(page: Page) {
   const boxes = await page.evaluate(() =>
     [...document.querySelectorAll('.card.neon')].map((e) => {
       const r = e.getBoundingClientRect();
-      return { card: (e as HTMLElement).dataset.card ?? 'NO-FACE', x: r.left, y: r.top, w: r.width, h: r.height };
+      const lift = e.querySelector('.card-lift') ?? e;
+      const f = lift.getBoundingClientRect();
+      const bezel = parseFloat(getComputedStyle(lift, '::after').paddingTop) || 0;
+      const above: number[][] = []; // later sibling cards paint over this card where they overlap
+      for (let n = e.nextElementSibling; n; n = n.nextElementSibling) {
+        if (!n.classList.contains('card')) continue;
+        const o = (n.querySelector('.card-lift') ?? n).getBoundingClientRect();
+        above.push([o.left, o.top, o.right, o.bottom]);
+      }
+      return { card: (e as HTMLElement).dataset.card ?? 'NO-FACE', x: r.left, y: r.top, w: r.width, h: r.height,
+        fx: f.left, fy: f.top, fw: f.width, fh: f.height, bezel, above };
     }),
   );
   // decode the screenshot in the page (no PNG library needed in Node)
@@ -64,13 +76,14 @@ async function ringPixels(page: Page) {
     return [png.data[i], png.data[i + 1], png.data[i + 2]];
   };
   return boxes.map((b) => {
-    const insetX = Math.max(3, Math.round(b.w * 0.14));
-    const insetY = Math.max(3, Math.round(b.h * 0.1));
+    const insetX = Math.max(3, Math.round(b.fw * 0.14)) + b.bezel;
+    const insetY = Math.max(3, Math.round(b.fh * 0.1)) + b.bezel;
+    const covered = (x: number, y: number) => b.above.some(([l, t, r, btm]) => x + 0.5 >= l && x + 0.5 <= r && y + 0.5 >= t && y + 0.5 <= btm);
     let inside = 0, ringInside = 0;
     const hits: string[] = [];
-    for (let y = Math.ceil(b.y + insetY); y <= Math.floor(b.y + b.h - insetY); y++)
-      for (let x = Math.ceil(b.x + insetX); x <= Math.floor(b.x + b.w - insetX); x++) {
-        if (x < 0 || y < 0 || x >= png.width || y >= png.height) continue;
+    for (let y = Math.ceil(b.fy + insetY); y <= Math.floor(b.fy + b.fh - insetY); y++)
+      for (let x = Math.ceil(b.fx + insetX); x <= Math.floor(b.fx + b.fw - insetX); x++) {
+        if (x < 0 || y < 0 || x >= png.width || y >= png.height || covered(x, y)) continue;
         inside++;
         const p = px(x, y);
         if (isRing(p)) {
