@@ -149,6 +149,21 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
       res.writeHead(200).end(JSON.stringify({ count: room ? room.conns.size : 0, players: room ? [...room.conns].map((c) => c.playerId) : [] }));
       return;
     }
+    if (url.pathname === '/__test/stacks') {
+      const room = gs.rooms.get(url.searchParams.get('id') ?? '');
+      const raw = url.searchParams.get('stacks') ?? '';
+      const stacks = raw.split(',').map((s) => Number(s));
+      const hand = room?.table.hand;
+      const busy = !!hand && !hand.isComplete;
+      const seated = room ? room.table.seats.filter((s) => !!s).length : 0;
+      const ok = !!room && !busy && stacks.length === 3 && room.table.seats.length >= 3 && stacks.every((n) => Number.isInteger(n) && n > 0) && seated >= 3;
+      if (ok && room) {
+        stacks.forEach((n, i) => { const s = room.table.seats[i]; if (s) s.stack = n; });
+        gs.broadcast(room);
+      }
+      res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok, busy }));
+      return;
+    }
     if (url.pathname === '/__test/chips') {
       res.writeHead(200).end(JSON.stringify(gs.wallet.audit()));
       return;

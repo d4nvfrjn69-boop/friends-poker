@@ -16,11 +16,22 @@ test('friends 2/6 all-in hand: slider, all-in odds (shot 08), side pot banner (s
   const { shot, closePlayer, shotsTaken } = k;
   const { host, bee, cy, H, B, C } = await openRoom(browser, k, { cy: true, hold: true });
   const holdH = host.hold!, holdC = cy!.hold!;
+  expect(await setUnequalStacks(H), 'unequal stacks before the first deal').toBe(true);
   await H.getByTestId('deal').click();
 
   // ---- play: hand 1 seat 2 folds, others shove/call; later hands everyone shoves ----
   const pages = [H, B, C!];
   let sawRunoutOdds = false, sawSidePot = false, sawSlider = false, hands = 0;
+
+/** Gate 50058734775 shards 1, 2 and 4: side pot never appeared in 150 s because the deck is random and two busted players
+ *  rebuy to the same 5,000, so the big stack's extra is returned and no side pot is made. Set unequal stacks between hands
+ *  (test hook only) so a three-way all-in must make a side pot. */
+async function setUnequalStacks(page: import('@playwright/test').Page) {
+  const id = new URL(page.url()).pathname.split('/').filter(Boolean).pop() ?? '';
+  const res = await page.request.post(`/__test/stacks?id=${encodeURIComponent(id)}&stacks=8000,5000,2000`);
+  return res.ok();
+}
+
   const deadline = performance.now() + 150_000; // monotonic: a wall-clock jump (VM fork/freeze) must not end the loop early
   const loopWall0 = Date.now(), loopMono0 = performance.now(); // diagnostics only: tells a wall-clock jump from a slow run
   for (const h of [holdH, holdC]) { h.armOdds(true); h.armResult(true); }
@@ -31,7 +42,10 @@ test('friends 2/6 all-in hand: slider, all-in odds (shot 08), side pot banner (s
     // machine / missed clicks) and fewer than 2 players stay eligible, no new hand starts and the loop spins until
     // the test timeout. Bring sat-out players back, and restart the table if the host's Deal button is showing.
     for (const p of pages) if (await p.getByTestId('im-back').isVisible().catch(() => false)) await p.getByTestId('im-back').click({ timeout: 2500 }).catch(() => {});
-    if (await H.getByTestId('deal').isVisible().catch(() => false)) await H.getByTestId('deal').click({ timeout: 2500 }).catch(() => {});
+    if (await H.getByTestId('deal').isVisible().catch(() => false)) {
+      await setUnequalStacks(H);
+      await H.getByTestId('deal').click({ timeout: 2500 }).catch(() => {});
+    }
     // The raise slider shows only on the page of whoever has the turn, so look on every player's page, not just the host's
     // (host-only was flaky: the host is not always the one to act first). The shot and layout check use the page that has it.
     if (!sawSlider) {

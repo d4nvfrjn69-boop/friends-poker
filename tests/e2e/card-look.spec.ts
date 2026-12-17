@@ -53,7 +53,9 @@ function measure() {
     const f = face.face;
     const ys = [0.35, 0.45, 0.55, 0.65].map((k) => f.top + f.height * k);
     out.bezelL = mean(ys.flatMap((y) => [[f.left + 1, y], [f.right - 2, y]]), L);
-    out.faceL = mean(grid(f.left + f.width * 0.3, f.top + f.height * 0.42, f.right - f.width * 0.45, f.bottom - f.height * 0.42, 3), L);
+    // Blank face, upper right: the old centre-left box (x 30-55%, y 42-58%) landed on the small suit under the corner rank
+    // once phone hero cards were narrowed to 44x62 while the rank stayed 16 px (gate 50058734775: faceL 0.76-0.79, face pixels themselves 255,250,240).
+    out.faceL = mean(grid(f.left + f.width * 0.62, f.top + f.height * 0.22, f.right - f.width * 0.16, f.top + f.height * 0.40, 3), L);
   }
   const b0 = lift('.card[data-ck="b0"]');
   if (b0) {

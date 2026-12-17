@@ -82,6 +82,38 @@ function scanKeptFlip({ ck, stepMs }: { ck: string; stepMs: number }) {
   return { minWidth: Math.round(min * 1000) / 1000, steps, endMs: Math.round(end) };
 }
 
+
+/** Frame-rate independent deal flight: step the kept deal animations of the hero card and count intermediate transforms.
+ *  rAF sampling missed the flight on the hosted gate (50058734775: 1194 deal frames 18-35, heroMid 0-3) while the trace
+ *  screencast still shows cards and cyan trails part-way along the flight. */
+function scanKeptDeal(ck: string) {
+  const el = document.querySelector<HTMLElement>('.card[data-ck="' + ck + '"]');
+  if (!el) return { error: 'no card ' + ck, hero: 0, heroMid: 0 };
+  const kept: Animation[] = (window as any).__keptAnims ?? [];
+  const anims = kept.filter((a) => {
+    const target = (a.effect as KeyframeEffect | null)?.target as Node | null;
+    return !!target && (target === el || el.contains(target));
+  });
+  const main = anims.filter((a) => (a.effect as KeyframeEffect | null)?.target === el);
+  if (!main.length) return { error: 'no kept animation for ' + ck, hero: 0, heroMid: 0 };
+  const end = Math.max(...main.map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0)));
+  const rest = (el as any).__rest as DOMRect | undefined;
+  const seen = new Set<string>();
+  let mid = 0;
+  const before = anims.map((a) => a.currentTime);
+  try {
+    for (let t = 0; t <= end; t += 16) {
+      anims.forEach((a) => { a.currentTime = Math.min(t, Number(a.effect?.getComputedTiming().endTime ?? t)); });
+      seen.add(getComputedStyle(el).transform);
+      const r = el.getBoundingClientRect();
+      if (rest && Math.hypot(r.left - rest.left, r.top - rest.top) > 20) mid++;
+    }
+  } finally {
+    anims.forEach((a, i) => { a.currentTime = before[i]; });
+  }
+  return { hero: seen.size, heroMid: mid, endMs: Math.round(end), rest: !!rest };
+}
+
 async function setup(page: Page) {
   let sock: any = null, current: any = null;
   await page.routeWebSocket(/\/ws$/, (ws: any) => { sock = ws; ws.onMessage((raw: any) => { const m = JSON.parse(String(raw));
@@ -115,6 +147,8 @@ for (const vp of SIZES)
       // rest boxes: the hand-1 hero card is at the same spot as the hand-2 one
       await page.evaluate(() => document.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((c) => ((c as any).__rest = c.getBoundingClientRect())));
       const deal = await show(handView(6, 2, []), 3600);
+      const dealScan = reduced ? null : await page.evaluate(scanKeptDeal, 'h0-0');
+      if (!reduced) console.log('DEALSCAN', vp.width, JSON.stringify(dealScan));
       const folded = handView(6, 2, []); folded.seats[2].folded = true; folded.seats[2].hasCards = false; folded.seats[2].inHand = false;
       const fold = await show(folded, 1400);
       await page.evaluate(() => document.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((c) => ((c as any).__rest = undefined)));
@@ -127,8 +161,8 @@ for (const vp of SIZES)
       console.log('FLIPSCAN', vp.width, reduced, JSON.stringify({ flipHero, flipBoard }));
       console.log('MOTION', vp.width, reduced, JSON.stringify({ deal, fold, flop, sd }));
       if (!reduced) {
-        expect(deal.hero, 'hero card passes through many transforms while dealt').toBeGreaterThan(6);
-        expect(deal.heroMid, 'hero card seen part-way along its flight').toBeGreaterThan(3);
+        expect(dealScan?.hero ?? 0, 'hero card passes through many transforms while dealt').toBeGreaterThan(6);
+        expect(dealScan?.heroMid ?? 0, 'hero card seen part-way along its flight').toBeGreaterThan(3);
         expect(flipHero?.minWidth ?? 1, 'hero card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
         expect(deal.trails, 'cyan trail echoes behind dealt cards').toBeGreaterThan(0);
         expect(deal.trailMid).toBeGreaterThan(2);
