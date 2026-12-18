@@ -48,13 +48,18 @@ export function dissolveAt(r: DOMRect | { left: number; top: number; width: numb
   const rnd = seeded(key);
   const els: HTMLElement[] = [];
   const anims: Animation[] = [];
+  const layer = fixedBox('fold-layer', { left: 0, top: 0, width: 0, height: 0 }); // ft-quick experiment
+  layer.style.pointerEvents = 'none'; layer.style.zIndex = '65'; layer.style.willChange = 'transform';
+  els.push(layer);
   const card = fixedBox('fold-ghost', r);
+  layer.appendChild(card);
   els.push(card);
   anims.push(card.animate([{ opacity: 0.95, transform: 'scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(1.06)', filter: 'blur(3px)' }], { duration: DISSOLVE_MS * 0.55, easing: 'ease-out', fill: 'both' }));
   for (let i = 0; i < DISSOLVE_PARTICLES; i++) {
     const size = 3 + Math.round(rnd() * 3);
     const x = r.left + rnd() * r.width, y = r.top + rnd() * r.height;
     const p = fixedBox('fold-particle', { left: x - size / 2, top: y - size / 2, width: size, height: size });
+    layer.appendChild(p);
     els.push(p);
     const dx = (rnd() - 0.5) * r.width * 0.9, dy = -DISSOLVE_RISE_PX * (0.5 + rnd());
     anims.push(p.animate([
