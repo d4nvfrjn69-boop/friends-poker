@@ -11,6 +11,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { handView, showdownView, BOARD } from './card-anim-views.ts';
+import { diagnose1194, installDiag1194, sampleDiag1194 } from './frame-diag.ts';
 
 const SIZES = [{ width: 1194, height: 834 }, { width: 390, height: 844 }];
 const FRAME_MS = 1000 / 60;
@@ -79,7 +80,7 @@ async function measureControl(browser: Browser, vp: { width: number; height: num
 const medianLimit = (controlMedian: number) => +Math.max(controlMedian * PACE.medianFactor, controlMedian + PACE.medianSlackMs).toFixed(2);
 
 for (const vp of SIZES)
-  test('frame timings ' + vp.width + 'x' + vp.height + ': rAF pacing during deal, flip and shine, against an empty rAF control', async ({ browser }) => {
+  test('frame timings ' + vp.width + 'x' + vp.height + ': rAF pacing during deal, flip and shine, against an empty rAF control', async ({ browser, baseURL }) => {
     test.setTimeout(150000);
     const control = await measureControl(browser, vp);
 
@@ -90,6 +91,8 @@ for (const vp of SIZES)
     await t.goto(handView(6, 1, []));
     await page.waitForFunction(() => !!document.querySelector('.table-screen'), null, { timeout: 45000 });
     await page.waitForTimeout(1500);
+    const diag = vp.width === 1194;
+    if (diag) { await installDiag1194(page); await sampleDiag1194(page, true); }
 
     await startRecording(page);
     await t.show(handView(6, 2, []));
@@ -100,7 +103,9 @@ for (const vp of SIZES)
     await page.waitForTimeout(1400);
     await t.show(showdownView(6, 2));
     await page.waitForTimeout(1800);
-    const motion = summarize(await stopRecording(page));
+    const motionIntervals = await stopRecording(page);
+    const motion = summarize(motionIntervals);
+    if (diag) await sampleDiag1194(page, false);
 
     await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .pot-chip'), null, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(500);
@@ -134,5 +139,6 @@ for (const vp of SIZES)
     expect(idle.frames, 'app recorded frames on the idle table').toBeGreaterThan(0);
     expect(motion.medianMs!, 'motion median frame interval vs control').toBeLessThanOrEqual(limit!);
     expect(idle.medianMs!, 'idle table median frame interval vs control').toBeLessThanOrEqual(limit!);
+    if (diag) await diagnose1194(page, baseURL!, motionIntervals);
     await ctx.close();
   });
