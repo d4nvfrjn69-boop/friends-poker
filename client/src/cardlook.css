@@ -65,3 +65,23 @@
   :root[data-style] .card:not(.slot) > .card-lift::before, .card:not(.slot) > .card-lift::before,
   .card:not(.slot)::before { animation: none; }
 }
+
+/* CHECKLIST 99 / Paul QA 162ab2b: the gloss sweep stays on the black bezel of a face-up card and never paints the white face
+   or its rank and suit. Four edge strips mask the sweep to the rim. Screen blending is off on face cards so WebKit keeps the
+   mask. Card backs keep the full sweep. */
+.card.face > .card-shine {
+  --shine-rim: var(--holo-ring);
+  -webkit-mask:
+    linear-gradient(#000 0 0) left / var(--shine-rim) 100% no-repeat,
+    linear-gradient(#000 0 0) right / var(--shine-rim) 100% no-repeat,
+    linear-gradient(#000 0 0) top / 100% var(--shine-rim) no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% var(--shine-rim) no-repeat;
+  mask:
+    linear-gradient(#000 0 0) left / var(--shine-rim) 100% no-repeat,
+    linear-gradient(#000 0 0) right / var(--shine-rim) 100% no-repeat,
+    linear-gradient(#000 0 0) top / 100% var(--shine-rim) no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% var(--shine-rim) no-repeat;
+}
+.table-screen.compact .seat > .seat-cards .card.face > .card-shine { --shine-rim: var(--holo-ring-compact); }
+.card.face > .card-shine > i { mix-blend-mode: normal; }
+

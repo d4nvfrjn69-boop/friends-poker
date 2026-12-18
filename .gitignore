@@ -27,3 +27,5 @@ qa-runs/
 blob-report/
 playwright/.cache/
 .cache/
+
+frame-timings/
