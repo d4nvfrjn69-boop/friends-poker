@@ -110,3 +110,9 @@
 @media (prefers-reduced-motion: reduce) {
   .card:not(.slot) > .card-lift > .card-sheen::before { animation: none; }
 }
+
+/* Dec 18 2026 (Woody, 9:26 AM PT): the moving bezel sheen is replaced for now by the static bezel glow below, because the
+   moving layer made the 1194x834 motion window too slow on GitHub-hosted runners (gate 50328106954: motion median 47-174 ms vs
+   control 16 ms, limit 24). The moving-sheen rules above are kept as they are and come back in the cleanup round: delete this
+   block to restore them. The static .card-sheen ring (dark holo body, masked to the bezel) stays, so faces stay white. */
+.card:not(.slot) > .card-lift > .card-sheen::before { content: none; animation: none; }

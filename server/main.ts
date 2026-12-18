@@ -292,7 +292,8 @@ doBackup();
 setInterval(doBackup, 3600000).unref();
 
 server.listen(PORT, HOST, () => {
-  console.log(`Play-money poker running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (play money only, no cash value)`);
+  const bound = server.address(); // the real port, so PORT=0 (OS-assigned free port) is reported correctly
+  console.log(`Play-money poker running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${typeof bound === 'object' && bound ? bound.port : PORT}  (play money only, no cash value)`);
   if (TEST_HOOKS) console.log('TEST HOOKS ENABLED (testing only)');
   console.log(invite.enabled ? 'Invite gate ON' : 'Invite gate off (no INVITE_CODE)');
 });

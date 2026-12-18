@@ -2,7 +2,6 @@
 // LAN bind without TLS refuses to start, and the server still starts on loopback (as e2e / CI do).
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer } from 'node:net';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,16 +11,17 @@ import WebSocket from 'ws';
 const procs: ChildProcess[] = [];
 afterEach(() => { for (const p of procs.splice(0)) p.kill('SIGKILL'); });
 
-const freePort = () => new Promise<number>((res) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = (s.address() as any).port; s.close(() => res(p)); }); });
+// Kept for reference (superseded by PORT=0 below): picking a free port, closing it and then letting the server bind it
+// left a gap in which another process could take the port (gate 50328106954, gate 11: EADDRINUSE 127.0.0.1:46205).
 
 async function start(env: Record<string, string>) {
-  const port = await freePort();
+  // PORT=0: the server itself binds an OS-assigned free port and prints it once listening (no pick-then-bind gap).
   const dir = mkdtempSync(join(tmpdir(), 'fp-http-'));
   // Own static dir, so the test does not depend on whether www/ has been built yet (CI runs unit tests before the build).
   const web = env.WEB_ROOT ?? join(dir, 'web');
   if (!env.WEB_ROOT) { mkdirSync(web); writeFileSync(join(web, 'index.html'), '<!doctype html><title>fixture</title>'); }
   const p = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/main.ts'], {
-    env: { ...process.env, PORT: String(port), DB_FILE: join(dir, 'poker.db'), HOST: '127.0.0.1', WEB_ROOT: web, ...env },
+    env: { ...process.env, PORT: '0', DB_FILE: join(dir, 'poker.db'), HOST: '127.0.0.1', WEB_ROOT: web, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   procs.push(p);
@@ -31,11 +31,16 @@ async function start(env: Record<string, string>) {
   const exit = new Promise<number | null>((res) => p.on('exit', (c) => res(c)));
   const end = performance.now() + 20000;
   while (performance.now() < end) {
-    if (p.exitCode !== null) return { port, started: false, exit: await exit, log: () => log };
-    try { const r = await fetch(`http://127.0.0.1:${port}/healthz`); if (r.ok) return { port, started: true, exit, log: () => log }; } catch {}
+    if (p.exitCode !== null) return { port: 0, started: false, exit: await exit, log: () => log };
+    const m = /running at http:\/\/[^:]+:(\d+)/.exec(log);
+    const port = m ? Number(m[1]) : 0;
+    // Fail closed: no reported port means not started.
+    if (port > 0) {
+      try { const r = await fetch(`http://127.0.0.1:${port}/healthz`); if (r.ok) return { port, started: true, exit, log: () => log }; } catch {}
+    }
     await new Promise((r) => setTimeout(r, 150));
   }
-  return { port, started: false, exit, log: () => log };
+  return { port: 0, started: false, exit, log: () => log };
 }
 
 function rawGet(port: number, path: string, headers: Record<string, string> = {}) {
