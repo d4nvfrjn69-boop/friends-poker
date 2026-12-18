@@ -96,12 +96,17 @@
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .table-screen.compact .seat > .seat-cards .card > .card-lift > .card-sheen { padding: var(--holo-ring-compact); }
+/* The sliding copy only needs to cover the card plus one tile: the band repeats every tile (3.2 card widths), so sliding it by
+   exactly one tile and repeating is the same picture as one long slide. It used to be 12.8 card widths wide (4 tiles) and slide
+   55% of that (2.2 tiles) per --holo-shimmer-ms; now it is 4.2 card widths wide and slides one tile (3.2 / 4.2 = 16/21 of its
+   width) per --holo-shimmer-ms / 2.2, the same speed (7.04 card widths per cycle). Smaller moving layers while cards fly, flip
+   and shine (gate 50289826525: 1194x834 motion median 57-148 ms vs control 16 ms). */
 .card:not(.slot) > .card-lift > .card-sheen::before {
-  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 1280%;
-  background: var(--holo-sheen) 0 0 / 25% 100% repeat-x;
-  animation: holo-sheen-slide var(--holo-shimmer-ms) linear infinite;
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 420%;
+  background: var(--holo-sheen) 0 0 / 76.190476% 100% repeat-x; /* one tile = 3.2 / 4.2 of this element */
+  animation: holo-sheen-slide calc(var(--holo-shimmer-ms) / 2.2) linear infinite;
 }
-@keyframes holo-sheen-slide { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-55%, 0, 0); } }
+@keyframes holo-sheen-slide { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-76.190476%, 0, 0); } }
 @media (prefers-reduced-motion: reduce) {
   .card:not(.slot) > .card-lift > .card-sheen::before { animation: none; }
 }

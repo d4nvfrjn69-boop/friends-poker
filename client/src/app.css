@@ -180,7 +180,11 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .emote-float img { width: 64px; height: 64px; object-fit: contain; }
 @keyframes floatup { 0% { opacity: 0; transform: translate(-50%, 20px) scale(.5); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -40px); } }
 .bet { position: absolute; transform: none; display: flex; align-items: center; gap: 4px; background: var(--pill); padding: 2px 10px 2px 2px; border-radius: 999px; font-weight: 700; font-size: var(--fs-small); z-index: 2; animation: deal .3s ease-out both; }
-.bet .chip-img { height: 24px; }
+/* The chip icon is square (chip_pink.svg 128x128). Its width is fixed from its height, not left to the loaded image:
+   a ghost bet pill is measured in the layout pass that creates it, and with the probe service worker controlling the page
+   the new <img> can still be loading then (width 0), so the pill was 24 px too narrow and --dx landed 12 px short
+   (gate 50289826525 chipslide: 11.91 px). Same size once loaded, so the look does not change. */
+.bet .chip-img { height: 24px; width: 24px; }
 /* Chip slide: a ghost is a copy of the bet pill that just ended; chipslide.tsx sets --dx/--dy (to the pot pill) and the animation. */
 .bet.bet-ghost { animation: none; transform: none; /* same top-left anchoring as the live pill, whose deal animation ends in transform: none */ pointer-events: none; z-index: 2; will-change: transform, opacity; }
 @keyframes chip-slide { from { transform: none; opacity: 1; } to { transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(.5); opacity: .2; } }
@@ -591,7 +595,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    1 = less padding / gap; 2 = also a smaller chip icon; 3 = also no chip icon. The text stays 14 px and the full number is shown. */
 .bet.bet-tight-1 { gap: 2px; padding: 2px 4px 2px 1px; }
 .bet.bet-tight-2 { gap: 1px; padding: 1px 3px 1px 1px; }
-.bet.bet-tight-2 .chip-img { height: 18px; }
+.bet.bet-tight-2 .chip-img { height: 18px; width: 18px; }
 .bet.bet-tight-3 { gap: 1px; padding: 1px 2px 1px 1px; }
 .bet.bet-tight-3 .chip-img { display: none; }
 /* Compact phone: the D sits on the inner end of the portrait / cards row (right of the cards for a left-column seat, left of them for a
@@ -895,7 +899,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   /* 5 players deal: an 81 px bet pill does not fit in the 72 px beside the board, so the top seats' pills slid away to spots nearest
      another seat. Slimmer pills (less gap / padding, smaller chip image; text stays 14 px) fit there, beside their own seat. */
   .table-screen.portrait:not(.compact)[data-ring='5'] .bet { gap: 2px; padding: 2px 4px 2px 1px; }
-  .table-screen.portrait:not(.compact)[data-ring='5'] .bet .chip-img { height: 18px; }
+  .table-screen.portrait:not(.compact)[data-ring='5'] .bet .chip-img { height: 18px; width: 18px; }
 }
 
 /* Dec 15 2026 (Gork screenshot check): "You" and "Host" badges on the name tag. They sit on the tag's top edge as small pills,
