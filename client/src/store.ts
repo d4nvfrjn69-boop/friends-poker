@@ -331,16 +331,76 @@ function onMessage(m: any) {
   }
 }
 
+// Reconnect without console errors (gate 50263277503, invite-restart): while the server is down, every refused WebSocket
+// attempt is logged by the browser as a console error. After a drop, the client asks the probe service worker
+// (client/public/reconnect-probe-sw.js) whether /healthz answers, and opens the socket only when it does. The same back-off
+// as before (600, 1200, 2400 ms ... capped at 300 * 2^6) spaces the probes. If service workers are unavailable, or the worker
+// does not answer, it falls back to connecting directly, as before.
+let dropped = false;
+let probeRun = 0;
+const PROBE_TIMEOUT_MS = 2500;
+const PROBE_SW_WAIT_MS = 3000;
+
+let probeWorker: Promise<ServiceWorker | null> | null = null;
+function probeController(): Promise<ServiceWorker | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
+  probeWorker ??= navigator.serviceWorker
+    .register('/reconnect-probe-sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then((reg) => reg.active)
+    .catch(() => null);
+  return probeWorker;
+}
+
+/** true = server answered, false = server down, null = no probe available (connect directly). */
+async function serverUp(): Promise<boolean | null> {
+  const sw = await Promise.race([probeController(), new Promise<null>((r) => setTimeout(() => r(null), PROBE_SW_WAIT_MS))]);
+  if (!sw) return null;
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    const timer = window.setTimeout(() => resolve(null), PROBE_TIMEOUT_MS);
+    ch.port1.onmessage = (e) => {
+      clearTimeout(timer);
+      resolve(!!(e.data && e.data.ok));
+    };
+    sw.postMessage({ t: 'probe' }, [ch.port2]);
+  });
+}
+
+function scheduleReconnect() {
+  dropped = true;
+  retry = Math.min(retry + 1, 6);
+  clearTimeout(retryTimer);
+  retryTimer = window.setTimeout(() => void reconnectWhenUp(), 300 * 2 ** retry);
+}
+
+async function reconnectWhenUp() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  const run = ++probeRun;
+  const up = await serverUp();
+  if (run !== probeRun) return;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  if (up === false) {
+    retry = Math.min(retry + 1, 6);
+    clearTimeout(retryTimer);
+    retryTimer = window.setTimeout(() => void reconnectWhenUp(), 300 * 2 ** retry);
+    return;
+  }
+  connect();
+}
+
 let freshView = true; // the next table view is the first one on this connection
 export function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   clearTimeout(retryTimer);
+  probeRun++; // a direct connect cancels a waiting probe loop
   set({ conn: 'connecting' });
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const sock = new WebSocket(`${proto}//${location.host}/ws`);
   ws = sock;
   sock.onopen = () => {
     retry = 0;
+    dropped = false;
     startHeartbeat(sock);
     lastSeedCommit = '';
     freshView = true;
@@ -368,8 +428,7 @@ export function connect() {
     ws = null;
     signedIn = false;
     set({ conn: 'closed', me: state.me });
-    retry = Math.min(retry + 1, 6);
-    retryTimer = window.setTimeout(connect, 300 * 2 ** retry);
+    scheduleReconnect();
   };
   sock.onerror = () => {};
 }
@@ -396,9 +455,12 @@ function startHeartbeat(sock: WebSocket) {
 const wake = () => {
   if (document.visibilityState === 'visible' && (!ws || ws.readyState === WebSocket.CLOSED)) {
     retry = 0;
-    connect();
+    // after a dropped connection, check the server is back before opening a socket (no console error while it is down)
+    if (dropped) void reconnectWhenUp();
+    else connect();
   }
 };
+void probeController();
 document.addEventListener('visibilitychange', wake);
 window.addEventListener('pageshow', wake);
 window.addEventListener('online', wake);

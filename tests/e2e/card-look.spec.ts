@@ -14,7 +14,7 @@ const STYLES = ['toon-ink', 'bubble-bounce', 'sticker-comic'];
 // Limits (0-1 luminance, 0-255 cyan excess = mean((g + b) / 2 - r)).
 const LOOK = { backMaxL: 0.35, bezelMaxL: 0.42, faceMinL: 0.8, glowMinCyan: 18, beamMinCyan: 18, trailMinCyan: 45, shineMinGainL: 0.25 };
 const FX_OFF = '.card > .card-lift::before, .card::before { display: none !important; }';
-const FLAT_WHITE = '.card > .card-lift::after, .card > .card-lift::before, .card::before { display: none !important; } .card.back > .card-lift { background: #fff !important; filter: none !important; }';
+const FLAT_WHITE = '.card > .card-lift > .card-sheen, .card > .card-lift::after, .card > .card-lift::before, .card::before { display: none !important; } .card.back > .card-lift { background: #fff !important; filter: none !important; }';
 
 async function setup(page: Page) {
   let sock: any = null, current: any = null;

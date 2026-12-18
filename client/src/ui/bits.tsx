@@ -9,7 +9,7 @@ const RANK_NAME: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 
 
 /** A card. `ck` is its key on the table (cardanim.ts holeKey / boardKey): the deal, flip, shine and fold motion find it by it. */
 export function Card({ c, size = 'md', ck, hi = false, dim = false, neon = false }: { c: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; ck?: string; hi?: boolean; dim?: boolean; neon?: boolean }) {
-  if (!c) return <div class={`card back ${size}`} data-ck={ck} aria-label="card face down"><span class="card-shadow" aria-hidden="true" /><span class="card-lift" /></div>;
+  if (!c) return <div class={`card back ${size}`} data-ck={ck} aria-label="card face down"><span class="card-shadow" aria-hidden="true" /><span class="card-lift"><span class="card-sheen" aria-hidden="true" /></span></div>;
   const faceArt = art('card_' + c);
   const r = c[0];
   const s = c[1];
@@ -21,6 +21,7 @@ export function Card({ c, size = 'md', ck, hi = false, dim = false, neon = false
     <div class={`card face ${faceArt ? 'img' : ''} ${size} ${red ? 'red' : 'black'}${hi ? ' hi' : ''}${dim ? ' dim' : ''}${neon ? ' neon' : ''}`} data-ck={ck} aria-label={faceArt ? c : `${rank} of ${SUIT_NAME[s]}`} data-card={c}>
       <span class="card-shadow" aria-hidden="true" />
       <span class="card-lift">
+      <span class="card-sheen" aria-hidden="true" />
       {faceArt && <img src={faceArt} alt="" draggable={false} />}
       <span class="cr">{rank}</span>
       <span class="cs">{SUIT[s]}</span>

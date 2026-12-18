@@ -13,10 +13,8 @@
 :root[data-style] .card:not(.slot) > .card-lift::after,
 .card:not(.slot) > .card-lift::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; padding: var(--holo-ring);
-  background: var(--holo-sheen) 0 0 / 320% 100%, linear-gradient(160deg, var(--holo-body-2), var(--holo-body-1) 62%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: holo-shimmer var(--holo-shimmer-ms) linear infinite;
 }
 .table-screen.compact .seat > .seat-cards .card > .card-lift::after { padding: var(--holo-ring-compact); }
 /* Edge glow: outside the card only (an outer shadow never paints on the face). */
@@ -27,7 +25,6 @@
   animation: holo-glow var(--levitate-ms) ease-in-out infinite;
 }
 .card.hi > .card-lift::before { box-shadow: 0 0 0 1px var(--holo-edge), 0 0 var(--holo-glow-blur) var(--holo-glow-spread) var(--holo-glow-strong), 0 0 18px var(--gold); }
-@keyframes holo-shimmer { from { background-position: 0 0, 0 0; } to { background-position: 320% 0, 0 0; } }
 @keyframes holo-glow { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
 
 /* Back: all black holographic glass, a faint hex grid, a cyan core and the cosmetic back art multiplied in as a dark texture. */
@@ -85,3 +82,26 @@
 .table-screen.compact .seat > .seat-cards .card.face > .card-shine { --shine-rim: var(--holo-ring-compact); }
 .card.face > .card-shine > i { mix-blend-mode: normal; }
 
+
+/* Bezel shimmer on the compositor (gate 50263277503 frame timings). The iridescent band used to move by animating
+   background-position on the masked ::after ring, which repainted every card's bezel on every frame: under CPU load the idle
+   table ran at a median 34-45 ms per frame at 1194x834, and 16 ms with that animation off (control page: 16 ms).
+   Now .card-sheen (same ring mask, same layer) paints the static bezel body and holds a wide repeating copy of the band that
+   slides with transform only. Same travel as before: background-position 0 -> 320% on a 320%-wide tile moves the band
+   2.2 tiles (7.04 card widths) per --holo-shimmer-ms cycle. */
+.card:not(.slot) > .card-lift > .card-sheen {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; /* same layer as the old ::after ring; the shine sweep (.card-shine, z-index 2) stays above it */ padding: var(--holo-ring); overflow: hidden;
+  background: linear-gradient(160deg, var(--holo-body-2), var(--holo-body-1) 62%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.table-screen.compact .seat > .seat-cards .card > .card-lift > .card-sheen { padding: var(--holo-ring-compact); }
+.card:not(.slot) > .card-lift > .card-sheen::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 1280%;
+  background: var(--holo-sheen) 0 0 / 25% 100% repeat-x;
+  animation: holo-sheen-slide var(--holo-shimmer-ms) linear infinite;
+}
+@keyframes holo-sheen-slide { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-55%, 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .card:not(.slot) > .card-lift > .card-sheen::before { animation: none; }
+}
