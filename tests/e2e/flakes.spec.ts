@@ -56,12 +56,13 @@ async function twoAtATable(browser: Browser) {
   await B.getByTestId('sit-1').click();
   await expect(H.getByTestId('stack-1')).toBeVisible();
   const tableId = H.url().split('/t/')[1];
-  return { H, B, tableId };
+  return { H, B, tableId, close: () => Promise.all([host.ctx.close(), bee.ctx.close()]) };
 }
 const roomConns = async (page: Page, id: string) => (await (await page.request.post(`/__test/room-conns?id=${id}`)).json()) as { count: number; players: string[] };
 
 test('reconnect: after the network drops, both players are back in the table and see updates', async ({ browser }) => {
-  const { H, B, tableId } = await twoAtATable(browser);
+  const { H, B, tableId, close } = await twoAtATable(browser);
+  try {
   await H.getByTestId('deal').click();
   await expect(B.getByTestId('my-cards')).toBeAttached();
   expect((await roomConns(H, tableId)).count).toBe(2);
@@ -91,10 +92,12 @@ test('reconnect: after the network drops, both players are back in the table and
     if (!(await actRound([H, B]))) await H.waitForTimeout(120);
   }
   await expect(H.getByTestId('result')).toBeVisible();
+  } finally { await close(); }
 });
 
 test('pause mid-hand: the Deal button only shows once the live hand has ended', async ({ browser }) => {
-  const { H, B } = await twoAtATable(browser);
+  const { H, B, close } = await twoAtATable(browser);
+  try {
   await H.getByTestId('deal').click();
   // the hand is live once somebody has the move (heads-up: Fold is offered to whoever is to act)
   await expect.poll(async () => (await H.getByTestId('fold').count()) + (await B.getByTestId('fold').count())).toBeGreaterThan(0);
@@ -112,4 +115,5 @@ test('pause mid-hand: the Deal button only shows once the live hand has ended', 
     if (!(await actRound([H, B]))) await H.waitForTimeout(120);
   }
   await expect(H.getByTestId('deal')).toBeVisible();
+  } finally { await close(); }
 });
