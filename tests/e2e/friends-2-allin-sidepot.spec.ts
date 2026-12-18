@@ -9,7 +9,7 @@
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
 import { checkLayout, checkShowdownBadges, checkBadgesOnScreen } from './layout.ts';
-import { createKit, openRoom, actRound, post, IPAD, PHONE, SHOTS, HIDE_RACE_TOAST } from './friends-kit.ts';
+import { createKit, openRoom, actRound, tapAction, pauseAndFinishHand, post, IPAD, PHONE, SHOTS, HIDE_RACE_TOAST } from './friends-kit.ts';
 
 test('friends 2/6 all-in hand: slider, all-in odds (shot 08), side pot banner (shot 09), no $, chip audit', async ({ browser }) => {
   const k = createKit('2-allin-sidepot');
@@ -124,6 +124,67 @@ async function setUnequalStacks(page: import('@playwright/test').Page) {
     if (!acted) await H.waitForTimeout(120);
   }
   for (const h of [holdH, holdC]) { h.armOdds(false); h.armResult(false); h.release(); }
+  {
+    // Always play the forced side-pot hand, so the banner does not depend on the random loop.
+    // Gate 50185689261 gate 5: 8 hands and no side pot. Hand 1 folds seat 2 (Cy, the 2,000 stack), and later hands
+    // only call the short all-in, so the big stack's extra chips are returned instead of making a side pot.
+    // Stacks are reset only while Deal is showing, and the table deals the next hand itself.
+    // Force one side-pot hand: pause, set 8000/5000/2000, deal, Cy all-in, the two bigger stacks call,
+    // then on the flop the bigger stacks bet and call so both put in more than the short stack.
+    if (!(await H.getByTestId('deal').isVisible().catch(() => false))) await pauseAndFinishHand(H, pages);
+    for (const p of pages) if (await p.getByTestId('rebuy').isVisible().catch(() => false)) await p.getByTestId('rebuy').click();
+    for (const p of pages) if (await p.getByTestId('im-back').isVisible().catch(() => false)) await p.getByTestId('im-back').click();
+    if (!(await setUnequalStacks(H))) throw new Error('could not set stacks 8000/5000/2000 before the forced side-pot hand');
+    for (const h of [holdH, holdC]) { h.armResult(false); h.release(); }
+    await H.getByTestId('deal').click();
+    await expect(H.getByTestId('result')).toBeHidden();
+    for (const h of [holdH, holdC]) h.armResult(true);
+    const boardCount = () => H.evaluate(() => document.querySelectorAll('.board .card:not(.slot)').length);
+    const end = performance.now() + 60_000;
+    let reached = false;
+    let sawLive = false;
+    while (performance.now() < end) {
+      const resultNow = holdH.held() === 'result' || (await H.getByTestId('result').isVisible().catch(() => false));
+      if (!resultNow) sawLive = true; // the previous hand's result must clear before this hand's result counts
+      if (sawLive && resultNow) { reached = true; break; }
+      let acted = false;
+      for (const [seat, p] of pages.entries()) {
+        if (!(await p.getByTestId('action-bar').isVisible().catch(() => false))) continue;
+        const flop = (await boardCount()) >= 3;
+        if (seat === 2) {
+          if (await p.getByTestId('raise').isVisible().catch(() => false) && (await tapAction(p, 'max'))) await tapAction(p, 'raise');
+          else if (await p.getByTestId('call').isVisible().catch(() => false)) await tapAction(p, 'call');
+          else if (await p.getByTestId('check').isVisible().catch(() => false)) await tapAction(p, 'check');
+        } else if (!flop) {
+          if (await p.getByTestId('check').isVisible().catch(() => false)) await tapAction(p, 'check');
+          else if (await p.getByTestId('call').isVisible().catch(() => false)) await tapAction(p, 'call');
+        } else if (await p.getByTestId('raise').isVisible().catch(() => false) && (await tapAction(p, 'max'))) {
+          await tapAction(p, 'raise');
+        } else if (await p.getByTestId('call').isVisible().catch(() => false)) await tapAction(p, 'call');
+        else if (await p.getByTestId('check').isVisible().catch(() => false)) await tapAction(p, 'check');
+        acted = true;
+        break;
+      }
+      if (!acted) await H.waitForTimeout(120);
+    }
+    if (!reached) throw new Error('forced side-pot hand did not reach a result');
+    if (holdH.held() === 'result') await expect.poll(() => holdC.held(), { message: 'the phone page also reached the result view' }).toBe('result');
+    await expect(H.getByTestId('result')).toBeVisible();
+    const txt = (await H.getByTestId('result').textContent()) ?? '';
+    console.log('SIDEPOT-FORCE', JSON.stringify({ txt: txt.slice(0, 240) }));
+    hands++;
+    if (/Side pot/.test(txt) && !sawSidePot) {
+      sawSidePot = true;
+      await H.screenshot({ path: join(SHOTS, '09-side-pot-result-1194x834.png'), style: HIDE_RACE_TOAST });
+      await C!.screenshot({ path: join(SHOTS, '09-side-pot-result-390x844.png'), style: HIDE_RACE_TOAST });
+      shotsTaken.push('09-side-pot-result-1194x834.png', '09-side-pot-result-390x844.png');
+      await checkShowdownBadges(H, 'showdown');
+      await checkShowdownBadges(C!, 'showdown');
+      await checkBadgesOnScreen(H, 'showdown');
+      await checkBadgesOnScreen(C!, 'showdown');
+    }
+    for (const h of [holdH, holdC]) { h.armResult(false); h.release(); }
+  }
   console.log(`HANDLOOP-DIAG ${JSON.stringify({ wallMs: Date.now() - loopWall0, monoMs: Math.round(performance.now() - loopMono0), hands, sawSlider, sawRunoutOdds, sawSidePot })}`);
   expect(sawSlider).toBe(true);
   expect(sawRunoutOdds).toBe(true);
