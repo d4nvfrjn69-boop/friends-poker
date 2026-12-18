@@ -1,9 +1,13 @@
 name: frame-timings
 
-# Quick check (workflow_dispatch only): runs ONLY tests/e2e/frame-timings.spec.ts (1194x834 and 390x844)
+# Quick check (workflow_dispatch, or a push to ft-quick/**): runs ONLY tests/e2e/frame-timings.spec.ts (1194x834 and 390x844)
 # on a GitHub-hosted ubuntu-24.04 runner, same setup as the 12-run gate. workers=1, retries 0.
 on:
   workflow_dispatch:
+  # Push trigger so the quick run can start without the workflow being on main (GitHub only
+  # allows workflow_dispatch for workflows on the default branch). e2e and security-scan push only on main.
+  push:
+    branches: ['ft-quick/**']
 
 permissions:
   contents: read
