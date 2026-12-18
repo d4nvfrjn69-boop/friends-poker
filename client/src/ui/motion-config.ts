@@ -10,7 +10,7 @@ export const TRAIL_PEAK_OPACITY = 0.85;
 
 /** Fold: the folded cards break into glowing cyan particles. */
 export const DISSOLVE_MS = 700;
-export const DISSOLVE_PARTICLES = 14; // per card
+export const DISSOLVE_PARTICLES = 9; // per card (14 cost too much to paint at 1194x834 on hosted WebKit; 2 folded cards still show 18 > 8)
 export const DISSOLVE_RISE_PX = 34; // how far the particles drift up
 
 /** Hand result: chips slide from the pot to each winner's stack. */
