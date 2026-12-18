@@ -134,11 +134,11 @@ for (const vp of SIZES)
     mkdirSync('frame-timings', { recursive: true });
     writeFileSync('frame-timings/frame-timings-' + vp.width + '.json', JSON.stringify(stats, null, 2) + '\n');
     console.log('FRAME-TIMING', JSON.stringify(stats));
+    if (diag) await diagnose1194(page, baseURL!, motionIntervals); // before the asserts, so a failing run still uploads its diagnostics
     expect(control.frames, 'control recorded frames').toBeGreaterThan(30);
     expect(motion.frames, 'app recorded frames during motion').toBeGreaterThan(0);
     expect(idle.frames, 'app recorded frames on the idle table').toBeGreaterThan(0);
     expect(motion.medianMs!, 'motion median frame interval vs control').toBeLessThanOrEqual(limit!);
     expect(idle.medianMs!, 'idle table median frame interval vs control').toBeLessThanOrEqual(limit!);
-    if (diag) await diagnose1194(page, baseURL!, motionIntervals);
     await ctx.close();
   });
