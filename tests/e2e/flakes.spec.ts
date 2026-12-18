@@ -5,6 +5,13 @@
 //     when no hand is live.
 import { test, expect, type Page, type Browser } from '@playwright/test';
 
+// Close every browser.newContext() after each test so background tables do not keep animating
+// across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
+// starved frame-timings 1194x834).
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+});
+
 async function newPlayer(browser: Browser) {
   const ctx = await browser.newContext({ viewport: { width: 1194, height: 834 } });
   return { ctx, page: await ctx.newPage() };

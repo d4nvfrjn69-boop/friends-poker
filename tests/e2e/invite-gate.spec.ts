@@ -6,6 +6,13 @@ import WebSocket from 'ws';
 import { IPAD, PHONE, enter, closeModal, dealAndStartHand, pauseAndFinishHand } from './friends-kit.ts';
 import { E2E_INVITE_CODE } from '../../playwright.config.ts';
 
+// Close every browser.newContext() after each test so background tables do not keep animating
+// across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
+// starved frame-timings 1194x834).
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+});
+
 const NO_COOKIE = { cookies: [], origins: [] };
 const base = () => 'http://127.0.0.1:' + process.env.E2E_PORT;
 

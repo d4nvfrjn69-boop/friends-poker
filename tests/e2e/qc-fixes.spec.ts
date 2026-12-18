@@ -5,6 +5,13 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkBadgesOnScreen, checkHeroWonPill, checkLayout } from './layout.ts';
 
+// Close every browser.newContext() after each test so background tables do not keep animating
+// across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
+// starved frame-timings 1194x834).
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+});
+
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
 const IPAD = { width: 1194, height: 834 };
