@@ -915,7 +915,7 @@ export async function bannerSeatProblems(page: Page, state: string): Promise<str
 /** Motion #36: the deal / flip / shine / fold / pot-slide motion is checked frame by frame in motion-frames.spec.ts. The layout checks
  *  measure the cards where they rest, so they first wait until no card motion runs. Fails closed: motion still running after 6 s is a problem. */
 export async function motionSettled(page: Page, tag: string): Promise<string[]> {
-  const ok = await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .fold-particle, .fold-ghost, .pot-chip, .card-shine, .card-ghost-back'), null, { timeout: 6000 }).then(() => true, () => false);
+  const ok = await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .fold-particle, .fold-ghost, .fold-slide, .pot-chip, .card-shine, .card-ghost-back'), null, { timeout: 6000 }).then(() => true, () => false);
   return ok ? [] : [tag + ': card motion still running after 6 s'];
 }
 

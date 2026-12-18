@@ -15,8 +15,8 @@
 // - Face-down cards: only the back art. The opponents' faces exist only when the server sends them (showdown).
 
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { trailEchoes, dissolveAt, chipsTo } from './motionfx.ts';
-import { DISSOLVE_MS, POT_CHIP_MS, POT_CHIPS, POT_CHIP_GAP_MS } from './motion-config.ts';
+import { trailEchoes, dissolveAt, foldAway, chipsTo } from './motionfx.ts';
+import { FOLD_PARTICLE_DISSOLVE, FOLD_SLIDE_MS, DISSOLVE_MS, POT_CHIP_MS, POT_CHIPS, POT_CHIP_GAP_MS } from './motion-config.ts';
 
 export const DEAL_FLY_MS = 420;
 export const FLIP_MS = 480; // board / showdown flip, 450-500 ms (Gork: slower so it reads as a turn, not a pop)
@@ -263,7 +263,7 @@ export class CardAnimator {
     );
   }
 
-  run(root: HTMLElement, plan: CardPlan, spinMore: boolean, prevRects: Map<string, DOMRect> = new Map()) {
+  run(root: HTMLElement, plan: CardPlan, spinMore: boolean, prevRects: Map<string, DOMRect> = new Map(), prevCards: Map<string, HTMLElement> = new Map()) {
     let total = 0;
     const find = (ck: string) => root.querySelector<HTMLElement>(`.card[data-ck="${ck}"]`);
     // --- deal
@@ -363,9 +363,9 @@ export class CardAnimator {
     for (const seat of plan.fold) {
       for (const [ck, rect] of prevRects) {
         if (!ck.startsWith('h' + seat + '-')) continue;
-        const fx = dissolveAt(rect, ck);
+        const fx = FOLD_PARTICLE_DISSOLVE ? dissolveAt(rect, ck) : foldAway(prevCards.get(ck), rect, tableCentre(root));
         this.track(document.createElement('i'), 'dissolve', fx.anims, fx.els); // a detached tag: the particles are not part of any card
-        total = Math.max(total, DISSOLVE_MS + 200);
+        total = Math.max(total, (FOLD_PARTICLE_DISSOLVE ? DISSOLVE_MS : FOLD_SLIDE_MS) + 200);
       }
     }
     // --- the pot slides to the winners (after the reveal flips, with the shine)
@@ -388,7 +388,17 @@ export class CardAnimator {
 const lastRects = new Map<string, DOMRect>();
 function measureCards(root: HTMLElement) {
   lastRects.clear();
-  root.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((el) => lastRects.set(el.dataset.ck!, el.getBoundingClientRect()));
+  lastCards.clear();
+  root.querySelectorAll<HTMLElement>('.card[data-ck]').forEach((el) => {
+    lastRects.set(el.dataset.ck!, el.getBoundingClientRect());
+    lastCards.set(el.dataset.ck!, el.cloneNode(true) as HTMLElement); // a copy of how the card looked, for the simple fold
+  });
+}
+const lastCards = new Map<string, HTMLElement>();
+/** Middle of the table (the felt if there is one, else the stage): the simple fold slides toward it. */
+function tableCentre(root: HTMLElement): { x: number; y: number } {
+  const b = (root.querySelector<HTMLElement>('.felt') ?? root).getBoundingClientRect();
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
 }
 
 /**
@@ -416,8 +426,9 @@ export function useCardAnim(t: any, fresh: boolean, connOpen: boolean, portrait:
     }
     const plan = cardPlan(p.t, t, fresh);
     const before = new Map(lastRects);
+    const beforeCards = new Map(lastCards);
     measureCards(root); // the new view's cards at rest (nothing animates yet): where a later fold dissolves
-    if (plan.deal.length || plan.board.length || plan.reveal.length || plan.winShine || plan.fold.length || plan.potWin.length) a.run(root, plan, spinMore, before);
+    if (plan.deal.length || plan.board.length || plan.reveal.length || plan.winShine || plan.fold.length || plan.potWin.length) a.run(root, plan, spinMore, before, beforeCards);
   });
   useEffect(() => {
     if (!connOpen) anim.current?.snap(); // the socket dropped mid-animation: show the cards still

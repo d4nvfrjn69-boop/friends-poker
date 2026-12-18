@@ -13,7 +13,7 @@ const SIZES = [{ width: 1194, height: 834 }, { width: 390, height: 844 }];
 function recorder(ms: number) {
   return new Promise<any>((done) => {
     const t0 = performance.now();
-    const out = { frames: 0, hero: new Set<string>(), heroMid: 0, heroFlipEdge: 0, board: new Set<string>(), boardEdge: 0, trails: 0, trailMid: 0, shineMid: 0, particles: 0, particleMid: 0, chips: 0, chipPos: new Set<string>(), anim: 0 };
+    const out = { frames: 0, hero: new Set<string>(), heroMid: 0, heroFlipEdge: 0, board: new Set<string>(), boardEdge: 0, trails: 0, trailMid: 0, shineMid: 0, particles: 0, particleMid: 0, chips: 0, chipPos: new Set<string>(), anim: 0, foldSlides: 0, foldTf: new Set<string>(), foldOp: new Set<string>(), foldMid: 0, foldBadFx: [] as string[] };
     const tick = () => {
       out.frames++;
       const hero = document.querySelector<HTMLElement>('.card[data-ck="h0-0"]');
@@ -30,6 +30,21 @@ function recorder(ms: number) {
       out.trails = Math.max(out.trails, trails.length);
       if (trails.some((e) => { const o = parseFloat(getComputedStyle(e).opacity); return o > 0.05 && o < 0.9; })) out.trailMid++;
       for (const band of document.querySelectorAll<HTMLElement>('.card-shine > i')) { const o = parseFloat(getComputedStyle(band).opacity); if (o > 0.2) { out.shineMid++; break; } }
+      // simple fold: every .fold-slide copy on screen, with the transform and opacity the user sees
+      const fs = [...document.querySelectorAll<HTMLElement>('.fold-slide')];
+      out.foldSlides = Math.max(out.foldSlides, fs.length);
+      for (const e of fs) {
+        const cs = getComputedStyle(e);
+        const o = parseFloat(cs.opacity);
+        const r = e.getBoundingClientRect();
+        if (o > 0.02 && r.width > 0 && r.height > 0) {
+          out.foldTf.add(cs.transform);
+          out.foldOp.add(o.toFixed(2));
+          if (o > 0.1 && o < 0.9 && cs.transform !== 'none') out.foldMid++;
+          // the fold may only animate transform and opacity: record any filter / shadow seen on it
+          if (cs.filter !== 'none') out.foldBadFx.push('filter ' + cs.filter);
+        }
+      }
       const ps = [...document.querySelectorAll<HTMLElement>('.fold-particle')];
       out.particles = Math.max(out.particles, ps.length);
       if (ps.some((e) => { const o = parseFloat(getComputedStyle(e).opacity); return o > 0.1 && o < 0.95; })) out.particleMid++;
@@ -37,7 +52,7 @@ function recorder(ms: number) {
       out.chips = Math.max(out.chips, chips.length);
       if (chips[0] && parseFloat(getComputedStyle(chips[0]).opacity) > 0.5) { const r = chips[0].getBoundingClientRect(); out.chipPos.add(Math.round(r.left / 4) + ',' + Math.round(r.top / 4)); }
       if (performance.now() - t0 < ms) requestAnimationFrame(tick);
-      else done({ ...out, hero: out.hero.size, board: out.board.size, chipPos: out.chipPos.size, left: document.querySelectorAll('.card-trail, .fold-particle, .fold-ghost, .pot-chip, .card-shine, .card-ghost-back').length });
+      else done({ ...out, hero: out.hero.size, board: out.board.size, chipPos: out.chipPos.size, foldTf: out.foldTf.size, foldOp: out.foldOp.size, left: document.querySelectorAll('.card-trail, .fold-particle, .fold-ghost, .fold-slide, .pot-chip, .card-shine, .card-ghost-back').length });
     };
     requestAnimationFrame(tick);
   });
@@ -202,8 +217,14 @@ for (const vp of SIZES)
         expect(deal.trails, 'cyan trail echoes behind dealt cards').toBeGreaterThan(0);
         expect(deal.trailMid).toBeGreaterThan(2);
         expect(deal.shineMid, 'shine band mid-sweep when a card lands').toBeGreaterThan(2);
-        expect(fold.particles, 'fold dissolves into particles').toBeGreaterThan(8);
-        expect(fold.particleMid).toBeGreaterThan(3);
+        // Woody option A (Dec 18, 2026): the fold is the card fading and sliding away, not a particle burst.
+        expect(fold.foldSlides, 'the folded card is shown leaving (a .fold-slide copy on screen)').toBeGreaterThan(0);
+        expect(fold.foldTf, 'the folded card is seen at several transforms while it slides').toBeGreaterThan(3);
+        expect(fold.foldOp, 'the folded card is seen at several opacities while it fades').toBeGreaterThan(3);
+        expect(fold.foldMid, 'the folded card seen part-way through its fade and slide').toBeGreaterThan(2);
+        expect(fold.foldBadFx, 'the fold animates no filter').toEqual([]);
+        expect(fold.left, 'the folded card ends hidden (no fold copy left)').toBe(0);
+        expect(fold.particles, 'particle dissolve is switched off for go-live').toBe(0);
         expect(flopScan?.hero ?? 0, 'flop card passes through many transforms').toBeGreaterThan(6);
         expect(flipBoard?.minWidth ?? 1, 'flop card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
         expect(sd.shineMid, 'winner shine sweep').toBeGreaterThan(2);
@@ -211,7 +232,7 @@ for (const vp of SIZES)
         expect(chipScan?.chipPos ?? 0, 'pot chip seen at several points of its path').toBeGreaterThan(4);
       } else {
         for (const r of [deal, fold, flop, sd]) {
-          expect(r.anim + r.trails + r.particles + r.chips + r.shineMid).toBe(0);
+          expect(r.anim + r.trails + r.particles + r.foldSlides + r.chips + r.shineMid).toBe(0);
           expect(r.hero).toBeLessThanOrEqual(1);
         }
       }

@@ -2,7 +2,7 @@
 // pot-to-winner chips. Each is a fixed-position element on document.body that only exists while it animates (Web Animations,
 // transform / opacity only, pointer-events none). The caller tracks the returned elements and animations and removes the
 // elements when they finish or are snapped. Callers skip all of this under prefers-reduced-motion.
-import { TRAIL_ECHOES, TRAIL_GAP_MS, DISSOLVE_MS, DISSOLVE_PARTICLES, DISSOLVE_RISE_PX, POT_CHIP_MS, POT_CHIPS, POT_CHIP_GAP_MS, POT_ARC_PX, TRAIL_PEAK_OPACITY } from './motion-config.ts';
+import { TRAIL_ECHOES, TRAIL_GAP_MS, DISSOLVE_MS, DISSOLVE_PARTICLES, DISSOLVE_RISE_PX, POT_CHIP_MS, POT_CHIPS, POT_CHIP_GAP_MS, POT_ARC_PX, TRAIL_PEAK_OPACITY, FOLD_SLIDE_MS, FOLD_SLIDE_PX } from './motion-config.ts';
 
 export type Fx = { els: HTMLElement[]; anims: Animation[] };
 
@@ -86,4 +86,25 @@ export function chipsTo(from: DOMRect, to: DOMRect, delay: number): Fx {
     ], { duration: POT_CHIP_MS, delay: delay + i * POT_CHIP_GAP_MS, easing: 'cubic-bezier(.3,.6,.35,1)', fill: 'both' }));
   }
   return { els, anims };
+}
+
+/** Simple fold (go-live): a copy of the folded card, where it was, fades out while it slides away. Transform and opacity only:
+ *  no filter, box-shadow, blur or layout property animates. `toward` is the table centre, so the card slides toward the pot. */
+export function foldAway(card: HTMLElement | undefined, r: DOMRect, toward: { x: number; y: number }): Fx {
+  const e = card ? (card.cloneNode(true) as HTMLElement) : document.createElement('div');
+  e.classList.add('fold-slide');
+  e.setAttribute('aria-hidden', 'true');
+  e.removeAttribute('data-ck');
+  delete e.dataset.anim;
+  e.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+  Object.assign(e.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', zIndex: '65' });
+  document.body.appendChild(e);
+  const dx = toward.x - (r.left + r.width / 2), dy = toward.y - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy) || 1;
+  const tx = ((dx / len) * FOLD_SLIDE_PX).toFixed(1), ty = ((dy / len) * FOLD_SLIDE_PX).toFixed(1);
+  const a = e.animate([
+    { transform: 'translate(0px, 0px)', opacity: 1 },
+    { transform: `translate(${tx}px, ${ty}px)`, opacity: 0 },
+  ], { duration: FOLD_SLIDE_MS, easing: 'ease-in', fill: 'both' });
+  return { els: [e], anims: [a] };
 }

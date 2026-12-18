@@ -104,7 +104,7 @@ for (const vp of [IPAD, PHONE]) {
       // nothing moves or gets covered: every box (tags, cards, won pill, D, pot, action bar if any) is identical at the start, mid and end
       // the cards' own motion (motion #36: board flips of a runout, the showdown reveal, the win shine, the pot-to-winner chips, up to
       // about 2.5 s) ends first; the paused pulse does not advance. Fails closed after 8 s.
-      await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .fold-particle, .fold-ghost, .pot-chip, .card-shine, .card-ghost-back'), null, { timeout: 8000 });
+      await page.waitForFunction(() => !document.querySelector('.card[data-anim], .card-trail, .fold-particle, .fold-ghost, .fold-slide, .pot-chip, .card-shine, .card-ghost-back'), null, { timeout: 8000 });
       await page.waitForTimeout(100);
       const b0 = await layoutBoxes(page);
       await page.evaluate(() => { for (const a of (window as unknown as { __neon: Animation[] }).__neon) a.currentTime = 255; });
