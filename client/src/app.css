@@ -1000,3 +1000,18 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
     radial-gradient(circle at 25% 80%, rgba(255, 63, 174, 0.08) 0 9%, transparent 10%),
     radial-gradient(circle at 50% 40%, rgba(138, 92, 255, 0.12) 0 3%, transparent 4%),
     radial-gradient(ellipse at 50% 0%, #3a1366 0%, var(--bg-0) 70%); }
+
+/* Follow-up (Dec 19 2026, Option A). */
+/* A11y: skip link. Invisible at rest with opacity 0 (the layout sweep ignores opacity 0 elements); shown only on keyboard focus. */
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 200; padding: 10px 14px; border-radius: 10px; background: var(--panel-solid, #1d0b33); color: var(--text); font-weight: 700; text-decoration: none; opacity: 0; pointer-events: none; }
+.skip-link:focus-visible, .skip-link:focus { opacity: 1; pointer-events: auto; outline: 2px solid var(--accent-3); outline-offset: 2px; }
+[role="main"]:focus, main:focus { outline: none; }
+/* A11y: scrolling inside a dialog does not scroll the page behind it. */
+.modal, .modal-body, .sheet, .drawer { overscroll-behavior: contain; }
+/* Hover (pointer devices only) and pressed states: brightness only, no layout or colour change. */
+@media (hover: hover) {
+  .btn:hover:not(:disabled), a:hover { filter: brightness(1.1); }
+  .legal-links a:hover, .skip-link:hover { text-decoration: underline; }
+}
+.btn:active:not(:disabled) { filter: brightness(0.9); }
+a:active { opacity: 0.75; }

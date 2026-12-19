@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { S, fmtChips, shortChips } from '../../../shared/strings.ts';
 import { ITEM } from '../../../shared/catalog.ts';
 import { send, useStore, navigate, set } from '../store.ts';
-import { Card, Avatar, Badge, ItemArt } from './bits.tsx';
+import { Card, Avatar, Badge, ItemArt, useDialog } from './bits.tsx';
 import { art, lookVars, useArt } from './art.ts';
 import { QUICK_CHAT_IDS, isQuickChatId, quickChatRemainingMs, visibleQuickChat } from '../../../shared/quickchat.ts';
 import { ChatPanel } from './Chat.tsx';
@@ -102,7 +103,7 @@ function ActionBar({ t }: { t: any }) {
               −
             </button>
             <div class="slider-wrap">
-              <input type="range" min={L.minRaiseTo} max={L.maxRaiseTo} step={1} value={amt} data-testid="raise-slider" aria-label={S.raise} disabled={labels.single} onInput={(e) => setAmt(clamp(Number((e.target as HTMLInputElement).value)))} />
+              <input type="range" min={L.minRaiseTo} max={L.maxRaiseTo} step={1} value={amt} name="raiseAmount" data-testid="raise-slider" aria-label={S.raise} disabled={labels.single} onInput={(e) => setAmt(clamp(Number((e.target as HTMLInputElement).value)))} />
               <div class={'slider-labels' + (labels.single ? ' single' : '')} data-testid="slider-labels">
                 {labels.min != null && <span data-testid="slider-min">{S.minMax(labels.min)}</span>}
                 <span class="amt" data-testid="raise-amount">
@@ -292,7 +293,7 @@ export function TableScreen() {
       </div>
       {panel === 'menu' && (
         <div class="drawer-back" onClick={(e) => e.target === e.currentTarget && setPanel(null)}>
-          <nav class="drawer" data-testid="drawer">
+          <MenuDrawer onClose={() => setPanel(null)}>
             <button class="btn ghost wide" onClick={() => navigate('/')}>
               {S.back}
             </button>
@@ -342,7 +343,7 @@ export function TableScreen() {
                 {S.refunds}
               </a>
             </nav>
-          </nav>
+          </MenuDrawer>
         </div>
       )}
       {t.sng && (t.sng.status === 'finished' || t.sng.status === 'cancelled' || t.sng.paused) && sngClosed !== (t.sng.paused ? 'paused' : t.sng.status) && <SitGoFinish t={t} onClose={() => setSngClosed(t.sng.paused ? 'paused' : t.sng.status)} />}
@@ -355,5 +356,15 @@ export function TableScreen() {
     </div>
       <SeatMenuLayer />
     </SeatMenuCtx.Provider>
+  );
+}
+
+/** A11y (Dec 19 follow-up): the menu drawer is a modal dialog; Escape closes it, focus moves in and returns to the menu button. */
+function MenuDrawer({ onClose, children }: { onClose: () => void; children: ComponentChildren }) {
+  const ref = useDialog(onClose);
+  return (
+    <nav ref={ref} tabIndex={-1} class="drawer" role="dialog" aria-modal="true" aria-label={S.menu} data-testid="drawer">
+      {children}
+    </nav>
   );
 }

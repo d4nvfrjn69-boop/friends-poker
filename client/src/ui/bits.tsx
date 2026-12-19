@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { S } from '../../../shared/strings.ts';
 import { ITEM, artKey } from '../../../shared/catalog.ts';
 import { art } from './art.ts';
@@ -57,9 +58,10 @@ export function Badge() {
 }
 
 export function Modal({ title, onClose, children, wide = false, testid }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; testid?: string }) {
+  const dialogRef = useDialog(onClose);
   return (
     <div class="modal-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div class={'modal' + (wide ? ' wide' : '')} role="dialog" aria-label={title} data-testid={testid}>
+      <div class={'modal' + (wide ? ' wide' : '')} ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-testid={testid}>
         <div class="modal-head">
           <h2>{title}</h2>
           <button class="btn ghost icon" onClick={onClose} aria-label={S.close}>
@@ -96,4 +98,34 @@ export function Footer() {
       <LegalLinks />
     </footer>
   );
+}
+
+/** A11y (Dec 19 follow-up): while a dialog is open, Escape closes it, focus moves into it on open and returns to the
+ *  opener on close. Attach the returned ref to the dialog element (give it tabIndex={-1} as a fallback focus target). */
+export function useDialog(onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const el = ref.current;
+    if (el && !el.contains(document.activeElement)) {
+      const first = el.querySelector<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])');
+      (first ?? el).focus({ preventScroll: true });
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // only the top-most dialog reacts (a modal opened over the drawer closes first)
+      const dialogs = document.querySelectorAll('[aria-modal="true"]');
+      if (el && dialogs.length && dialogs[dialogs.length - 1] !== el) return;
+      e.stopPropagation();
+      close.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+  return ref;
 }

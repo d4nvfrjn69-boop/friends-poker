@@ -61,6 +61,20 @@ export function App() {
   else body = <Lobby />;
   return (
     <>
+      {/* A11y: skip link, invisible (opacity 0) until it gets keyboard focus. Jumps to the screen's main landmark. */}
+      <a
+        class="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          const m = document.querySelector<HTMLElement>('main, [role="main"]');
+          if (!m) return;
+          if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1');
+          m.focus({ preventScroll: true });
+        }}
+      >
+        {S.skipToMain}
+      </a>
       {body}
       <CheckoutSheet />
       <Toasts />

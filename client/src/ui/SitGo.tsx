@@ -27,12 +27,12 @@ export function SitGoCreate() {
       >
         <label class="field">
           {S.tableName}
-          <input value={name} maxLength={24} autoComplete="off" data-testid="sng-name-input" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <input value={name} maxLength={24} autoComplete="off" name="tableName" data-testid="sng-name-input" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         </label>
         <div class="grid2">
           <label class="field">
             {S.sng.players}
-            <select value={seats} data-testid="sng-seats" onChange={(e) => setSeats(Number((e.target as HTMLSelectElement).value))}>
+            <select value={seats} name="seats" data-testid="sng-seats" onChange={(e) => setSeats(Number((e.target as HTMLSelectElement).value))}>
               {seatChoices.map((n) => (
                 <option key={n} value={n}>
                   {n}

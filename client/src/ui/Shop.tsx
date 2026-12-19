@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { useDialog } from './bits.tsx';
 import { S } from '../../../shared/strings.ts';
 import { CATALOG, ITEM, priceOf, type Slot } from '../../../shared/catalog.ts';
 import { BUNDLES, fmtPrice } from '../../../shared/prices.ts';
@@ -182,9 +183,10 @@ export function CheckoutSheet() {
   const sh = st.checkoutSheet;
   if (!sh) return null;
   const tip = (sh as any).kind === 'tip';
+  const sheetRef = useDialog(() => set({ checkoutSheet: null }));
   return (
     <div class="sheet-back" onClick={(e) => e.target === e.currentTarget && set({ checkoutSheet: null })}>
-      <div class="sheet" role="dialog" data-testid="checkout-sheet">
+      <div ref={sheetRef} tabIndex={-1} class="sheet" role="dialog" aria-modal="true" data-testid="checkout-sheet">
         <h2>{tip ? S.tipClosedTitle : S.checkoutTitle}</h2>
         <p>{S.checkoutBody}</p>
         <p class="price">{fmtPrice(sh.cents)}</p>

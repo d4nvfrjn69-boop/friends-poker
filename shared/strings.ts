@@ -67,6 +67,7 @@ export const S = {
   save: 'Save',
   cancel: 'Cancel',
   close: 'Close',
+  skipToMain: 'Skip to main content',
   about: 'About',
 
   // table

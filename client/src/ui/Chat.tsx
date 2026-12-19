@@ -53,7 +53,7 @@ export function ChatPanel({ t, onClose }: { t: any; onClose: () => void }) {
         ))}
       </div>
       <form class="chat-form" onSubmit={submit}>
-        <input value={text} maxLength={200} placeholder={S.chatPlaceholder} aria-label={S.chatPlaceholder} autoComplete="off" data-testid="chat-input" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+        <input value={text} maxLength={200} placeholder={S.chatPlaceholder} aria-label={S.chatPlaceholder} autoComplete="off" name="chatMessage" data-testid="chat-input" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
         <button class="btn primary" data-testid="chat-send">
           {S.send}
         </button>

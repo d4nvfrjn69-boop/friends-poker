@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS } from '../../../server/engine/settings.ts';
 
 export function AgeGate() {
   return (
-    <div class="gate" data-testid="age-gate">
+    <div class="gate" role="main" data-testid="age-gate">
       <div class="gate-card">
         <h1 class="logo">{S.appName}</h1>
         <p class="notice" data-testid="notice">
@@ -37,7 +37,7 @@ export function Signup() {
   const st = useStore();
   const [name, setName] = useState('');
   return (
-    <div class="gate">
+    <div class="gate" role="main">
       <form
         class="gate-card"
         onSubmit={(e) => {
@@ -47,7 +47,7 @@ export function Signup() {
       >
         <h1 class="logo">{S.appName}</h1>
         <h2>{S.nicknameTitle}</h2>
-        <input value={name} maxLength={16} placeholder={S.nicknamePlaceholder} aria-label={S.nicknamePlaceholder} autoComplete="off" data-testid="nickname" onInput={(e) => { setName((e.target as HTMLInputElement).value); clearNameError(); }} />
+        <input value={name} maxLength={16} placeholder={S.nicknamePlaceholder} aria-label={S.nicknamePlaceholder} autoComplete="off" name="nickname" data-testid="nickname" onInput={(e) => { setName((e.target as HTMLInputElement).value); clearNameError(); }} />
         <p class="dim small">{S.nicknameHint}</p>
         <button class="btn primary big" data-testid="signup" disabled={st.conn !== 'open'}>
           {st.conn === 'open' ? S.continue : S.connecting}
@@ -135,7 +135,7 @@ export function Lobby() {
             >
               <label class="field">
                 {S.tableName}
-                <input value={tname} maxLength={24} autoComplete="off" data-testid="table-name-input" onInput={(e) => setTname((e.target as HTMLInputElement).value)} />
+                <input value={tname} maxLength={24} autoComplete="off" name="tableName" data-testid="table-name-input" onInput={(e) => setTname((e.target as HTMLInputElement).value)} />
               </label>
               <button class="btn primary" data-testid="create">
                 {S.create}
@@ -151,7 +151,7 @@ export function Lobby() {
                 send({ t: 'useInvite', code: code.trim() });
               }}
             >
-              <input value={code} maxLength={12} placeholder={S.joinPlaceholder} aria-label={S.joinPlaceholder} autoComplete="off" data-testid="code-input" autoCapitalize="characters" onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
+              <input value={code} maxLength={12} placeholder={S.joinPlaceholder} aria-label={S.joinPlaceholder} autoComplete="off" name="inviteCode" data-testid="code-input" autoCapitalize="characters" onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
               <button class="btn" data-testid="join">
                 {S.join}
               </button>
@@ -246,7 +246,7 @@ function RenameModal({ onClose }: { onClose: () => void }) {
           onClose();
         }}
       >
-        <input autoComplete="off" value={n} maxLength={16} aria-label={S.nicknamePlaceholder} onInput={(e) => { setN((e.target as HTMLInputElement).value); clearNameError(); }} />
+        <input name="nickname" autoComplete="off" value={n} maxLength={16} aria-label={S.nicknamePlaceholder} onInput={(e) => { setN((e.target as HTMLInputElement).value); clearNameError(); }} />
         <button class="btn primary">{S.save}</button>
       </form>
     </Modal>

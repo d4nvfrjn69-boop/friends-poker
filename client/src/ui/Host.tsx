@@ -40,7 +40,7 @@ export function InvitePanel({ t, onClose }: { t: any; onClose: () => void }) {
                 <div class="invite-fields">
                   <label class="field">
                     {S.inviteLink}
-                    <input readOnly value={link} data-testid="invite-link" onFocus={(e) => (e.target as HTMLInputElement).select()} />
+                    <input readOnly value={link} name="inviteLink" autoComplete="off" data-testid="invite-link" onFocus={(e) => (e.target as HTMLInputElement).select()} />
                   </label>
                   <p>
                     {S.inviteCode}: <strong class="code" data-testid="invite-code">{inv.code}</strong>
@@ -107,7 +107,7 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
   const num = (k: keyof typeof f, label: string) => (
     <label class="field">
       {label}
-      <input type="number" inputMode="numeric" value={f[k]} data-testid={`set-${k}`} onInput={(e) => setF({ ...f, [k]: Number((e.target as HTMLInputElement).value) })} />
+      <input type="number" inputMode="numeric" value={f[k]} name={k} autoComplete="off" data-testid={`set-${k}`} onInput={(e) => setF({ ...f, [k]: Number((e.target as HTMLInputElement).value) })} />
     </label>
   );
   const rv = st.review;
@@ -156,7 +156,7 @@ export function HostPanel({ t, onClose }: { t: any; onClose: () => void }) {
             <input
                 type="checkbox"
                 checked={pendingLock ?? serverLocked}
-                data-testid="lock"
+                name="lock" autoComplete="off" data-testid="lock"
                 onChange={(e) => {
                   const on = (e.target as HTMLInputElement).checked;
                   setPendingLock(on);

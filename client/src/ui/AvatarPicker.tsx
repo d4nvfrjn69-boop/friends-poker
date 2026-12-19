@@ -45,7 +45,7 @@ export function AvatarPicker() {
     );
   };
   return (
-    <div class="picker" data-testid="avatar-picker">
+    <div class="picker" role="main" data-testid="avatar-picker">
       <header class="topbar">
         <button class="btn ghost" onClick={() => (history.length > 1 ? history.back() : navigate('/'))}>
           {S.back}
@@ -61,7 +61,7 @@ export function AvatarPicker() {
           <div class="pedestal" />
           <label class="field">
             {S.nicknamePlaceholder}
-            <input value={nm} maxLength={16} autoComplete="off" data-testid="picker-name" onInput={(e) => (setName((e.target as HTMLInputElement).value), setSaved(false))} />
+            <input value={nm} maxLength={16} autoComplete="off" name="nickname" data-testid="picker-name" onInput={(e) => (setName((e.target as HTMLInputElement).value), setSaved(false))} />
           </label>
           {badges.length > 0 && (
             <div class="row">
