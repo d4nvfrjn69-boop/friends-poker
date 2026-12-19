@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
 import { checkLayout } from './layout.ts';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable, qrDecodeLog } from './qr.ts';
-import { createKit, enter, IPAD, PHONE, SHOTS } from './friends-kit.ts';
+import { createKit, enter, IPAD, PHONE, SHOTS, closeModal } from './friends-kit.ts';
 
 test('friends 1/6 invite and seat: age gate, room, invite + QR, join by link and code, approve, sit', async ({ browser }) => {
   const k = createKit('1-invite-seat');
@@ -48,8 +48,7 @@ test('friends 1/6 invite and seat: age gate, room, invite + QR, join by link and
   }
   await H.setViewportSize(IPAD);
   await shot(H, '04b-invite-loopback');
-  await H.keyboard.press('Escape');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
 
   // Bee joins by link, Cy by code; host approves both
   await enter(B, link, 'Bee');
@@ -64,7 +63,7 @@ test('friends 1/6 invite and seat: age gate, room, invite + QR, join by link and
   await shot(H, '05-host-requests');
   await H.getByTestId('approve-Bee').click();
   await H.getByTestId('approve-Cy').click();
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   await expect(B.getByTestId('table-name')).toHaveText('Friday Felt');
   await expect(C.getByTestId('table-name')).toHaveText('Friday Felt');
 

@@ -155,7 +155,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 
 /* seats */
 .seat { position: absolute; transform: translate(-50%, -62%); display: flex; flex-direction: column; align-items: center; z-index: 2; transition: opacity .2s; }
-.seat.folded .bust { opacity: .5; filter: grayscale(.5); }
+.seat.folded .bust { opacity: .5; }
 .bust { width: 118px; height: 118px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle, #3a1866, #1d0b33); box-shadow: var(--frame, 0 0 0 3px #e9dcff), 0 10px 20px rgba(0,0,0,.5); }
 .bust img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; } /* art is bottom-aligned */
 .seat-cards { display: flex; gap: 3px; margin-top: -18px; min-height: 56px; z-index: 1; /* always as tall as a hole card (56 px, phone 48 px): a seat with no cards (folded, empty hand) keeps its name tag, and the dealer D on it, exactly where they are with cards */ }

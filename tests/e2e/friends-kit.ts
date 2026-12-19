@@ -12,7 +12,12 @@ export const IPAD = { width: 1194, height: 834 };
 export const PHONE = { width: 390, height: 844 };
 // For timing-critical shots (all-in run-out) we cannot wait; the race-click toast is hidden in the image only.
 export const HIDE_RACE_TOAST = '[data-code="notYourTurn"]{visibility:hidden !important}';
-export const closeModal = (page: Page) => page.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+// The ONE way e2e specs dismiss a modal (db911b9 send-back, Dec 19 2026): Escape closes every Modal (useDialog), so press
+// Escape once and verify the modal is gone. Replaces "Escape, then click .modal-back", which timed out once Escape closed it.
+export async function closeModal(page: Page) {
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal-back')).toBeHidden();
+}
 
 export type Player = { ctx: BrowserContext; page: Page; hold?: Hold };
 
@@ -165,7 +170,6 @@ export async function openRoom(browser: Browser, k: ReturnType<typeof createKit>
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
   const code = (await H.getByTestId('invite-code').textContent())!.trim();
-  await H.keyboard.press('Escape');
   await closeModal(H);
   await enter(B, link, 'Bee');
   await expect(B.getByText('Request sent. Waiting for the host to approve you.')).toBeVisible();

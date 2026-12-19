@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { checkLayout, layoutReport } from './layout.ts';
 import { SNG_LEVELS } from '../../shared/sitgo.ts';
 import { S } from '../../shared/strings.ts';
+import { closeModal } from './friends-kit.ts';
 
 // Close every browser.newContext() after each test so background tables do not keep animating
 // across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
@@ -88,8 +89,7 @@ test('Sit & Go: 3 friends, table chips only (daily chips never change), play to 
   await expect(H.getByTestId('sng-cancel')).toBeVisible();
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
-  await H.keyboard.press('Escape');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
 
   // friends join by link, host approves
   await enter(B, link, 'Bee');
@@ -102,7 +102,7 @@ test('Sit & Go: 3 friends, table chips only (daily chips never change), play to 
   await expect(H.getByTestId('settings-save')).toHaveCount(0);
   await H.getByTestId('approve-Bee').click();
   await H.getByTestId('approve-Cy').click();
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   await expect(B.getByTestId('table-name')).toHaveText('Friday Go');
   await expect(C.getByTestId('table-name')).toHaveText('Friday Go');
 

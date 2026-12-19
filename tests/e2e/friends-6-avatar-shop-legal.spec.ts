@@ -2,7 +2,7 @@
 // stats, legal pages with the draft banner.
 // Split out of the old friends.spec.ts (superseded/, not run). Step map: tests/e2e/FRIENDS-SPLIT-COVERAGE.md.
 import { test, expect } from '@playwright/test';
-import { createKit, openRoom, post } from './friends-kit.ts';
+import { createKit, openRoom, post, closeModal } from './friends-kit.ts';
 import { expectSeatAvatar } from './avatar-check.ts';
 
 test('friends 6/6 avatar, shop and legal: avatar on the seat, shop cart, tips off, daily refill, stats, legal pages', async ({ browser }) => {
@@ -55,7 +55,7 @@ test('friends 6/6 avatar, shop and legal: avatar on the seat, shop cart, tips of
   for (const c of [300, 500, 1000]) await expect(H.getByTestId(`tip-${c}`)).toBeDisabled();
   await expect(H.getByTestId('tip-off-note')).toHaveText('Not available yet, nothing is charged.');
   await shot(H, '21-support');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
 
   // daily refill (server day moves forward via test hook)
   await expect(H.getByTestId('daily')).toBeVisible();
@@ -74,7 +74,7 @@ test('friends 6/6 avatar, shop and legal: avatar on the seat, shop cart, tips of
   await H.getByTestId('open-stats').click();
   await expect(H.getByTestId('stats')).toContainText('Hands played');
   await shot(H, '23-stats');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
 
   // legal pages with draft banner
   for (const p of ['privacy', 'terms', 'refunds']) {

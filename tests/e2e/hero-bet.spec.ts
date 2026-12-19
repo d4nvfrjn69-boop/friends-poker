@@ -4,6 +4,7 @@
 import { test, expect, type Page, type Browser } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { closeModal } from './friends-kit.ts';
 
 // Close every browser.newContext() after each test so background tables do not keep animating
 // across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
@@ -76,8 +77,7 @@ async function setupTable(browser: Browser, players: number) {
   await H.getByTestId('menu').click();
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
-  await H.keyboard.press('Escape');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   const others: Page[] = [];
   const names = ['Bee', 'Cy'];
   for (let i = 0; i < players - 1; i++) {
@@ -88,7 +88,7 @@ async function setupTable(browser: Browser, players: number) {
   await H.getByTestId('menu').click();
   await H.getByTestId('host-open').click();
   for (const n of names.slice(0, players - 1)) await H.getByTestId(`approve-${n}`).click();
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   const all = [H, ...others];
   for (const [i, p] of all.entries()) {
     // An approved friend reaches the table only after the approval arrives; on a slow machine that can be after a one-shot

@@ -4,6 +4,7 @@ import { test, expect, type Page, type Browser } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkBadgesOnScreen, checkHeroWonPill, checkLayout } from './layout.ts';
+import { closeModal } from './friends-kit.ts';
 
 // Close every browser.newContext() after each test so background tables do not keep animating
 // across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
@@ -66,8 +67,7 @@ async function table(browser: Browser) {
   await H.getByTestId('menu').click();
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
-  await H.keyboard.press('Escape');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   await enter(B, link, 'Bee');
   await enter(C, link, 'Cy');
   await H.getByTestId('menu').click();
@@ -103,7 +103,7 @@ async function table(browser: Browser) {
     }));
     console.log('E2E-DEBUG after-approve-Cy ' + JSON.stringify(after));
   }
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   for (const [i, p] of [H, B, C].entries()) {
     // Same as hero-bet: wait until the player is on the table and seated, instead of a one-shot isVisible() check.
     await expect(p.getByTestId('table-name')).toBeVisible();

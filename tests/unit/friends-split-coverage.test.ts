@@ -24,6 +24,13 @@ const REWRITES: Record<string, string> = {
   // 15 s action limit, click errors not swallowed, on a timeout the real state is checked without clicking again. It counts as
   // covered only while actRound uses tapAction AND tapAction still has its replacement body (checked below).
   [`return el.click({ timeout: 2500 }).then(() => true, () => false);`]: `const tap = tapAction;`,
+  // deliberate rewrite (Dec 19, listed in FRIENDS-SPLIT-COVERAGE.md item 10): db911b9 made Escape close every Modal, so the old
+  // "Escape, then click .modal-back" timed out on the click (gate 50472944449, 17 e2e failures). Every modal close now goes
+  // through closeModal in friends-kit.ts: one Escape, then it asserts .modal-back is hidden. Counts as covered only while
+  // closeModal still has that body (checked below).
+  [`await H.keyboard.press('Escape');`]: `await page.keyboard.press('Escape');`,
+  [`await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });`]: `await closeModal(H);`,
+  [`await B.locator('.modal-back').click({ position: { x: 5, y: 5 } });`]: `await closeModal(B);`,
 };
 const norm = (l: string) =>
   l.trim().replace(/\bC!/g, 'C').replace(/^export const post/, 'const post').replace(" (pages are held on the all-in view)'", "'");
@@ -53,6 +60,12 @@ describe('friends split coverage', () => {
     ]) expect(kit, `tapAction replacement line missing: ${line}`).toContain(line);
     expect(kit).not.toContain('click({ timeout: 2500 })');
     expect(existsSync(join(E2E, 'tap-negative.spec.ts')), 'tap-negative spec').toBe(true);
+    // replacement for the old modal-close lines must still close with Escape and verify the modal is hidden
+    for (const line of [
+      'export async function closeModal(page: Page) {',
+      "  await page.keyboard.press('Escape');",
+      "  await expect(page.locator('.modal-back')).toBeHidden();",
+    ]) expect(kit, `closeModal replacement line missing: ${line}`).toContain(line);
     expect(readFileSync(join(E2E, 'tap-negative.spec.ts'), 'utf8')).toContain('tap call: click failed and the action did not land');
   });
   it('the old test is not run (testIgnore) and the map is in the repo', () => {

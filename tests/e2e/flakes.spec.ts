@@ -4,6 +4,7 @@
 //  2. the test paused the table while a hand was still live and then waited for the host's Deal button, which only shows
 //     when no hand is live.
 import { test, expect, type Page, type Browser } from '@playwright/test';
+import { closeModal } from './friends-kit.ts';
 
 // Close every browser.newContext() after each test so background tables do not keep animating
 // across specs in the same --workers=1 WebKit process (gate 50374309229: 7 leaked contexts
@@ -51,13 +52,12 @@ async function twoAtATable(browser: Browser) {
   await H.getByTestId('menu').click();
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
-  await H.keyboard.press('Escape');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   await enter(B, link, 'Bee');
   await H.getByTestId('menu').click();
   await H.getByTestId('host-open').click();
   await H.getByTestId('approve-Bee').click();
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   await expect(B.getByTestId('table-name')).toBeVisible();
   await H.getByTestId('sit-0').click();
   await B.getByTestId('sit-1').click();
@@ -91,8 +91,8 @@ test('reconnect: after the network drops, both players are back in the table and
   await H.getByTestId('chat-send').click();
   await B.getByTestId('chat-open').click();
   await expect(B.getByTestId('chat-list')).toContainText('still here');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
-  await B.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
+  await closeModal(B);
   const t0 = performance.now();
   while (performance.now() - t0 < 60_000 && !(await H.getByTestId('result').isVisible().catch(() => false))) {
     if (!(await actRound([H, B]))) await H.waitForTimeout(120);
@@ -108,7 +108,7 @@ test('pause mid-hand: the Deal button only shows once the live hand has ended', 
   await H.getByTestId('menu').click();
   await H.getByTestId('host-open').click();
   await H.getByTestId('run-toggle').click(); // pause while the hand is live
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   // the hand is still live: no Deal button yet, and nothing will end it unless someone plays
   await expect(H.getByTestId('deal')).toHaveCount(0);
   await H.waitForTimeout(1500);

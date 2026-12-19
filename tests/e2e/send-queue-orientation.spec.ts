@@ -5,7 +5,7 @@
 //     ResizeObserver notifications suppressed, a switch from iPad to phone size must still reach the portrait layout and
 //     keep every bet pill on screen.
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
-import { createKit, enter } from './friends-kit.ts';
+import { createKit, enter, closeModal } from './friends-kit.ts';
 import { fakeTable } from './fake-table.ts';
 
 /** Routes the page's socket so the test can cut it and refuse reconnects until it lets them through. Records what the page sends. */
@@ -61,8 +61,7 @@ test('queued send: Approve and Sit clicked while the socket is down arrive exact
   await H.getByTestId('menu').click();
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
-  await H.keyboard.press('Escape');
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
   await enter(bee.page, link, 'Bee');
 
   // Approve while the host socket is down
@@ -85,7 +84,7 @@ test('queued send: Approve and Sit clicked while the socket is down arrive exact
   await expect(H.getByTestId('member-Bee')).toBeVisible();
   await H.waitForTimeout(1000);
   expect(ctl.count('approve'), 'approve sent exactly once').toBe(1);
-  await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+  await closeModal(H);
 
   // Game action (sit) while the host socket is down
   await expect(H.getByTestId('sit-0')).toBeVisible();

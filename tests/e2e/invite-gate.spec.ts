@@ -81,7 +81,6 @@ test('invite gate: the right code lets three friends in and they play a full han
   await H.getByTestId('invite-open').click();
   const link = await H.getByTestId('invite-link').inputValue();
   const code = (await H.getByTestId('invite-code').textContent())!.trim();
-  await H.keyboard.press('Escape');
   await closeModal(H);
   await enter(B, link, 'Bee');
   await expect(B.getByText('Request sent. Waiting for the host to approve you.')).toBeVisible();

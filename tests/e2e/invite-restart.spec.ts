@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { checkInviteQrLayout, decodeRenderedQr, zbarAvailable } from './qr.ts';
 import { ignoreRestartConsoleError, type StopWindow } from './restart-window.ts';
 import type { WebSocket as PWWebSocket } from '@playwright/test';
+import { closeModal } from './friends-kit.ts';
 
 const OUT = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 const IPAD = { width: 1194, height: 834 };
@@ -200,12 +201,11 @@ test('invite panel from a LAN address, after a server restart, token out of the 
     expect(await G.evaluate(() => history.length)).toBeLessThanOrEqual(3);
 
     // 3) host approves; guest gets in; the address bar is /t/<id>
-    await H.keyboard.press('Escape');
-    await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+    await closeModal(H);
     await H.getByTestId('menu').click();
     await H.getByTestId('host-open').click();
     await H.getByTestId('approve-Gus').click();
-    await H.locator('.modal-back').click({ position: { x: 5, y: 5 } });
+    await closeModal(H);
     await expect(G.getByTestId('table-name')).toBeVisible();
     expect(new URL(G.url()).pathname).toMatch(/^\/t\/[A-Z2-9]{16}$/);
     const tablePath = new URL(H.url()).pathname;
