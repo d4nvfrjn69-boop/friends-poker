@@ -56,7 +56,7 @@ describe('S2: each quick-chat bubble has its own 6 s timeout', () => {
     expect(quickChatRemainingMs(1000, 9000)).toBe(0);
   });
   it('the bubble component arms a timeout for its own remaining time and does not depend on the 1 s render tick', () => {
-    const table = read('client/src/ui/Table.tsx');
+    const table = read('client/src/ui/seats.tsx');
     const bubble = table.slice(table.indexOf('function QuickChatBubble'), table.indexOf('function SeatTag'));
     expect(bubble).toMatch(/setTimeout\(/);
     expect(bubble).toMatch(/quickChatRemainingMs\(/);
@@ -86,7 +86,7 @@ describe('S2: muted and blocked senders are filtered at render time', () => {
   });
   it('the client stores the sender id with each bubble, and the bubble uses the render-time filter', () => {
     expect(read('client/src/store.ts')).toMatch(/const q = \{ uid: String\(m\.uid\), seat: m\.seat, id: m\.id, at: Date\.now\(\), playerId: String\(m\.playerId\) \}/);
-    const table = read('client/src/ui/Table.tsx');
+    const table = read('client/src/ui/seats.tsx');
     const bubble = table.slice(table.indexOf('function QuickChatBubble'), table.indexOf('function SeatTag'));
     expect(bubble).toMatch(/visibleQuickChat\(/);
   });

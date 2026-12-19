@@ -11,10 +11,8 @@ import { claimDaily, canClaim, dayKey } from './daily.ts';
 import { parseClientMsg, cleanName, nameKey, isReservedName, cleanTableName, cleanChat, ClientMsg, ID_ALPHABET } from './validate.ts';
 import { Bucket, KeyedLimiter } from './ratelimit.ts';
 
-// Lows (red-team 2026-12-14): cap open sockets per IP and per signed-in player.
-export const MAX_SOCKETS_PER_IP = 20;
-export const MAX_SOCKETS_PER_PLAYER = 5;
-export const TOKEN_IDLE_MS = 30 * 86400000;
+import { MAX_SOCKETS_PER_IP, MAX_SOCKETS_PER_PLAYER, TOKEN_IDLE_MS } from './limits.ts';
+export { MAX_SOCKETS_PER_IP, MAX_SOCKETS_PER_PLAYER, TOKEN_IDLE_MS } from './limits.ts';
 import { buildView } from './view.ts';
 import { deckFor, newServerSeed, commitOf, positionCommitments } from './fair.ts';
 import { HandRecord, historyText } from './history.ts';
@@ -28,15 +26,9 @@ import { currencyAllowed } from './realmoney.ts';
 import { SngState, SngFinish, LEGACY_ESCROW_PREFIX, assignPlaces, rankByChips } from './sitgo.ts';
 import { SNG_STACK, SNG_LEVELS, SNG_LEVEL_MS_DEFAULT, SNG_TURN_SECONDS, SNG_IDLE_HANDS, SNG_OVERTIME_LEVELS, awardFor } from '../shared/sitgo.ts';
 
-export interface Conn {
-  id: string;
-  ip: string;
-  send: (msg: object) => void;
-  close: () => void;
-  playerId: string | null;
-  room: Room | null;
-  bucket: Bucket;
-}
+import { Room, type Conn } from './room.ts';
+export { Room, type Conn } from './room.ts';
+
 
 export interface GameOptions {
   now?: () => number;
@@ -60,72 +52,6 @@ export interface GameOptions {
 
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 const randomId = (n: number) => Array.from({ length: n }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
-
-interface CurrentHand {
-  record: HandRecord;
-}
-
-export class Room {
-  table: Table;
-  conns = new Set<Conn>();
-  running = false;
-  turnDeadline = 0;
-  turnTimer: NodeJS.Timeout | null = null;
-  timerKey = '';
-  nextTimer: NodeJS.Timeout | null = null;
-  levelTimer: NodeJS.Timeout | null = null;
-  /** Sit & Go state (null for cash tables). */
-  sng: SngState | null = null;
-  /** Sit & Go: a seated player acted themselves (an accepted 'act' message) in the current hand. Reset at each deal. */
-  sngActed = false;
-  /** Sit & Go: the end (recording the result or the idle cancel) failed and was rolled back. The tournament is stopped
-   *  (the saved state is still 'running') and the next server start returns them. Players see a notice. Memory only. */
-  sngPaused = false;
-  /** Normal (full) deadline of the current turn; the turn timer may be shorter while the player is away. */
-  turnFullDeadline = 0;
-  runoutTimer: NodeJS.Timeout | null = null;
-  lastHandIds = new Map<number, string>();
-  timeouts = new Map<string, number>();
-  awayReason = new Map<string, 'disconnect' | 'timeouts'>();
-  nextSeed = newServerSeed();
-  nextCommit = commitOf(this.nextSeed);
-  clientSeeds = new Map<string, { commit: string; seed: string }>();
-  current: CurrentHand | null = null;
-  lastRecord: HandRecord | null = null;
-  odds: OddsResult | null = null;
-  oddsBoard = -1;
-  invite: { token: string; code: string; expiresAt: number } | null = null;
-  session = 1; // room-chip session number (SESSION ledger accounts are per session)
-  constructor(public row: TableRow, private gs: GameServer) {
-    this.table = new Table(row.settings);
-  }
-  seatAcct(playerId: string) {
-    return seatId(this.id, this.session, playerId);
-  }
-  get id() {
-    return this.row.id;
-  }
-  get hostId() {
-    return this.row.host_id;
-  }
-  isConnected(playerId: string): boolean {
-    return this.gs.isOnline(playerId);
-  }
-  watcherCount(): number {
-    const ids = new Set([...this.conns].map((c) => c.playerId));
-    for (const s of this.table.seats) if (s) ids.delete(s.playerId);
-    return ids.size;
-  }
-  cosmetics(playerId: string) {
-    return this.gs.shop.locker(playerId).equipped;
-  }
-  pendingRequests() {
-    return this.gs.store.members(this.id).filter((m) => m.status === 'pending').map((m) => ({ playerId: m.player_id, name: m.name }));
-  }
-  memberList() {
-    return this.gs.store.members(this.id).filter((m) => m.status !== 'pending').map((m) => ({ playerId: m.player_id, name: m.name, status: m.status, chatMuted: !!m.chat_muted }));
-  }
-}
 
 export class GameServer {
   rooms = new Map<string, Room>();

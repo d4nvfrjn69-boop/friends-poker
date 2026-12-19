@@ -186,7 +186,7 @@ describe('quick-chat phrases: server', () => {
     expect(read('client/src/store.ts')).toMatch(/case 'quickChat'[\s\S]{0,160}state\.muted\.includes\(m\.playerId\)[\s\S]{0,80}state\.blocks\.includes\(m\.playerId\)/);
   });
   it('the client renders the phrase only from shared/strings.ts and ignores unknown ids', () => {
-    const table = read('client/src/ui/Table.tsx');
+    const table = read('client/src/ui/seats.tsx');
     expect(table).toMatch(/S\.quickChat\[/);
   });
 });

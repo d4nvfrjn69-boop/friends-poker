@@ -422,7 +422,7 @@ describe('room chips (private-room session chips)', () => {
       const v = STRINGS.filter(([key]) => key === k).map(([, v]) => v).join(' ');
       expect(v).not.toMatch(/\$|cash|buy/i);
     }
-    expect(read('client/src/ui/Table.tsx')).toMatch(/S\.roomChips\(/);
+    expect(read('client/src/ui/seats.tsx')).toMatch(/S\.roomChips\(/);
   });
 });
 
