@@ -48,7 +48,15 @@ describe('safeNext', () => {
 
 const CODE = 'unit-test-invite-code-123';
 const procs: ChildProcess[] = [];
-afterEach(() => { for (const p of procs.splice(0)) p.kill('SIGKILL'); });
+// tsx's CLI runs the real server as a child process and relays only SIGINT/SIGTERM to it, so
+// p.kill('SIGKILL') killed the CLI and left the server (and its esbuild service) running as an orphan.
+// Each server is started as its own process-group leader (detached) and stopped by signalling that
+// group, the same "clean up after each test" idea as the afterEach context close in 7babd2c.
+function stopSpawned(p: ChildProcess) {
+  if (typeof p.pid !== 'number') return; // never started: nothing of ours to stop
+  try { process.kill(-p.pid, 'SIGKILL'); } catch { try { p.kill('SIGKILL'); } catch {} }
+}
+afterEach(() => { for (const p of procs.splice(0)) stopSpawned(p); });
 const freePort = () => new Promise<number>((res) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = (s.address() as any).port; s.close(() => res(p)); }); });
 
 async function start() {
@@ -62,6 +70,7 @@ async function start() {
   const p = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/main.ts'], {
     env: { ...base, INVITE_CODE: CODE, PORT: String(port), DB_FILE: join(dir, 'poker.db'), HOST: '127.0.0.1', WEB_ROOT: web },
     stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true, // own process group, so stopSpawned can stop the CLI and the server child together
   });
   procs.push(p);
   const end = performance.now() + 20000;
