@@ -11,7 +11,7 @@ export const TRAIL_PEAK_OPACITY = 0.85;
 /** Fold look. false (go-live, Woody option A, Dec 18 2026): the folded card fades and slides away (transform + opacity only).
  *  true: the old cyan particle dissolve with its blurred fold ghost. The particle code stays in the repo, switched off here,
  *  and comes back in the cleanup round. */
-export const FOLD_PARTICLE_DISSOLVE = false;
+export const FOLD_PARTICLE_DISSOLVE = true; // follow-up Dec 18 evening: fold particles back on (Gork for Woody)
 export const FOLD_SLIDE_MS = 600; // simple fold: fade + slide duration
 export const FOLD_SLIDE_PX = 28; // simple fold: how far the card slides (toward the middle of the table)
 

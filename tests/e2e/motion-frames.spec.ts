@@ -217,14 +217,10 @@ for (const vp of SIZES)
         expect(deal.trails, 'cyan trail echoes behind dealt cards').toBeGreaterThan(0);
         expect(deal.trailMid).toBeGreaterThan(2);
         expect(deal.shineMid, 'shine band mid-sweep when a card lands').toBeGreaterThan(2);
-        // Woody option A (Dec 18, 2026): the fold is the card fading and sliding away, not a particle burst.
-        expect(fold.foldSlides, 'the folded card is shown leaving (a .fold-slide copy on screen)').toBeGreaterThan(0);
-        expect(fold.foldTf, 'the folded card is seen at several transforms while it slides').toBeGreaterThan(3);
-        expect(fold.foldOp, 'the folded card is seen at several opacities while it fades').toBeGreaterThan(3);
-        expect(fold.foldMid, 'the folded card seen part-way through its fade and slide').toBeGreaterThan(2);
-        expect(fold.foldBadFx, 'the fold animates no filter').toEqual([]);
-        expect(fold.left, 'the folded card ends hidden (no fold copy left)').toBe(0);
-        expect(fold.particles, 'particle dissolve is switched off for go-live').toBe(0);
+        // Follow-up (Gork for Woody, Dec 18 evening): the fold particles are back on (FOLD_PARTICLE_DISSOLVE=true).
+        expect(fold.particles, 'fold dissolves into particles').toBeGreaterThan(8);
+        expect(fold.particleMid).toBeGreaterThan(3);
+        expect(fold.foldSlides, 'no simple-fold slide copy while the particles are on').toBe(0);
         expect(flopScan?.hero ?? 0, 'flop card passes through many transforms').toBeGreaterThan(6);
         expect(flipBoard?.minWidth ?? 1, 'flop card turns edge-on mid-flip (every 4 ms of its flip measured)').toBeLessThan(0.35);
         expect(sd.shineMid, 'winner shine sweep').toBeGreaterThan(2);

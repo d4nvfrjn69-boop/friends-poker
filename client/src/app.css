@@ -943,8 +943,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .card-shine > i { position: absolute; top: -20%; left: 0; width: 62%; height: 140%; opacity: 0;
   background: linear-gradient(90deg, rgba(255,255,255,0) 0%, var(--shine-edge-a) 22%, var(--shine-core) 40%, var(--shine-core) 60%, var(--shine-edge-b) 78%, rgba(255,255,255,0) 100%); mix-blend-mode: screen; }
 .card-trail { pointer-events: none; z-index: 65; background: linear-gradient(160deg, rgba(58,209,255,.55), rgba(58,209,255,.08)); box-shadow: 0 0 14px 4px var(--holo-glow); filter: blur(1.5px); }
-.fold-ghost { pointer-events: none; z-index: 65; border-radius: 8px; background: linear-gradient(160deg, rgba(58,209,255,.45), rgba(20,40,70,.25)); box-shadow: 0 0 12px 3px var(--holo-glow); }
-.fold-particle { pointer-events: none; z-index: 66; border-radius: 50%; background: #bff3ff; box-shadow: 0 0 6px 2px rgba(58,209,255,.9); }
+.fold-ghost { pointer-events: none; z-index: 65; border-radius: 8px; background: linear-gradient(160deg, rgba(58,209,255,.45), rgba(20,40,70,.25)); }
+/* Fold glow without box-shadow: a static radial halo on a child layer, moved only by the parent's transform/opacity. */
+.fold-ghost::after { content: ''; position: absolute; inset: -14px; border-radius: 16px; background: radial-gradient(closest-side, var(--holo-glow), transparent); z-index: -1; }
+.fold-ghost { position: fixed; }
+.fold-particle { pointer-events: none; z-index: 66; border-radius: 50%; background: radial-gradient(circle, #e8fbff 0 30%, #bff3ff 45%, rgba(58,209,255,.75) 62%, rgba(58,209,255,0) 78%); }
+.fold-particle::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: radial-gradient(closest-side, rgba(58,209,255,.7), rgba(58,209,255,0)); z-index: -1; }
 .pot-chip { pointer-events: none; z-index: 66; border-radius: 50%; background: radial-gradient(circle, #fff 0 22%, #ff3fae 24% 58%, #fff 60% 66%, #ff3fae 68%); box-shadow: 0 0 8px rgba(58,209,255,.8), 0 2px 3px rgba(0,0,0,.4); }
 @media (prefers-reduced-motion: reduce) { .card-shine, .card-ghost-back, .card-trail, .fold-ghost, .fold-particle, .pot-chip { display: none; } }
 

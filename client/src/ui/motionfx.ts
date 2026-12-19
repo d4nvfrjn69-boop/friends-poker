@@ -50,7 +50,7 @@ export function dissolveAt(r: DOMRect | { left: number; top: number; width: numb
   const anims: Animation[] = [];
   const card = fixedBox('fold-ghost', r);
   els.push(card);
-  anims.push(card.animate([{ opacity: 0.95, transform: 'scale(1)', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(1.06)', filter: 'blur(3px)' }], { duration: DISSOLVE_MS * 0.55, easing: 'ease-out', fill: 'both' }));
+  anims.push(card.animate([{ opacity: 0.95, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.06)' }], { duration: DISSOLVE_MS * 0.55, easing: 'ease-out', fill: 'both' }));
   for (let i = 0; i < DISSOLVE_PARTICLES; i++) {
     const size = 3 + Math.round(rnd() * 3);
     const x = r.left + rnd() * r.width, y = r.top + rnd() * r.height;
