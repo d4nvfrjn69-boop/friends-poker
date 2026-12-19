@@ -61,7 +61,7 @@ export function AvatarPicker() {
           <div class="pedestal" />
           <label class="field">
             {S.nicknamePlaceholder}
-            <input value={nm} maxLength={16} data-testid="picker-name" onInput={(e) => (setName((e.target as HTMLInputElement).value), setSaved(false))} />
+            <input value={nm} maxLength={16} autoComplete="off" data-testid="picker-name" onInput={(e) => (setName((e.target as HTMLInputElement).value), setSaved(false))} />
           </label>
           {badges.length > 0 && (
             <div class="row">

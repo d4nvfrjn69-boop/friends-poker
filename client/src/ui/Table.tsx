@@ -176,7 +176,9 @@ export function TableScreen() {
     : !h || !h.live ? (!t.running ? (t.isHost ? null : S.waitingHost) : t.seatedCount < 2 ? S.waitingPlayers : null) : null;
   return (
     <SeatMenuCtx.Provider value={{ open: seatMenu?.id ?? null, info: seatMenu, setOpen: (id, info) => setSeatMenu(id && info ? { id, ...info } : null) }}>
-    <div class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (compactSeats(ringN, portrait) ? ' compact' : '') + (denseSeats(ringN, portrait) ? ' dense' : '') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-ring={ringN} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
+    <div role="main" class={'table-screen' + (portrait ? ' portrait' : ' landscape') + (compactSeats(ringN, portrait) ? ' compact' : '') + (denseSeats(ringN, portrait) ? ' dense' : '') + (art('bg_' + felt) ? ' has-scene' : '') + (pulse ? ' flash-pulse' : '')} data-ring={ringN} data-felt={felt} data-moves={eq.moves} data-emote-count={st.emotesSeen} data-last-emote={st.lastEmote ?? ''} style={vars as any}>
+      {/* A11y: visually hidden heading so the table screen has an h1 (no look change). */}
+      <h1 class="sr-only">{S.appName}</h1>
       <header class="topbar">
         <button class="btn icon round" data-testid="menu" aria-label={S.menu} onClick={() => setPanel('menu')}>
           ☰
@@ -205,7 +207,7 @@ export function TableScreen() {
       <div class="stage" ref={setStageEl}>
         <div class="scene-layer" aria-hidden="true">
           {/* Phone layout B: perspective table, narrow at the far rim, wide at the near rim. Decorative only. */}
-          <svg class="ptable" viewBox="0 0 390 620" preserveAspectRatio="none" focusable="false">
+          <svg class="ptable" viewBox="0 0 390 620" preserveAspectRatio="none" focusable="false" aria-hidden="true">
             <defs>
               <linearGradient id="pt-rim" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" style="stop-color: var(--rim-1, #4a2472)" />

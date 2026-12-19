@@ -31,6 +31,8 @@ export function SeatTap({ playerId, name, where }: { playerId: string; name: str
       aria-label={S.seatMenu.open(name)}
       aria-haspopup="menu"
       aria-expanded={menu.open === playerId}
+      tabIndex={where === 'tag' ? -1 : undefined}
+      aria-hidden={where === 'tag' ? 'true' : undefined}
       onClick={(e) => {
         e.stopPropagation();
         if (menu.open === playerId) return menu.setOpen(null);

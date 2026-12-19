@@ -27,7 +27,7 @@ export function SitGoCreate() {
       >
         <label class="field">
           {S.tableName}
-          <input value={name} maxLength={24} data-testid="sng-name-input" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <input value={name} maxLength={24} autoComplete="off" data-testid="sng-name-input" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         </label>
         <div class="grid2">
           <label class="field">

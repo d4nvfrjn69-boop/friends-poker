@@ -31,7 +31,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 
 .btn { min-height: var(--tap); min-width: var(--tap); padding: 8px 16px; border-radius: 14px; border: 1px solid var(--btn-line); background: var(--btn); color: var(--text); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn:disabled { opacity: .55; cursor: default; }
-.btn.primary { background: linear-gradient(180deg, #ff5cbc, #d81f8c); border-color: #ff9ad6; box-shadow: var(--glow-pink); color: var(--accent-text); }
+.btn.primary { background: linear-gradient(180deg, #d11d88, #b8166f); /* B1: darker pink, white label >= 4.5:1 (was #ff5cbc, #d81f8c) */ border-color: #ff9ad6; box-shadow: var(--glow-pink); color: var(--accent-text); }
 .btn.ghost { background: transparent; }
 .btn.danger { background: #6b1630; border-color: #ff6b7d; }
 .btn.small { min-height: var(--tap); padding: 6px 12px; font-size: var(--fs-small); }
@@ -71,7 +71,7 @@ label.check { display: flex; gap: 8px; align-items: center; min-height: var(--ta
 .gate, .lobby, .legal, .shop, .picker { min-height: 100vh; background: var(--bokeh); display: flex; flex-direction: column; }
 .gate { align-items: center; justify-content: center; padding: 24px; }
 .gate-card { width: min(460px, 100%); background: var(--panel); border: 1px solid var(--panel-line); border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-.logo { font-size: 30px; background: linear-gradient(90deg, #ff6cc4, #9d7bff, #5fdcff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo { font-size: 30px; background: linear-gradient(90deg, #ff8fd0, #b79cff, #8adcf2); /* B3: gradient logo toned down a bit */ -webkit-background-clip: text; background-clip: text; color: transparent; }
 .small-logo { font-size: 22px; }
 .notice { font-size: 17px; font-weight: 600; }
 .nobots { color: var(--accent-3); font-weight: 700; }
@@ -829,7 +829,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 /* Checklist #30/#31: cartoon backgrounds behind the portrait table, per style (data-style set by the style switcher). */
 :root[data-style='sticker-comic'] .table-screen.portrait { background: radial-gradient(circle, rgba(255,230,90,.55) 0 2.2%, transparent 2.6%) 0 0 / 46px 46px, #ff5c8a; }
 :root[data-style='bubble-bounce'] .table-screen.portrait { background: radial-gradient(circle, rgba(255,255,255,.30) 0 3%, transparent 3.4%) 0 0 / 70px 70px, radial-gradient(circle, rgba(255,190,230,.45) 0 4%, transparent 4.4%) 35px 35px / 70px 70px, #9678e6; }
-:root[data-style='toon-ink'] .table-screen.portrait { background: repeating-linear-gradient(45deg, rgba(230,70,70,.16) 0 6px, transparent 6px 30px), #3c4050; }
+:root[data-style='toon-ink'] .table-screen.portrait { background: repeating-linear-gradient(45deg, rgba(230,70,70,.10) 0 6px, transparent 6px 30px), #3c4050; /* B6: stripes toned down (was .16) */ }
 /* #40: host badge and short player id beside a chat name, so a name alone cannot pass for the host. */
 .chat-host { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 6px; background: var(--gold, #ffcf5a); color: #1a1024; }
 .chat-id { font-size: 11px; opacity: .65; }
@@ -980,3 +980,23 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
      4 px narrower on each side: the tag gap grows by 4 px, and the left card moves 4 px further from the avatar. */
   .table-screen.portrait .hero-cards .card.xl { width: 44px; height: 62px; }
 }
+
+/* Final batch (Dec 19 2026). A11y + tap size without look change; B picks chosen by Woody. */
+/* A: visually hidden heading on the table screen. */
+.sr-only { position: absolute !important; left: 0; top: 0; opacity: 0; pointer-events: none; white-space: nowrap; }
+/* A1-A3: seat-menu tap areas reach 44 px by growing the transparent button box itself (nothing drawn, seat layout unchanged).
+   Compact phone tags are 98x14: 15 px up and down = 44 px tall (rows are 58 px apart, so neighbours do not overlap).
+   Name tags 40-42 px tall: 2 px up and down. Compact portraits 34x34: 5 px each side = 44x44. */
+.seat > .tag > .seat-tap-tag { top: -2px; bottom: -2px; }
+.table-screen.compact .seat > .tag > .seat-tap-tag { top: -15px; bottom: -15px; }
+.table-screen.compact .seat > .bust > .seat-tap-portrait { inset: -5px; }
+/* B2: compact phone seat-card suit symbol at least 11 px (was 8.2 px x 1.05 = 8.6 px). Rank unchanged. */
+.table-screen.compact .seat > .seat-cards .card .cs { font-size: 11px; }
+/* B5: lobby halos toned down a bit, on the lobby-type screens only (the table keeps its own background). */
+.gate, .lobby, .legal, .shop, .picker { background:
+    radial-gradient(circle at 15% 20%, rgba(255, 63, 174, 0.15) 0 6%, transparent 7%),
+    radial-gradient(circle at 82% 14%, rgba(138, 92, 255, 0.21) 0 5%, transparent 6%),
+    radial-gradient(circle at 70% 70%, rgba(58, 209, 255, 0.10) 0 8%, transparent 9%),
+    radial-gradient(circle at 25% 80%, rgba(255, 63, 174, 0.08) 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 40%, rgba(138, 92, 255, 0.12) 0 3%, transparent 4%),
+    radial-gradient(ellipse at 50% 0%, #3a1366 0%, var(--bg-0) 70%); }
