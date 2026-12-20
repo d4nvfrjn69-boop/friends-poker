@@ -1,13 +1,18 @@
 // Checklist #34: opponents sit in chairs behind the padded rail, not in round portraits.
 import { test, expect } from '@playwright/test';
 import { fakeTable } from './fake-table.ts';
+import { createRequire } from 'node:module';
+// Decode screenshots in Node. Sending the whole pixel array back from the page (Array.from(getImageData))
+// pushed 12-38 MB per screenshot through the WebKit driver, which kept it: driver RAM grew from ~380 MB to ~2.1 GB.
+const PNG = createRequire(import.meta.url)('playwright-core/lib/utilsBundle').PNG;
+function decodePng(buf: Buffer) { const p = PNG.sync.read(buf); return { width: p.width as number, height: p.height as number, w: p.width as number, h: p.height as number, data: p.data as Uint8Array }; }
 
 for (const vp of [{ width: 390, height: 844 }, { width: 834, height: 1194 }, { width: 1194, height: 834 }])
   test('opponents seated in chairs behind the rail ' + vp.width + 'x' + vp.height, async ({ browser }) => {
     test.setTimeout(120000);
     const ctx = await browser.newContext({ viewport: vp });
     await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
-    const page = await ctx.newPage(); let sock: any = null, current: any = null, shot = '';
+    const page = await ctx.newPage(); let sock: any = null, current: any = null;
     await page.routeWebSocket(/\/ws$/, (ws: any) => { sock = ws; ws.onMessage((raw: any) => { const m = JSON.parse(String(raw));
       if (m.t === 'hello') { ws.send(JSON.stringify({ t: 'me', me: { id: 'p0', name: 'Ace', chips: 10000, canClaim: false, tables: [], locker: { owned: [], equipped: {} } } })); if (current) sock?.send(JSON.stringify({ t: 'table', table: current })); }
       else if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong' })); }); });
@@ -33,7 +38,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 834, height: 1194 }, { w
     test.setTimeout(120000);
     const ctx = await browser.newContext({ viewport: vp });
     await ctx.addInitScript(() => { localStorage.setItem('fp.age18', 'yes'); localStorage.setItem('fp.session', 'faketoken'); });
-    const page = await ctx.newPage(); let sock: any = null, current: any = null, shot = '';
+    const page = await ctx.newPage(); let sock: any = null, current: any = null;
     await page.routeWebSocket(/\/ws$/, (ws: any) => { sock = ws; ws.onMessage((raw: any) => { const m = JSON.parse(String(raw));
       if (m.t === 'hello') { ws.send(JSON.stringify({ t: 'me', me: { id: 'p0', name: 'Ace', chips: 10000, canClaim: false, tables: [], locker: { owned: [], equipped: {} } } })); if (current) sock?.send(JSON.stringify({ t: 'table', table: current })); }
       else if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong' })); }); });
@@ -43,8 +48,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 834, height: 1194 }, { w
       await page.waitForTimeout(900);
       const boxes = await page.evaluate(() => [...document.querySelectorAll('.seat:not(.empty) > .bust')].map((b) => { const r = b.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
       expect(boxes.length).toBe(n - 1);
-      shot = (await page.screenshot()).toString('base64');
-      const png = await decode(page, shot);
+      const png = decodePng(await page.screenshot());
       const px = (x: number, y: number) => { const i = (Math.round(y) * png.w + Math.round(x)) * 4; return [png.data[i], png.data[i + 1], png.data[i + 2]]; };
       const dist = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
       for (const b of boxes) {
@@ -59,11 +63,3 @@ for (const vp of [{ width: 390, height: 844 }, { width: 834, height: 1194 }, { w
     await ctx.close();
   });
 
-async function decode(page: any, b64: string) {
-  return page.evaluate(async (b64: string) => {
-    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
-    return { w: c.width, h: c.height, data: Array.from(g.getImageData(0, 0, c.width, c.height).data) };
-  }, b64);
-}

@@ -676,8 +676,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
    the pot goes between the side avatars; otherwise the board goes below the side name tags with the pot above it, clear of the result line and your cards.
    5 players: the lower side seats move 17 px outward; with the action bar up the board (smaller cards, rank still >= 13 px) goes above the pot,
    between the top seats' badges and the lower avatars; otherwise the pot / board column moves up above the lower avatars, and the lower seats move down 20 px. */
-.table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-left.low { left: calc(24% - 17px) !important; margin-top: -12px; }
-.table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-right:not(.apex) { left: calc(76% + 17px) !important; margin-top: -12px; }
+.table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-left.low { left: calc(24% - 6px) !important; margin-top: -12px; }
+.table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-right:not(.apex) { left: calc(76% + 6px) !important; margin-top: -12px; }
 .table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar:not(.waiting)) .center { top: auto; bottom: 126px; transform: translate(-50%, 0); }
 .table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar:not(.waiting)) .center > .pill.pot { position: absolute; left: 50%; transform: translateX(-50%); top: -150px; }
 .table-screen.portrait:not(.compact)[data-ring='4']:has(.action-bar.waiting) .center { top: auto; bottom: 134px; transform: translate(-50%, 0); }
@@ -874,7 +874,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
   /* 4-5 players: side seats pushed 17 px outward put the seat box 0.5 px past the 360 edge */
   .table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-right:not(.apex) { left: calc(76% + 15px) !important; }
   .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-right { left: calc(76% + 15px) !important; }
-  .table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-left.low { left: calc(24% - 15px) !important; }
+  /* 4 players: a wide name tag widens the centred seat box and pushed the left portrait 13 px past the 360 edge; keep the seat at its 24% anchor so the portrait stays on screen. */
+  .table-screen.portrait:not(.compact)[data-ring='4'] .seat.side-left.low { left: 24% !important; }
   .table-screen.portrait:not(.compact)[data-ring='5'] .seat.low.side-left { left: calc(24% - 15px) !important; }
 }
 @media (max-width: 374px) and (max-height: 800px) {

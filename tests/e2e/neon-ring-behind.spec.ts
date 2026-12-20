@@ -11,6 +11,11 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { resultTable } from './fake-table.ts';
 import { openMocked } from './mock-ws.ts';
+import { createRequire } from 'node:module';
+// Decode screenshots in Node. Sending the whole pixel array back from the page (Array.from(getImageData))
+// pushed 12-38 MB per screenshot through the WebKit driver, which kept it: driver RAM grew from ~380 MB to ~2.1 GB.
+const PNG = createRequire(import.meta.url)('playwright-core/lib/utilsBundle').PNG;
+function decodePng(buf: Buffer) { const p = PNG.sync.read(buf); return { width: p.width as number, height: p.height as number, w: p.width as number, h: p.height as number, data: p.data as Uint8Array }; }
 
 const SHOTS = process.env.SHOTS_DIR ?? join(process.cwd(), 'test-results/shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -57,20 +62,8 @@ async function ringPixels(page: Page) {
         fx: f.left, fy: f.top, fw: f.width, fh: f.height, bezel, above };
     }),
   );
-  // decode the screenshot in the page (no PNG library needed in Node)
-  const shot = (await page.screenshot()).toString('base64');
-  const decoded = await page.evaluate(async (b64) => {
-    const img = new Image();
-    img.src = 'data:image/png;base64,' + b64;
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0);
-    return { w: c.width, h: c.height, data: Array.from(g.getImageData(0, 0, c.width, c.height).data) };
-  }, shot);
-  const png = { width: decoded.w, height: decoded.h, data: decoded.data };
+  // decode the screenshot in Node (see decodePng): same RGBA pixels, without shipping the pixel array through the driver
+  const png = decodePng(await page.screenshot());
   const px = (x: number, y: number): RGB => {
     const i = (png.width * y + x) * 4;
     return [png.data[i], png.data[i + 1], png.data[i + 2]];
